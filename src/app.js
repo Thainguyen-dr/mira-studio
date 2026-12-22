@@ -978,6 +978,10 @@ function matchTexture(g, O, M, k = 1.25) {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x; if (x) dist[i] = Math.min(dist[i], dist[i - 1] + 1); if (y) dist[i] = Math.min(dist[i], dist[i - S] + 1); if (x && y) dist[i] = Math.min(dist[i], dist[i - S - 1] + 1.414); if (y && x < S - 1) dist[i] = Math.min(dist[i], dist[i - S + 1] + 1.414); }
   for (let y = S - 1; y >= 0; y--) for (let x = S - 1; x >= 0; x--) { const i = y * S + x; if (x < S - 1) dist[i] = Math.min(dist[i], dist[i + 1] + 1); if (y < S - 1) dist[i] = Math.min(dist[i], dist[i + S] + 1); if (x < S - 1 && y < S - 1) dist[i] = Math.min(dist[i], dist[i + S + 1] + 1.414); if (y < S - 1 && x) dist[i] = Math.min(dist[i], dist[i + S - 1] + 1.414); }
   let inside = 0; for (let i = 0; i < n; i++) inside += !dist[i]; if (!inside) return;
+  // chỉ dùng khi xung quanh là NỀN PHẲNG (tường trơn, phông, da…): nếu cạnh vùng có vật nhiều màu / tương phản mạnh
+  // (vd. hoa đỏ sát tường) thì giữ nguyên kết quả AI — làm mịn lúc đó sẽ kéo màu vật xung quanh vào thành vệt loang
+  { let sn = 0; const s1 = [0, 0, 0], s2 = [0, 0, 0]; for (let i = 0; i < n; i += 2) if (dist[i] > 3 && dist[i] < 48) { sn++; for (let c = 0; c < 3; c++) { const v = O[i * 4 + c]; s1[c] += v; s2[c] += v * v; } }
+    if (sn < 50) return; let sd = 0; for (let c = 0; c < 3; c++) sd = Math.max(sd, Math.sqrt(Math.max(0, s2[c] / sn - (s1[c] / sn) ** 2))); if (window.__dbgDG) console.log("DGSD " + sd.toFixed(1)); if (sd > 16) return; }
   const W = blurF(Float32Array.from(dist, d => d === 0 ? 1 : 0), S, S, 3); // biên mềm
   const SG = [1, 2, 4, 8, 16, 32, 64]; let prevRing = 1e9;
   for (let c = 0; c < 3; c++) {
@@ -1000,6 +1004,7 @@ function matchTexture(g, O, M, k = 1.25) {
 }
 // Xóa "bóng ma" cho kết quả xóa vật thể (LaMa / kết cấu): đo & sửa ở cỡ 512, rồi cộng phần chênh lệch lên ảnh cỡ thật
 function deghost(out, full, X0, Y0, cw, ch, maskC) {
+  if (window.__noDeghost) return;
   const o5 = mkC(512, 512), og = o5.getContext('2d', { willReadFrequently: true }); og.imageSmoothingQuality = 'high'; og.drawImage(full, X0, Y0, cw, ch, 0, 0, 512, 512);
   const r5 = mkC(512, 512), rg = r5.getContext('2d', { willReadFrequently: true }); rg.imageSmoothingQuality = 'high'; rg.drawImage(out, 0, 0, cw, ch, 0, 0, 512, 512);
   const m5 = mkC(512, 512), mg = m5.getContext('2d', { willReadFrequently: true }); mg.fillStyle = '#000'; mg.fillRect(0, 0, 512, 512); mg.drawImage(maskC, 0, 0, cw, ch, 0, 0, 512, 512);
@@ -1569,4 +1574,4 @@ setTool('move'); renderList(); renderTiles(); bgUI(); histUI(); fillAll();
 document.querySelectorAll('.lygo').forEach(b => b.onclick = () => document.querySelector('.tabs [data-t=layers]').click());
 loadAI().catch(err => { console.error(err); toast('Không tải được AI: ' + err.message); });
 startI18n();
-window.__bs = { images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, layerViaCopy, addLayer, regen, gen, workerJob, rw: () => rw, rawSoon, rawFull, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
+window.__bs = { images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, layerViaCopy, addLayer, regen, gen, workerJob, rw: () => rw, rawSoon, rawFull, eraseStroke, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử

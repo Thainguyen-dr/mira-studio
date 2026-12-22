@@ -86,7 +86,7 @@ function createWindow() {
       if (process.env.BS_TESTSAM && process.env.BS_TESTOUT) {
         const OUT = JSON.stringify(process.env.BS_TESTOUT);
         const r3 = await win.webContents.executeJavaScript(`(async () => {
-          const B = window.__bs, log = [], T = () => performance.now(), save = (n, b) => window.native.writeFile(${OUT}, n, b);
+          const B = window.__bs, log = [], T = () => performance.now(), save = (n, b) => window.native.writeFile(${OUT}, n, b); window.__dbgDG = 1;
           const c = document.createElement('canvas'); c.width = 2400; c.height = 1600; const g = c.getContext('2d');
           g.fillStyle = '#b8323c'; g.fillRect(0, 0, 2400, 1600);
           for (let i = 0; i < 4; i++) { g.save(); g.translate(1150 + i * 120, 800 + i * 40); g.rotate(-.5 + i * .18); g.fillStyle = '#f2f0ec'; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 30; g.fillRect(-330, -480, 660, 960); g.fillStyle = '#8a7a5a'; g.font = '60px serif'; g.fillText('THE WEDDING', -250, -200); g.restore(); }
@@ -198,6 +198,19 @@ function createWindow() {
         console.log('[selftest] c1 copy:', await ev(`B.toggleCg(false); B.select(0); B.openCpd('sync'); await W(200); return document.getElementById('cpd').open;`));
         await shot('c1-copy.png');
         console.log('[selftest] c1 sync:', await ev(`document.getElementById('cpd-ok').click(); await W(1500); const y = B.images[1]; return 'y.grade.shS=' + y.params.grade.shS + ' y.ce=' + (y.params.ce || []).length + ' y.layers=' + (y.params.layers || []).length;`));
+      }
+      // BS_TESTFILL=<ảnh> BS_FILLPTS='[[x,y],…]' BS_FILLR=<r> BS_FILLMODE=sd|auto BS_TESTOUT=<thư mục>: thử Generative Fill bằng cọ
+      if (process.env.BS_TESTFILL && process.env.BS_TESTOUT) {
+        const OUT = JSON.stringify(process.env.BS_TESTOUT);
+        console.log('[selftest] fill:', await win.webContents.executeJavaScript(`(async () => { const B = window.__bs, W = ms => new Promise(s => setTimeout(s, ms)); B.images.length = 0; window.__noDeghost = ${!!process.env.BS_NODEGHOST}; window.__dbgDG = 1;
+          const r = await window.native.readImage(${JSON.stringify(process.env.BS_TESTFILL)}); await B.importFiles([Object.assign(new File([r.data], r.name, { type: r.type }), { raw: r.raw })]);
+          const x = B.images[0]; while (x.aiState !== 'done' && x.aiState !== 'error') await W(200); B.select(0);
+          while (!B.gen.ready && B.gen.ok) await W(300);
+          document.getElementById('fillmode').value = ${JSON.stringify(process.env.BS_FILLMODE || 'sd')}; const out = [];
+          for (let k = 0; k < ${+(process.env.BS_FILLN || 1)}; k++) { x.ops.length = 0; x.opsVer = (x.opsVer || 0) + 1; x.prev = null; x.hiCanvas = null; x.cache = {};
+            const t0 = performance.now(); await B.eraseStroke({ pts: ${process.env.BS_FILLPTS || '[[.5,.5]]'}, r: ${+(process.env.BS_FILLR || .05)} }); out.push(Math.round(performance.now() - t0) + 'ms ops=' + x.ops.length);
+            const job = await B.workerJob(x); const res = await B.rw().call({ ...job, type: 'export', p: x.params, max: 2000, mime: 'image/png', quality: 1 }); await window.native.writeFile(${OUT}, 'fill-' + k + '.png', res.buf); }
+          return out.join(' | ') + ' gen=' + B.gen.ok + '/' + B.gen.ready; })().catch(e => 'TEST FAIL: ' + e.message + ' ' + e.stack)`));
       }
       // BS_TESTIMG=<ảnh> BS_TESTOUT=<thư mục>: thử AI xóa mụn + AI xóa + tách nền trên ảnh thật, lưu ảnh trước/sau
       if (process.env.BS_TESTIMG && process.env.BS_TESTOUT) {

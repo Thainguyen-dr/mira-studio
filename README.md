@@ -41,6 +41,7 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
   - *Tạo mới*: SD tưởng tượng lại hoàn toàn phần bị che / mất.
   - *Xóa vật thể* (LaMa + kết cấu) · *Nhanh* (LaMa) · *Content-Aware* (PatchMatch).
   - **↻ Phương án khác**: vẽ lại theo phương án mới.
+  - Bước khử “bóng mờ” chỉ chạy khi xung quanh là nền phẳng; cạnh vật nhiều màu (vd. hoa đỏ sát tường) app giữ nguyên kết quả AI để không loang màu.
   - Mô hình SD (~2,1 GB) tự tải lần đầu dùng (lưu ở `~/Library/Application Support/Mira Studio/models`).
 - **MODNet** (Apache-2.0): tách người khỏi nền tới sợi tóc (thẻ Phông nền), xuất PNG tách nền độ phân giải gốc.
 - **magic_touch** (Google MediaPipe 0.10.21, Apache-2.0): công cụ *AI chọn vật thể* (A) — bấm: thêm · ⌥ bấm: bỏ · ⇧ bấm: chỉ giữ vật thể đó.
