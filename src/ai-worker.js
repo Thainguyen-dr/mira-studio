@@ -1,0 +1,110 @@
+// Mira Studio — luồng AI riêng, để giao diện không bị đơ khi đang phân tích ảnh.
+// Tìm mặt theo 3 bước (để bắt được cả mặt nhỏ trong ảnh toàn thân):
+//   1) dò trên cả ảnh (ảnh chân dung cận mặt)
+//   2) AI tách vùng "da mặt" → cắt từng vùng, phóng to rồi dò lại điểm mốc
+//   3) nếu vẫn thiếu: chia ảnh thành các ô chồng nhau và dò từng ô
+import { FilesetResolver, FaceLandmarker, ImageSegmenter } from '../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs';
+
+let tasks = null;
+async function load() {
+  if (tasks) return tasks;
+  tasks = (async () => {
+    const base = new URL('../node_modules/@mediapipe/tasks-vision/wasm', import.meta.url).href;
+    const files = await FilesetResolver.forVisionTasks(base, true);
+    // MediaPipe xóa ModuleFactory sau mỗi lần tạo mô hình, mà module ES chỉ chạy một lần → gán lại trước mỗi lần tạo
+    const { default: MF } = await import(files.wasmLoaderPath);
+    self.ModuleFactory = MF;
+    const face = await FaceLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: new URL('../models/face_landmarker.task', import.meta.url).href, delegate: 'CPU' },
+      runningMode: 'IMAGE', numFaces: 4, minFaceDetectionConfidence: .4, minFacePresenceConfidence: .4
+    });
+    self.ModuleFactory = MF;
+    const seg = await ImageSegmenter.createFromOptions(files, {
+      baseOptions: { modelAssetPath: new URL('../models/selfie_multiclass_256x256.tflite', import.meta.url).href, delegate: 'CPU' },
+      runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false
+    });
+    return { face, seg };
+  })().catch(e => { tasks = null; throw e; });
+  return tasks;
+}
+
+// Cắt một vùng ảnh (tọa độ điểm ảnh), thu/phóng về cạnh dài = size
+function crop(src, x, y, w, h, size) {
+  const s = size / Math.max(w, h), cw = Math.max(8, Math.round(w * s)), ch = Math.max(8, Math.round(h * s));
+  const c = new OffscreenCanvas(cw, ch), g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high'; g.drawImage(src, x, y, w, h, 0, 0, cw, ch);
+  return g.getImageData(0, 0, cw, ch);
+}
+// Dò mặt trong một vùng và đổi tọa độ điểm mốc về cả ảnh (0..1)
+function detectIn(face, src, W, H, x, y, w, h, size) {
+  x = Math.max(0, x); y = Math.max(0, y); w = Math.min(W - x, w); h = Math.min(H - y, h);
+  if (w < 16 || h < 16) return [];
+  const r = face.detect(crop(src, x, y, w, h, size));
+  return (r.faceLandmarks || []).map(f => f.map(p => ({ x: (x + p.x * w) / W, y: (y + p.y * h) / H })));
+}
+// Gộp các mặt trùng nhau (cùng một người được dò nhiều lần) — giữ cái được dò ở vùng nhỏ nhất (chi tiết nhất)
+function merge(list) {
+  const box = f => { let a = 1, b = 1, c = 0, d = 0; for (const p of f) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); } return [a, b, c, d]; };
+  const out = [];
+  for (const it of list) {
+    const B = box(it.f);
+    const dup = out.find(o => { const A = o.b, ix = Math.max(0, Math.min(A[2], B[2]) - Math.max(A[0], B[0])), iy = Math.max(0, Math.min(A[3], B[3]) - Math.max(A[1], B[1])), inter = ix * iy, u = (A[2] - A[0]) * (A[3] - A[1]) + (B[2] - B[0]) * (B[3] - B[1]) - inter; return inter / u > .35; });
+    if (!dup) out.push({ f: it.f, b: B, s: it.s }); else if (it.s < dup.s) { dup.f = it.f; dup.b = B; dup.s = it.s; }
+  }
+  return out.map(o => o.f);
+}
+// Tìm các cụm "da mặt" trong mặt nạ AI (vùng liền nhau), trả về khung bao theo tỉ lệ 0..1
+function faceBlobs(fs, mw, mh) {
+  const step = Math.max(1, Math.round(Math.max(mw, mh) / 256)), w = Math.ceil(mw / step), h = Math.ceil(mh / step), m = new Uint8Array(w * h), lab = new Uint8Array(w * h), boxes = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) m[y * w + x] = fs[Math.min(mh - 1, y * step) * mw + Math.min(mw - 1, x * step)] > .5 ? 1 : 0;
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i] || lab[i]) continue;
+    const st = [i]; lab[i] = 1; let n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+    while (st.length) {
+      const k = st.pop(), x = k % w, y = (k / w) | 0; n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const q of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w]) if (q >= 0 && q < m.length && m[q] && !lab[q]) { lab[q] = 1; st.push(q); }
+    }
+    if (n >= 12) boxes.push([x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h, n]);
+  }
+  return boxes.sort((a, b) => b[4] - a[4]).slice(0, 8);
+}
+
+self.onmessage = async ({ data: { id, type, bitmap } }) => {
+  try {
+    const { face, seg } = await load();
+    if (type === 'load') return self.postMessage({ id, ok: true });
+    const W = bitmap.width, H = bitmap.height, found = [];
+    // tách vùng trước (cần mặt nạ da mặt để tìm mặt nhỏ)
+    const sr = seg.segment(bitmap), masks = sr.confidenceMasks || [];
+    let mask = null, fsk = null, mw = 0, mh = 0;
+    if (masks.length >= 4) {
+      mw = masks[0].width; mh = masks[0].height;
+      const bg = masks[0].getAsFloat32Array(), hair = masks[1].getAsFloat32Array(), body = masks[2].getAsFloat32Array(); fsk = masks[3].getAsFloat32Array().slice();
+      const d = new Uint8ClampedArray(mw * mh * 4);
+      for (let i = 0, j = 0; j < bg.length; i += 4, j++) { d[i] = (1 - bg[j]) * 255; d[i + 1] = Math.min(1, body[j] + fsk[j]) * 255; d[i + 2] = hair[j] * 255; d[i + 3] = 255; }
+      mask = { w: mw, h: mh, d };
+    }
+    sr.close?.();
+    // 1) cả ảnh
+    for (const f of detectIn(face, bitmap, W, H, 0, 0, W, H, Math.max(W, H))) found.push({ f, s: W * H });
+    // 2) từng cụm da mặt, nới rộng ×2.4 để lấy đủ cả đầu
+    if (fsk) for (const [a, b, c, d] of faceBlobs(fsk, mw, mh)) {
+      const cx = (a + c) / 2 * W, cy = (b + d) / 2 * H, side = Math.max((c - a) * W, (d - b) * H) * 2.4;
+      for (const f of detectIn(face, bitmap, W, H, Math.round(cx - side / 2), Math.round(cy - side / 2), Math.round(side), Math.round(side), 640)) found.push({ f, s: side * side });
+    }
+    // 3) chưa thấy mặt nào → chia ô 2×2 rồi 3×3 (chồng nhau)
+    if (!found.length) for (const n of [2, 3]) {
+      const tw = W / n * 1.5, th = H / n * 1.5;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = Math.round(i * (W - tw) / Math.max(1, n - 1)), y = Math.round(j * (H - th) / Math.max(1, n - 1));
+        for (const f of detectIn(face, bitmap, W, H, x, y, Math.round(tw), Math.round(th), 768)) found.push({ f, s: tw * th });
+      }
+      if (found.length) break;
+    }
+    const faces = merge(found);
+    bitmap.close?.();
+    self.postMessage({ id, ok: true, faces, mask }, mask ? [mask.d.buffer] : []);
+  } catch (err) {
+    self.postMessage({ id, ok: false, error: String(err?.message || err) });
+  }
+};

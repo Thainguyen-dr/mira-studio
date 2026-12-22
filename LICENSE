@@ -1,0 +1,28 @@
+Mira Studio — Proprietary License
+Copyright (c) 2026 Thainguyen-dr. All rights reserved.
+
+The source code in this repository is published for viewing and evaluation only.
+
+You MAY:
+  - view and read the source code on GitHub;
+  - download and use the official release of the Mira Studio app for your own
+    personal or professional photo editing.
+
+You may NOT, without prior written permission from the copyright holder:
+  - copy, modify, merge or create derivative works of the source code;
+  - redistribute, sublicense, sell or publish the software or the source code;
+  - rebrand the software or present it as your own product.
+
+Third-party components (libraries and AI models) keep their own licenses, listed
+in THIRD_PARTY_NOTICES.md. This license does not restrict your rights under them.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE
+SOFTWARE.
+
+---
+Tóm tắt (tiếng Việt): Mã nguồn được công khai để xem. Mọi người được tải và dùng
+bản app chính thức để chỉnh ảnh. Không được sao chép, sửa, phân phối lại, bán hay
+đổi tên thành sản phẩm khác khi chưa có văn bản đồng ý của tác giả.

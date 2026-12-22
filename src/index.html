@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="vi" data-ui="blue">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mira Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <div class="brand"><img src="logo.svg" alt="" width="22" height="22">Mira Studio</div>
+  <div class="grp">
+    <button id="undo" class="ic" title="Hoàn tác (⌘Z)" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="redo" class="ic" title="Làm lại (⇧⌘Z)" disabled><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+  </div>
+  <div class="grp mid">
+    <button id="cmp" title="Giữ để xem ảnh gốc (giữ phím \)">Giữ để so sánh</button>
+    <button id="split" aria-pressed="false" title="Chia đôi trước / sau">Trước | Sau</button>
+    <button id="marks" aria-pressed="false" title="Hiện các điểm AI nhận ra trên khuôn mặt">Điểm AI</button>
+  </div>
+  <div class="grp zoom">
+    <button id="zout" class="ic" title="Thu nhỏ (−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="zpct" title="Bấm để chuyển Vừa khung / 100%">100%</button>
+    <button id="zin" class="ic" title="Phóng to (+)"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button id="zfit" title="Vừa khung (0)">Vừa khung</button>
+  </div>
+  <button id="keybtn" class="ic" title="Phím tắt (?)">⌘</button>
+  <button id="uibtn" title="Đổi tông màu giao diện">Giao diện</button>
+  <button id="export" class="primary" disabled>Xuất ảnh</button>
+  <div id="uimenu"><b>Ngôn ngữ</b><div class="langs" id="langs"></div><b style="margin-top:12px">Tông màu giao diện</b><div class="opts" id="uiopts"></div></div>
+</header>
+
+<div id="opts">
+  <span id="tname">Di chuyển</span>
+  <span class="ogrp" id="og-mode"><button data-om="maskadd">＋ Thêm</button><button data-om="masksub">− Bớt</button></span>
+  <span class="ogrp" id="og-sel"><span class="segm"><button data-sm="add" class="on" title="Thêm vào vùng tách">＋ Thêm</button><button data-sm="sub" title="Bỏ khỏi vùng tách (giữ ⌥)">− Bớt</button><button data-sm="glass" title="Vật liệu trong suốt: voan, ren, kính…">◐ Trong suốt</button><button data-sm="gen" title="Khoanh vùng — AI tự tạo nội dung phù hợp để sửa khuyết điểm (không cần gõ lệnh)">✦ Generative Fill</button></span></span>
+  <span class="ogrp" id="og-fill"><label>Chế độ <select id="fillmode"><option value="auto">Tự động: AI + tạo chi tiết thật (đẹp nhất)</option><option value="lama">Nhanh: chỉ AI LaMa</option><option value="patch">Content-Aware: tạo kết cấu từ ảnh</option></select></label></span>
+  <span class="ogrp" id="og-glass"><label>Màu vật liệu <input type="color" id="gcolor" value="#f5f5f5"></label></span>
+  <span class="ogrp" id="og-brush"><label>Cỡ cọ <input type="range" id="bsize" min="0" max="100" value="35"><output id="o-bsize">35</output></label>
+    <label><span id="bstrl">Cường độ</span> <input type="range" id="bstr" min="5" max="100" value="50"><output id="o-bstr">50</output></label></span>
+  <span id="ohint"></span>
+</div>
+<main>
+  <nav id="rail" aria-label="Công cụ">
+    <button data-m="move" class="on" title="Di chuyển ảnh (H) · giữ Space để kéo"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg><span>Di chuyển</span></button>
+    <button data-m="heal" title="Xóa mụn thủ công (J)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 8v8M8 12h8"/></svg><span>Xóa mụn</span></button>
+    <button data-m="erase" title="AI xóa: tô lên mụn, nốt ruồi, vết xước, vật thừa… AI vẽ lại tự nhiên (E)"><svg viewBox="0 0 24 24"><path d="m7 21-4-4 10-10 8 8-6 6z"/><path d="M7 21h12"/><path d="M18 2v4M16 4h4"/></svg><span>Gen Fill</span></button>
+    <button data-m="pen" title="Pen Tool (P) — vẽ đường bao tạo vùng chọn"><svg viewBox="0 0 24 24"><path d="M12 19 19 12l3 3-7 7z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18z"/><path d="M2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg><span>Pen</span></button>
+    <button data-m="push" title="Đẩy dáng / Liquify (W)"><svg viewBox="0 0 24 24"><path d="M4 18c3-8 8-12 16-12"/><path d="m15 3 5 3-3 5"/></svg><span>Đẩy dáng</span></button>
+    <button data-m="bulge" title="Phóng to vùng (B)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg><span>Phóng to</span></button>
+  </nav>
+
+  <section id="stage">
+    <div id="vp">
+      <div id="layer"><canvas id="cv"></canvas><canvas id="hi"></canvas><canvas id="ov"></canvas><div id="handle"></div></div>
+      <div id="cursor"></div>
+    </div>
+    <div id="empty">
+      <img src="logo.svg" alt="" width="64" height="64">
+      <div class="big">Kéo thả ảnh chân dung vào đây</div>
+      <p>Hoặc bấm <b>Nhập ảnh</b> để mở một hay nhiều ảnh (JPG, PNG, HEIC…). Ảnh chỉ xử lý trên máy này.</p>
+      <button id="import2" class="primary">Nhập ảnh</button>
+    </div>
+    <div id="badge">Ảnh gốc</div>
+    <div id="info"><span id="st-main"></span><span id="st-work"></span></div>
+    <div id="drop">Thả ảnh để nhập</div>
+  </section>
+
+  <aside id="panel">
+    <div class="tabs" role="tablist">
+      <button data-t="portrait" aria-selected="true">Chân dung</button>
+      <button data-t="color" aria-selected="false">Màu sắc</button>
+      <button data-t="lut" aria-selected="false">LUT</button>
+      <button data-t="bg" aria-selected="false">Phông nền</button>
+      <button data-t="preset" aria-selected="false">Preset</button>
+      <button data-t="hist" aria-selected="false">Lịch sử</button>
+    </div>
+    <div class="pane on" id="p-portrait"></div>
+    <div class="pane" id="p-color"></div>
+    <div class="pane" id="p-lut"></div>
+    <div class="pane" id="p-bg"></div>
+    <div class="pane" id="p-preset"></div>
+    <div class="pane" id="p-hist"><div class="body" style="padding-top:12px"><p class="hint">Bấm vào một bước để quay lại đúng trạng thái đó (giống bảng History của Photoshop). Các bước mờ phía dưới có thể Làm lại.</p><ol id="hlist" class="hlist"></ol></div></div>
+  </aside>
+</main>
+
+<footer id="strip">
+  <div class="shead">
+    <b>Ảnh</b><span id="count">0</span>
+    <button id="import" class="primary sm"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nhập ảnh</button>
+    <span class="sp"></span>
+    <label class="chk"><input type="checkbox" id="all"> Chọn tất cả</label>
+    <span class="vsep"></span>
+    <button id="copy" class="sm" disabled title="Sao chép thông số của ảnh đang xem">Sao chép thông số</button>
+    <button id="paste" class="sm" disabled title="Dán thông số đã sao chép vào ảnh đã chọn">Dán</button>
+    <button id="sync" class="sm" disabled title="Chép toàn bộ thông số của ảnh đang xem sang các ảnh đã tick">Đồng bộ thông số</button>
+  </div>
+  <ul id="list"></ul>
+  <input type="file" id="file" accept="image/*,.heic,.heif" multiple hidden>
+  <input type="file" id="cubefile" accept=".cube" multiple hidden>
+  <input type="file" id="bgfile" accept="image/*" hidden>
+</footer>
+
+<dialog id="exp">
+  <h3>Xuất ảnh</h3>
+  <div class="field"><span>Ảnh</span><div class="seg" id="e-which"><button data-v="cur" class="on">Ảnh đang xem</button><button data-v="sel">Ảnh đã chọn (<b id="e-n">0</b>)</button><button data-v="all">Tất cả</button></div></div>
+  <div class="field"><span>Định dạng</span><div class="seg" id="e-fmt"><button data-v="jpg" class="on">JPG</button><button data-v="png">PNG</button><button data-v="pngcut" title="PNG nền trong suốt — tách nền bằng AI, viền tóc trong suốt từng điểm ảnh">PNG tách nền</button></div></div>
+  <div class="field" id="e-qrow"><span>Chất lượng <output id="o-eq">92</output></span><input type="range" id="eq" min="60" max="100" value="92"></div>
+  <div class="field"><span>Kích thước</span><div class="seg" id="e-size"><button data-v="0" class="on">Gốc</button><button data-v="4096">4096px</button><button data-v="2048">2048px</button><button data-v="1080">1080px</button></div></div>
+  <div class="field"><span>Đuôi tên tệp</span><div class="inline" style="margin:0"><input id="e-suffix" value="-mira" spellcheck="false"></div></div>
+  <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-same"> Lưu luôn vào thư mục lần trước: <b id="e-dir">chưa có</b></label>
+  <p class="note" id="e-note"></p>
+  <div class="prog" id="e-prog" hidden><div id="e-bar"></div></div>
+  <p class="note" id="e-msg"></p>
+  <div class="acts"><button id="e-cancel">Đóng</button><button id="e-open" hidden>Mở thư mục</button><button id="e-go" class="primary">Chọn thư mục và xuất</button></div>
+</dialog>
+<dialog id="keys"></dialog>
+<div id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

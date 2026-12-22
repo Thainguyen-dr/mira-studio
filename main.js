@@ -1,0 +1,190 @@
+// Mira Studio — tiến trình chính của Electron
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell } = require('electron');
+const path = require('path');
+const fs = require('fs/promises');
+const { pathToFileURL } = require('url');
+
+// Phục vụ toàn bộ thư mục app qua app://local/... để WASM và mô hình AI tải được bằng fetch
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
+]);
+
+const ROOT = __dirname;
+const AI = require('./ai-native');
+const os = require('os');
+const { execFile } = require('child_process');
+const IMG_EXT = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'tif', 'tiff', 'bmp', 'gif', 'avif'];
+const NEED_CONVERT = new Set(['.heic', '.heif', '.tif', '.tiff']);
+
+// Trả về { name, type, data } — HEIC/TIFF được chuyển sang JPEG bằng công cụ sips có sẵn trên macOS
+async function readImage(p) {
+  const ext = path.extname(p).toLowerCase();
+  if (!IMG_EXT.includes(ext.slice(1))) throw new Error('Không phải tệp ảnh');
+  if (!NEED_CONVERT.has(ext)) {
+    const buf = await fs.readFile(p);
+    return { name: path.basename(p), type: ext === '.png' ? 'image/png' : 'image/' + ext.slice(1).replace('jpg', 'jpeg'), data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
+  }
+  const tmp = path.join(os.tmpdir(), `mira-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
+  await new Promise((res, rej) => execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '95', p, '--out', tmp], (err) => err ? rej(new Error('Không chuyển được ảnh ' + path.basename(p))) : res()));
+  try { const buf = await fs.readFile(tmp); return { name: path.basename(p), type: 'image/jpeg', data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }; }
+  finally { fs.unlink(tmp).catch(() => {}); }
+}
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1560, height: 960, minWidth: 1180, minHeight: 720,
+    backgroundColor: '#0e0e11', title: 'Mira Studio',
+    titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 },
+    webPreferences: { preload: path.join(ROOT, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  win.loadURL('app://local/src/index.html');
+  // Chế độ tự kiểm tra: BS_SELFTEST=1 npm start → tải AI, in kết quả rồi thoát
+  if (process.env.BS_SELFTEST) {
+    win.webContents.on('console-message', (e) => console.log('[renderer]', e.message));
+    win.webContents.once('did-finish-load', async () => {
+      const r = await win.webContents.executeJavaScript(`import('./ai.js').then(async m => { await m.loadAI(); const a = await m.analyze(new ImageData(320, 400)); return 'AI OK, faces=' + a.faces.length + ', seg=' + !!a.seg; }).catch(e => 'AI FAIL: ' + e.message)`);
+      console.log('[selftest]', r, '| native:', await win.webContents.executeJavaScript('typeof window.native'));
+      const imp = await win.webContents.executeJavaScript(`(async () => { if (!window.__bs) return 'app.js NOT LOADED'; const c = document.createElement('canvas'); c.width = 400; c.height = 500; const g = c.getContext('2d'); g.fillStyle = '#d9a'; g.fillRect(0,0,400,500); const b = await new Promise(r => c.toBlob(r, 'image/jpeg')); await window.__bs.importFiles([new File([b], 't.jpg', { type: 'image/jpeg' })]); return 'imported=' + window.__bs.images.length; })().catch(e => 'IMPORT FAIL: ' + e.message)`);
+      console.log('[selftest]', imp);
+      // BS_TESTIMG=<ảnh> BS_TESTOUT=<thư mục>: thử AI xóa mụn + AI xóa + tách nền trên ảnh thật, lưu ảnh trước/sau
+      if (process.env.BS_TESTIMG && process.env.BS_TESTOUT) {
+        const r2 = await win.webContents.executeJavaScript(`(async () => {
+          const t0 = performance.now(), r = await window.native.readImage(${JSON.stringify(process.env.BS_TESTIMG)});
+          const B = window.__bs; B.images.length = 0; await B.importFiles([new File([r.data], r.name, { type: r.type })]);
+          const x = B.images.at(-1); B.select(B.images.length - 1);
+          while (x.aiState !== 'done' && x.aiState !== 'error') await new Promise(s => setTimeout(s, 200));
+          const tAI = performance.now() - t0, f = [...x.ai.faces].sort((a, b) => (b[454].x - b[234].x) - (a[454].x - a[234].x))[0];
+          const snap = async (name) => { const full = await B.hiBase(x); let a = 1, b = 1, c = 0, d = 0; for (const p of f) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); } const W = full.width, H = full.height, X0 = Math.max(0, a * W - (c - a) * W * .2) | 0, Y0 = Math.max(0, b * H - (d - b) * H * .2) | 0, cw = Math.min(W - X0, (c - a) * W * 1.4) | 0, ch = Math.min(H - Y0, (d - b) * H * 1.4) | 0; const cc = Object.assign(document.createElement('canvas'), { width: cw, height: ch }); cc.getContext('2d').drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch); const blob = await new Promise(s => cc.toBlob(s, 'image/jpeg', .92)); await window.native.writeFile(${JSON.stringify(process.env.BS_TESTOUT)}, name, await blob.arrayBuffer()); };
+          await snap('1-truoc.jpg');
+          const t1 = performance.now(); await B.aiAcne(); const tAcne = performance.now() - t1; x.hiCanvas = null; await snap('2-sau-ai-xoa-mun.jpg');
+          const matte = x.ai.matte ? x.ai.matte.width + 'x' + x.ai.matte.height : 'none';
+          if (matte !== 'none') { const blob = await new Promise(s => x.ai.matte.toBlob(s, 'image/png')); await window.native.writeFile(${JSON.stringify(process.env.BS_TESTOUT)}, '3-tach-nen.png', await blob.arrayBuffer()); }
+          // ghép nền mới lên vùng tóc ở độ phân giải gốc để soi viền tóc
+          const E = await import('./engine.js'), full = await B.hiBase(x), W = full.width, H = full.height;
+          let a = 1, b = 1, c = 0, d = 0; for (const p of f) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); }
+          const fwp = (c - a) * W, X0 = Math.max(0, a * W - fwp * 1.1) | 0, Y0 = Math.max(0, b * H - fwp * .9) | 0, cw = Math.min(W - X0, fwp * 3.2) | 0, ch = Math.min(H - Y0, fwp * 3.2) | 0;
+          const g0 = full.getContext('2d', { willReadFrequently: true }), crop = g0.getImageData(X0, Y0, cw, ch);
+          for (const [nm, mode, col] of [['4-nen-trang.jpg', 'color', '#ffffff'], ['5-nen-xanh-dam.jpg', 'color', '#1f3a5f']]) {
+            const p = structuredClone(E.DEFAULTS); p.bgmode = mode; p.bgcolor = col;
+            const t1 = performance.now(), o = E.render(crop, x.ai, p, {}, null, { W, H, ox: X0, oy: Y0 }), tt = performance.now() - t1;
+            const cc = Object.assign(document.createElement('canvas'), { width: cw, height: ch }); cc.getContext('2d').putImageData(o, 0, 0);
+            const blob = await new Promise(s => cc.toBlob(s, 'image/jpeg', .92)); await window.native.writeFile(${JSON.stringify(process.env.BS_TESTOUT)}, nm, await blob.arrayBuffer());
+            console.log('[selftest] ' + nm + ' ' + cw + 'x' + ch + ' ' + (tt | 0) + 'ms');
+          }
+          // thử cọ "Bớt vùng nền" (thông minh) dọc bên phải đầu, nơi hay sót mảng rèm
+          {
+            const p = structuredClone(E.DEFAULTS); p.bgmode = 'color'; p.bgcolor = '#1f3a5f';
+            const fx = c + (c - a) * .45, st = { m: 'sub', pts: [], r: (c - a) * W * .09 / Math.max(W, H), soft: .3, smart: true };
+            for (let t = 0; t <= 10; t++) st.pts.push([fx, b + (d - b) * (t / 10) * 1.3]);
+            const meanA = (pp) => { const A = E.personAlpha(crop, x.ai, pp, {}, { W, H, ox: X0, oy: Y0 }); let s = 0, n = 0; for (const [px, py] of st.pts) { const X = Math.round(px * W - X0), Y = Math.round(py * H - Y0); if (X < 0 || Y < 0 || X >= cw || Y >= ch) continue; s += A[Y * cw + X]; n++; } return n ? (s / n / 255).toFixed(2) : 'n/a'; };
+            const cnt = (pp) => { const A = E.personAlpha(crop, x.ai, pp, {}, { W, H, ox: X0, oy: Y0 }); let n = 0; const rr = st.r * Math.max(W, H); for (const [px, py] of st.pts) { const X = Math.round(px * W - X0), Y = Math.round(py * H - Y0); for (let dy = -rr; dy <= rr; dy += 2) for (let dx = -rr; dx <= rr; dx += 2) { const xx = X + dx | 0, yy = Y + dy | 0; if (xx >= 0 && yy >= 0 && xx < cw && yy < ch && A[yy * cw + xx] > 76) n++; } } return n; };
+            const before = meanA(p) + ' px>0.3:' + cnt(p); p.mask = [st]; const after = meanA(p) + ' px>0.3:' + cnt(p);
+            const o = E.render(crop, x.ai, p, {}, null, { W, H, ox: X0, oy: Y0 }), cc = Object.assign(document.createElement('canvas'), { width: cw, height: ch }); cc.getContext('2d').putImageData(o, 0, 0);
+            const blob = await new Promise(s => cc.toBlob(s, 'image/jpeg', .92)); await window.native.writeFile(${JSON.stringify(process.env.BS_TESTOUT)}, '6-sau-co-bot.jpg', await blob.arrayBuffer());
+            console.log('[selftest] co-bot alpha truoc=' + before + ' sau=' + after);
+          }
+          // Đo tốc độ vẽ bản xem trước (bật / tắt tách nền), để tìm chỗ lag
+          if (${!!process.env.BS_TESTPERF}) {
+            const T = (label, p, cache) => { const t = performance.now(); E.render(x.prev, x.ai, p, {}, cache); return label + '=' + (performance.now() - t | 0) + 'ms'; };
+            const base = structuredClone(x.params), c1 = {}, out = [];
+            out.push(T('lanh-dau', base, c1), T('keo-thanh', { ...base, smooth: 50 }, c1));
+            const bg = { ...base, bgmode: 'color', bgcolor: '#ffffff' }, c2 = {};
+            out.push(T('nen-lanh-dau', bg, c2), T('nen-keo-thanh', { ...bg, smooth: 40 }, c2), T('nen-keo-thanh2', { ...bg, smooth: 30 }, c2));
+            const tp = { ...base, bgmode: 'transparent' }, c3 = {}; out.push(T('xoanen-lanh', tp, c3), T('xoanen-keo', { ...tp, smooth: 20 }, c3));
+            console.log('[selftest] perf ' + x.prev.width + 'x' + x.prev.height + ' ' + out.join(' '));
+          }
+          // AI chọn vật thể: ⇧ bấm vào mẹ = chỉ giữ mẹ (bỏ bé) → PNG
+          if (${!!process.env.BS_TESTPICK}) {
+            const S = await import('./ai-select.js'), fs2 = [...x.ai.faces].sort((p, q) => q[4].x - p[4].x), mom = fs2[0], baby = fs2.at(-1), hat = ${JSON.stringify(process.env.BS_PICK || '')} === 'hat';
+            const px = hat ? baby[10].x : mom[152].x, py = hat ? Math.max(.01, baby[10].y - (baby[152].y - baby[10].y) * .55) : Math.min(.98, mom[152].y + (mom[152].y - mom[10].y) * .8);
+            const t3 = performance.now(), mc = await S.selectAt(x.orig, px, py), tp = performance.now() - t3;
+            x.ai.obj = { t1: mc }; const pp = structuredClone(E.DEFAULTS); pp.bgmode = 'transparent'; pp.objSel = [{ m: hat ? 'add' : 'only', x: px, y: py, id: 't1' }];
+            const o = E.render(x.prev, x.ai, pp, {}, null), c3 = Object.assign(document.createElement('canvas'), { width: o.width, height: o.height }); c3.getContext('2d').putImageData(o, 0, 0);
+            const b3 = await new Promise(s => c3.toBlob(s, 'image/png')); await window.native.writeFile(${JSON.stringify(process.env.BS_TESTOUT)}, '9-chi-giu-me.png', await b3.arrayBuffer());
+            const mb = await new Promise(s => mc.toBlob(s, 'image/png')); await window.native.writeFile(${JSON.stringify(process.env.BS_TESTOUT)}, '9-mask-me.png', await mb.arrayBuffer());
+            console.log('[selftest] AI chon vat the ' + mc.width + 'x' + mc.height + ' ' + (tp | 0) + 'ms');
+          }
+          // Tự động làm đẹp: lưu ảnh mặt trước / sau ở độ phân giải gốc
+          if (${!!process.env.BS_TESTAUTO}) {
+            document.getElementById('auto').click(); await new Promise(s => setTimeout(s, 300));
+            const pa = structuredClone(x.params); pa.bgmode = 'none';
+            const fc = Math.max(0, a * W - fwp * .15) | 0, fr = Math.max(0, b * H - fwp * .15) | 0, fwd = Math.min(W - fc, fwp * 1.3) | 0, fht = Math.min(H - fr, (d - b) * H * 1.3) | 0;
+            const fcrop = g0.getImageData(fc, fr, fwd, fht);
+            for (const [nm, pp] of [['7-mat-goc.jpg', structuredClone(E.DEFAULTS)], ['8-mat-tu-dong.jpg', pa]]) {
+              const o = E.render(fcrop, x.ai, pp, {}, null, { W, H, ox: fc, oy: fr }), c2 = Object.assign(document.createElement('canvas'), { width: fwd, height: fht }); c2.getContext('2d').putImageData(o, 0, 0);
+              const bl = await new Promise(s => c2.toBlob(s, 'image/jpeg', .93)); await window.native.writeFile(${JSON.stringify(process.env.BS_TESTOUT)}, nm, await bl.arrayBuffer());
+            }
+            console.log('[selftest] auto params ' + JSON.stringify(Object.fromEntries(Object.entries(pa).filter(([k, v]) => typeof v === 'number' && v && !['bgblur', 'feather', 'lutAmt', 'skinOnly'].includes(k)))));
+          }
+          // xuất PNG tách nền ở độ phân giải gốc (giống nút Xuất → PNG tách nền)
+          if (${!!process.env.BS_TESTCUT}) {
+            const t2 = performance.now(), bmp = await createImageBitmap(x.file, { imageOrientation: 'from-image' }), w = bmp.width, h = bmp.height;
+            const cc = Object.assign(document.createElement('canvas'), { width: w, height: h }), cx = cc.getContext('2d', { willReadFrequently: true });
+            cx.drawImage(bmp, 0, 0); bmp.close(); const fullD = cx.getImageData(0, 0, w, h);
+            const pp = { ...x.params, bgmode: 'transparent' }; cx.putImageData(E.render(fullD, x.ai, pp, {}, null), 0, 0);
+            const blob = await new Promise(s => cc.toBlob(s, 'image/png')); await window.native.writeFile(${JSON.stringify(process.env.BS_TESTOUT)}, 'tachnen.png', await blob.arrayBuffer());
+            console.log('[selftest] PNG tach nen ' + w + 'x' + h + ' ' + ((performance.now() - t2) / 1000).toFixed(1) + 's ' + (blob.size / 1e6).toFixed(1) + 'MB');
+          }
+          return 'faces=' + x.ai.faces.length + ' matte=' + matte + ' tAI=' + (tAI | 0) + 'ms aiAcne=' + (tAcne | 0) + 'ms ops=' + x.ops.length;
+        })().catch(e => 'TEST FAIL: ' + e.message + ' ' + e.stack)`);
+        console.log('[selftest]', r2);
+      }
+      app.quit();
+    });
+  }
+  win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
+}
+
+app.whenReady().then(() => {
+  protocol.handle('app', (req) => {
+    const u = new URL(req.url);
+    const p = path.normalize(path.join(ROOT, decodeURIComponent(u.pathname)));
+    if (!p.startsWith(ROOT + path.sep)) return new Response('Forbidden', { status: 403 });
+    return net.fetch(pathToFileURL(p).toString());
+  });
+
+  // Chọn thư mục xuất ảnh
+  ipcMain.handle('pick-dir', async (e, def) => {
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
+      title: 'Chọn thư mục lưu ảnh', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Lưu vào đây', defaultPath: typeof def === 'string' ? def : undefined
+    });
+    return r.canceled ? null : r.filePaths[0];
+  });
+
+  // Ghi một ảnh vào thư mục đã chọn, không ghi đè: tự thêm số nếu trùng tên
+  ipcMain.handle('write-file', async (_e, dir, name, buf) => {
+    const safe = path.basename(name).replace(/[\\/:*?"<>|]/g, '_');
+    const ext = path.extname(safe), stem = safe.slice(0, safe.length - ext.length);
+    let target = path.join(dir, safe), n = 1;
+    while (true) { try { await fs.access(target); target = path.join(dir, `${stem}-${n++}${ext}`); } catch { break; } }
+    await fs.writeFile(target, Buffer.from(buf));
+    return target;
+  });
+
+  ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
+
+  // Mở ảnh bằng hộp thoại của macOS
+  ipcMain.handle('open-images', async (e) => {
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
+      title: 'Nhập ảnh', buttonLabel: 'Nhập', properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Ảnh', extensions: IMG_EXT }]
+    });
+    if (r.canceled) return [];
+    const out = [];
+    for (const p of r.filePaths) { try { out.push(await readImage(p)); } catch (err) { out.push({ name: path.basename(p), error: String(err.message || err) }); } }
+    return out;
+  });
+  // AI nặng (LaMa vẽ lại vùng, MODNet tách nền)
+  ipcMain.handle('ai-available', () => AI.available);
+  ipcMain.handle('ai-inpaint', async (_e, rgba, mask) => AI.inpaint(new Uint8Array(rgba), new Uint8Array(mask)));
+  ipcMain.handle('ai-matte', async (_e, rgba, w, h) => AI.matte(new Uint8Array(rgba), w, h));
+  AI.warm();
+
+  // Đọc một ảnh theo đường dẫn (dùng khi kéo thả ảnh HEIC / TIFF mà trình duyệt không tự đọc được)
+  ipcMain.handle('read-image', async (_e, p) => readImage(p));
+
+  createWindow();
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
