@@ -161,14 +161,14 @@ $('hlist').addEventListener('click', e => { const li = e.target.closest('li'); i
 $('undo').onclick = undo; $('redo').onclick = redo;
 
 // ================= Nhập ảnh =================
-const IMG_RE = /\.(jpe?g|png|webp|heic|heif|tiff?|bmp|gif|avif)$/i;
+const IMG_RE = /\.(jpe?g|png|webp|heic|heif|tiff?|bmp|gif|avif|arw|srf|sr2|cr2|cr3|crw|nef|nrw|raf|dng|orf|rw2|rwl|pef|srw|3fr|fff|iiq|erf|mos|mrw|x3f)$/i;
 async function decode(f) {
   try { return { bmp: await createImageBitmap(f, { imageOrientation: 'from-image' }), file: f }; }
-  catch (err) { const p = window.native?.pathFor(f); if (!p) throw err; const r = await window.native.readImage(p), blob = new Blob([r.data], { type: r.type }); return { bmp: await createImageBitmap(blob, { imageOrientation: 'from-image' }), file: blob }; }
+  catch (err) { const p = window.native?.pathFor(f); if (!p) throw err; if (/\.(arw|srf|sr2|cr[23w]|nef|nrw|raf|dng|orf|rw[2l]|pef|srw|3fr|fff|iiq|erf|mos|mrw|x3f)$/i.test(p)) status('Đang rửa ảnh RAW ' + f.name + '…'); const r = await window.native.readImage(p); status(''); if (r.note) toast(r.note); const blob = new Blob([r.data], { type: r.type }); return { bmp: await createImageBitmap(blob, { imageOrientation: 'from-image' }), file: blob }; }
 }
 async function importFiles(files, opt = {}) {
   const list = [...files].filter(f => f.type.startsWith('image/') || IMG_RE.test(f.name));
-  if (!list.length) return toast('Không có tệp ảnh nào. Hỗ trợ JPG, PNG, HEIC, WEBP, TIFF.');
+  if (!list.length) return toast('Không có tệp ảnh nào. Hỗ trợ JPG, PNG, HEIC, WEBP, TIFF và RAW (ARW, CR3, NEF, RAF, DNG…).');
   for (const f0 of list) {
     try {
       const { bmp, file: f } = await decode(f0);

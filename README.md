@@ -5,6 +5,8 @@
 Phần mềm chỉnh ảnh chân dung làm đẹp, AI chạy hoàn toàn trên máy (Google MediaPipe, miễn phí), không gửi ảnh đi đâu.
 
 ## Tải app
+Mở được ảnh JPG, PNG, HEIC, TIFF và **RAW** (Sony ARW, Canon CR2/CR3, Nikon NEF, Fujifilm RAF, DNG…, rửa bằng bộ xử lý RAW của macOS, giữ đủ độ phân giải).
+
 Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.com/Thainguyen-dr/mira-studio/releases/latest)** (Mac chip Apple M1 trở lên), giải nén.
 
 ## Mở app

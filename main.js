@@ -15,8 +15,26 @@ const GEN = require('./gen-native');
 const LEGAL = require('./legal');
 const os = require('os');
 const { execFile } = require('child_process');
-const IMG_EXT = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'tif', 'tiff', 'bmp', 'gif', 'avif'];
-const NEED_CONVERT = new Set(['.heic', '.heif', '.tif', '.tiff']);
+// Ảnh RAW của các hãng máy ảnh (Sony ARW, Canon CR2/CR3, Nikon NEF, Fujifilm RAF, Adobe DNG…)
+const RAW_EXT = ['arw', 'srf', 'sr2', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'raf', 'dng', 'orf', 'rw2', 'rwl', 'pef', 'srw', '3fr', 'fff', 'iiq', 'erf', 'mos', 'mrw', 'x3f'];
+const IMG_EXT = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'tif', 'tiff', 'bmp', 'gif', 'avif', ...RAW_EXT];
+const NEED_CONVERT = new Set(['.heic', '.heif', '.tif', '.tiff', ...RAW_EXT.map(e => '.' + e)]);
+// Dự phòng khi macOS chưa hỗ trợ RAW của máy ảnh mới: lấy ảnh JPEG xem trước lớn nhất nằm sẵn trong tệp RAW
+function embeddedJpeg(buf) {
+  let best = null;
+  for (let i = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff])); i >= 0; i = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff]), i + 3)) {
+    // đọc kích thước ảnh từ khối SOF trong JPEG
+    let k = i + 2, w = 0, h = 0, end = -1;
+    while (k + 9 < buf.length && buf[k] === 0xff) {
+      const m = buf[k + 1], L = buf.readUInt16BE(k + 2);
+      if (m >= 0xc0 && m <= 0xc3) { h = buf.readUInt16BE(k + 5); w = buf.readUInt16BE(k + 7); }
+      if (m === 0xda) { end = buf.indexOf(Buffer.from([0xff, 0xd9]), k + 2 + L); break; }
+      k += 2 + L;
+    }
+    if (w && h && end > 0 && (!best || w * h > best.w * best.h)) best = { w, h, s: i, e: end + 2 };
+  }
+  return best && best.w >= 1000 ? best : null;
+}
 
 // Trả về { name, type, data } — HEIC/TIFF được chuyển sang JPEG bằng công cụ sips có sẵn trên macOS
 async function readImage(p) {
@@ -27,7 +45,16 @@ async function readImage(p) {
     return { name: path.basename(p), type: ext === '.png' ? 'image/png' : 'image/' + ext.slice(1).replace('jpg', 'jpeg'), data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
   }
   const tmp = path.join(os.tmpdir(), `mira-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
-  await new Promise((res, rej) => execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '95', p, '--out', tmp], (err) => err ? rej(new Error('Không chuyển được ảnh ' + path.basename(p))) : res()));
+  const raw = RAW_EXT.includes(ext.slice(1));
+  // RAW: macOS "rửa" ảnh bằng bộ xử lý RAW có sẵn (giống app Ảnh / Xem trước), giữ đủ độ phân giải, chất lượng JPEG cao nhất
+  const ok = await new Promise(res => execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', raw ? '100' : '95', p, '--out', tmp], { timeout: 120000 }, err => res(!err)));
+  if (!ok || !(await fs.stat(tmp).then(s => s.size > 1000).catch(() => false))) {
+    if (raw) { // macOS chưa đọc được RAW này → dùng ảnh xem trước nhúng sẵn
+      const buf = await fs.readFile(p), j = embeddedJpeg(buf);
+      if (j) { const b = buf.subarray(j.s, j.e); return { name: path.basename(p), type: 'image/jpeg', note: `RAW này macOS chưa hỗ trợ — đang dùng ảnh xem trước ${j.w}×${j.h} có sẵn trong tệp`, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
+    }
+    throw new Error('Không chuyển được ảnh ' + path.basename(p) + (raw ? ' (macOS chưa hỗ trợ RAW của máy ảnh này — hãy cập nhật macOS)' : ''));
+  }
   try { const buf = await fs.readFile(tmp); return { name: path.basename(p), type: 'image/jpeg', data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }; }
   finally { fs.unlink(tmp).catch(() => {}); }
 }
