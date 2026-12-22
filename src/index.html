@@ -28,14 +28,14 @@
   <button id="keybtn" class="ic" title="Phím tắt (?)">⌘</button>
   <button id="uibtn" title="Đổi tông màu giao diện">Giao diện</button>
   <button id="export" class="primary" disabled>Xuất ảnh</button>
-  <div id="uimenu"><b>Ngôn ngữ</b><div class="langs" id="langs"></div><b style="margin-top:12px">Tông màu giao diện</b><div class="opts" id="uiopts"></div></div>
+  <div id="uimenu"><b>Ngôn ngữ</b><div class="langs" id="langs"></div><b style="margin-top:12px">Tông màu giao diện</b><div class="opts" id="uiopts"></div><div id="docs-w"><b style="margin-top:12px;display:block">Thông tin &amp; chính sách</b><div class="docs" id="docs"><button data-doc="about">Giới thiệu</button><button data-doc="terms">Điều khoản</button><button data-doc="license">Giấy phép</button><button data-doc="privacy">Quyền riêng tư</button><button data-doc="security">Bảo mật</button><button data-doc="notices">Mã nguồn mở</button></div><p class="hint" id="appinfo"></p></div></div>
 </header>
 
 <div id="opts">
   <span id="tname">Di chuyển</span>
   <span class="ogrp" id="og-mode"><button data-om="maskadd">＋ Thêm</button><button data-om="masksub">− Bớt</button></span>
   <span class="ogrp" id="og-sel"><span class="segm"><button data-sm="add" class="on" title="Thêm vào vùng tách">＋ Thêm</button><button data-sm="sub" title="Bỏ khỏi vùng tách (giữ ⌥)">− Bớt</button><button data-sm="glass" title="Vật liệu trong suốt: voan, ren, kính…">◐ Trong suốt</button><button data-sm="gen" title="Khoanh vùng — AI tự tạo nội dung phù hợp để sửa khuyết điểm (không cần gõ lệnh)">✦ Generative Fill</button></span></span>
-  <span class="ogrp" id="og-fill"><label>Chế độ <select id="fillmode"><option value="auto">Tự động: AI + tạo chi tiết thật (đẹp nhất)</option><option value="lama">Nhanh: chỉ AI LaMa</option><option value="patch">Content-Aware: tạo kết cấu từ ảnh</option></select></label></span>
+  <span class="ogrp" id="og-fill"><label>Chế độ <select id="fillmode"><option value="sd">Tự động: AI tạo sinh giống ảnh thật (đẹp nhất)</option><option value="sdnew">Tạo mới: AI tưởng tượng lại vật bị che / mất</option><option value="auto">Xóa vật thể: LaMa + tạo kết cấu thật</option><option value="lama">Nhanh: chỉ AI LaMa</option><option value="patch">Content-Aware: tạo kết cấu từ ảnh</option></select></label><button id="regen" class="ghost" title="Vẽ lại lần Generative Fill vừa rồi theo một phương án khác">↻ Phương án khác</button></span>
   <span class="ogrp" id="og-glass"><label>Màu vật liệu <input type="color" id="gcolor" value="#f5f5f5"></label></span>
   <span class="ogrp" id="og-brush"><label>Cỡ cọ <input type="range" id="bsize" min="0" max="100" value="35"><output id="o-bsize">35</output></label>
     <label><span id="bstrl">Cường độ</span> <input type="range" id="bstr" min="5" max="100" value="50"><output id="o-bstr">50</output></label></span>

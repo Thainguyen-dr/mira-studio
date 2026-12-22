@@ -1,5 +1,7 @@
 # Mira Studio (bản Mac)
 
+**Tác giả:** Đỗ Quốc Thái Nguyên · © 2026 · Bảo lưu mọi quyền.
+
 Phần mềm chỉnh ảnh chân dung làm đẹp, AI chạy hoàn toàn trên máy (Google MediaPipe, miễn phí), không gửi ảnh đi đâu.
 
 ## Tải app
@@ -16,7 +18,7 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
 - **Phải:** 5 thẻ
   - *Chân dung:* Tự động làm đẹp · Xóa mụn AI · Xóa khuyết điểm da cơ thể · Mịn da · Nếp nhăn · Quầng thâm · Đều màu da · Giảm bóng dầu · Trắng da · Hồng hào · Thon mặt, V-line, cằm, mắt, mũi, môi, khóe cười · Mắt sáng, trắng răng, môi tươi.
     Trang điểm tách riêng: *Makeup Looks* (6 bộ dựng sẵn) · *Lips* (son, độ bóng, son lòng môi, viền môi) · *Eyes* (phấn mắt, kẻ mắt, chuốt mi, bọng mắt cười, chân mày) · *Cheeks & Contour* (má hồng, tạo khối, highlight). Chỉ đổi màu, giữ vân da.
-  - *Màu sắc:* Phơi sáng, Tương phản, Vùng sáng/tối, Điểm trắng/đen, Nhiệt độ, Sắc thái, Độ rực, Bão hòa, Độ trong, Làm nét, Lung linh, Phai màu, Viền tối, Hạt phim, **Đường cong (Curves)**, **HSL 8 màu**, **Tách tông**.
+  - *Màu sắc:* **Lớp chỉnh màu có mask** (giống Adjustment Layer: tạo lớp từ vùng chọn / cho nền, mỗi lớp màu riêng, ẩn/hiện, đảo mask, độ mờ) · Phơi sáng, Tương phản, Vùng sáng/tối, Điểm trắng/đen, Nhiệt độ, Sắc thái, Độ rực, Bão hòa, Độ trong, Làm nét, Lung linh, Phai màu, Viền tối, Hạt phim, **Đường cong (Curves)**, **HSL 8 màu**, **Tách tông**.
   - *LUT:* 13 phong cách màu máy ảnh & phim tự pha + **Nhập LUT .cube** (LUT chính hãng tải về từ trang của hãng).
   - *Phông nền:* làm mờ, màu đơn, ảnh nền, xóa nền (PNG).
   - *Preset:* preset dựng sẵn + lưu preset riêng.
@@ -25,7 +27,16 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
 ## AI chạy trên máy
 - **MediaPipe** (Google, Apache-2.0): tìm khuôn mặt (kể cả mặt nhỏ trong ảnh toàn thân), 478 điểm mốc, tách vùng da / tóc / người.
 - **LaMa** (Apache-2.0): nút *✦ AI xóa mụn cao cấp* và công cụ *AI xóa* (E) — AI vẽ lại da/nền thật thay vì làm mờ.
-- **Generative Fill (không cần gõ lệnh):** tô bằng cọ Gen Fill (E) hoặc chọn *✦ Generative Fill* rồi khoanh bằng Marquee / Lasso / Pen — buông tay là AI tự lấp. 3 chế độ: *Auto* (LaMa dựng bố cục + thuật toán tổng hợp kết cấu PatchMatch tự phát triển, `src/fill-worker.js`, vẽ chi tiết thật ở độ phân giải gốc) · *Fast* (chỉ LaMa) · *Content-Aware* (chỉ tổng hợp kết cấu). Không sinh vật thể mới theo câu lệnh như Photoshop Firefly.
+- **Segment Anything 2.1** (Meta, Apache-2.0): AI nhận diện vật thể cho **mọi công cụ chọn**.
+  - *Chọn vật thể (A)*: rê chuột là thấy AI đoán vật thể dưới con trỏ (tô xanh), bấm để chọn.
+  - *Marquee / Lasso / Pen / cọ chọn nhanh*: vùng khoanh chỉ là gợi ý — AI tự tìm đúng mép vật thể bên trong (tắt được bằng ô "AI nhận diện vật thể trong vùng khoanh").
+  - Ảnh đồ vật (không có người): AI quét cả ảnh, chọn chủ thể chính, bỏ mảnh vụn / nền sót.
+- **Generative Fill (không cần gõ lệnh)** — tô bằng cọ Gen Fill (E) hoặc chọn *✦ Generative Fill* rồi khoanh vùng; AI tự tìm vật trong vùng và vẽ lại:
+  - *Tự động (mặc định)*: LaMa + tổng hợp kết cấu PatchMatch (tự phát triển, `src/fill-worker.js`) xóa vật, rồi **Stable Diffusion 1.5 Inpainting** (Core ML, GPU chip Apple) vẽ lại 50% cho chi tiết như ảnh chụp, màu khớp xung quanh.
+  - *Tạo mới*: SD tưởng tượng lại hoàn toàn phần bị che / mất.
+  - *Xóa vật thể* (LaMa + kết cấu) · *Nhanh* (LaMa) · *Content-Aware* (PatchMatch).
+  - **↻ Phương án khác**: vẽ lại theo phương án mới.
+  - Mô hình SD (~2,1 GB) tự tải lần đầu dùng (lưu ở `~/Library/Application Support/Mira Studio/models`).
 - **MODNet** (Apache-2.0): tách người khỏi nền tới sợi tóc (thẻ Phông nền), xuất PNG tách nền độ phân giải gốc.
 - **magic_touch** (Google MediaPipe 0.10.21, Apache-2.0): công cụ *AI chọn vật thể* (A) — bấm: thêm · ⌥ bấm: bỏ · ⇧ bấm: chỉ giữ vật thể đó.
 - Chạy bằng onnxruntime (Microsoft, MIT) ngay trên máy, không cần mạng, không gửi ảnh đi đâu.
@@ -33,7 +44,7 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
 ## Phím tắt
 Bấm nút ⌘ trên thanh trên cùng hoặc phím ? để xem bảng phím tắt đầy đủ (theo Photoshop).
 
-⌘O nhập · ⌘E xuất · ⌘Z / ⇧⌘Z hoàn tác / làm lại · giữ `\` xem ảnh gốc · giữ Space để kéo ảnh · + / − / 0 / 1 phóng to, thu nhỏ, vừa khung, 100% · ←/→ chuyển ảnh · nhấp đúp thanh trượt để về mặc định.
+⌘O nhập · ⌘E xuất · **⌘J tách vùng chọn thành lớp mới (nền trong suốt)** · bấm đúp khi vẽ Pen = khép vùng · ⌘Z / ⇧⌘Z hoàn tác / làm lại · giữ `\` xem ảnh gốc · giữ Space để kéo ảnh · + / − / 0 / 1 phóng to, thu nhỏ, vừa khung, 100% · ←/→ chuyển ảnh · nhấp đúp thanh trượt để về mặc định.
 
 ## Cho người sửa mã
 ```bash
@@ -44,6 +55,8 @@ npm run pack     # đóng gói lại thành .app
 ```
 - `src/engine.js` — xử lý ảnh (làm đẹp tại chỗ → bảng màu 3D → chỉnh dáng → phông nền).
 - `src/ai-worker.js`, `src/ai.js` — AI chạy ở luồng riêng.
+- `src/sam.js` + `ai-native.js` — Segment Anything (nhận diện vật thể).
+- `native/mira-gen.swift` + `gen-native.js` — Stable Diffusion Inpainting qua Core ML (`npm run build:gen` để biên dịch).
 - `src/fill-worker.js` — tổng hợp kết cấu (PatchMatch nhiều tầng) cho Generative Fill.
 - `src/app.js` — giao diện. `main.js` — cửa sổ, đọc HEIC, lưu tệp.
 - `build/make-icon.js` — tạo biểu tượng từ `src/logo.svg`.

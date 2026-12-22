@@ -11,6 +11,8 @@ protocol.registerSchemesAsPrivileged([
 
 const ROOT = __dirname;
 const AI = require('./ai-native');
+const GEN = require('./gen-native');
+const LEGAL = require('./legal');
 const os = require('os');
 const { execFile } = require('child_process');
 const IMG_EXT = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'tif', 'tiff', 'bmp', 'gif', 'avif'];
@@ -46,6 +48,39 @@ function createWindow() {
       console.log('[selftest]', r, '| native:', await win.webContents.executeJavaScript('typeof window.native'));
       const imp = await win.webContents.executeJavaScript(`(async () => { if (!window.__bs) return 'app.js NOT LOADED'; const c = document.createElement('canvas'); c.width = 400; c.height = 500; const g = c.getContext('2d'); g.fillStyle = '#d9a'; g.fillRect(0,0,400,500); const b = await new Promise(r => c.toBlob(r, 'image/jpeg')); await window.__bs.importFiles([new File([b], 't.jpg', { type: 'image/jpeg' })]); return 'imported=' + window.__bs.images.length; })().catch(e => 'IMPORT FAIL: ' + e.message)`);
       console.log('[selftest]', imp);
+      // BS_TESTSAM=1 BS_TESTOUT=<thư mục>: thử AI nhận diện vật thể (SAM), AI tạo sinh (SD), lớp màu, ⌘J trên ảnh tự vẽ
+      if (process.env.BS_TESTSAM && process.env.BS_TESTOUT) {
+        const OUT = JSON.stringify(process.env.BS_TESTOUT);
+        const r3 = await win.webContents.executeJavaScript(`(async () => {
+          const B = window.__bs, log = [], T = () => performance.now(), save = (n, b) => window.native.writeFile(${OUT}, n, b);
+          const c = document.createElement('canvas'); c.width = 2400; c.height = 1600; const g = c.getContext('2d');
+          g.fillStyle = '#b8323c'; g.fillRect(0, 0, 2400, 1600);
+          for (let i = 0; i < 4; i++) { g.save(); g.translate(1150 + i * 120, 800 + i * 40); g.rotate(-.5 + i * .18); g.fillStyle = '#f2f0ec'; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 30; g.fillRect(-330, -480, 660, 960); g.fillStyle = '#8a7a5a'; g.font = '60px serif'; g.fillText('THE WEDDING', -250, -200); g.restore(); }
+          g.fillStyle = '#ddd'; g.beginPath(); g.moveTo(300, 60); g.lineTo(700, 120); g.lineTo(560, 360); g.lineTo(260, 300); g.fill(); g.fillStyle = '#222'; g.fillRect(2100, 1000, 180, 260);
+          const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .92)); B.images.length = 0; await B.importFiles([new File([b], 'thiep.jpg', { type: 'image/jpeg' })]);
+          const x = B.images.at(-1); B.select(B.images.length - 1); let t = T();
+          while (x.aiState !== 'done' && x.aiState !== 'error') await new Promise(s => setTimeout(s, 200));
+          while (!x.samReady) await new Promise(s => setTimeout(s, 200));
+          log.push('AI+SAM ' + ((T() - t) / 1000).toFixed(1) + 's, matte0=' + !!x.ai.matte0 + ' keep=' + x.ai.samKeep);
+          const exp = async (name, p, mime = 'image/png', xx = x) => { const job = await B.workerJob(xx); const r = await B.rw().call({ ...job, type: 'export', p, max: 1600, mime, quality: .9 }); await save(name, r.buf); };
+          await exp('s1-tachnen.png', { ...x.params, bgmode: 'transparent' });
+          t = T(); await B.samRegion(x, { m: 'add', poly: true, pts: [[.08, 0], [.32, 0], [.32, .25], [.08, .25]], r: .004, soft: 0, smart: true });
+          log.push('Marquee+AI ' + Math.round(T() - t) + 'ms objSel=' + (x.params.objSel || []).length);
+          await exp('s2-chon-manh-vo.png', { ...x.params, bgmode: 'transparent' });
+          x.params.objSel = []; x.cache = {};
+          document.getElementById('fillmode').value = 'sd'; t = T();
+          await B.genPoly([[.86, .6], [.97, .6], [.97, .82], [.86, .82]]); log.push('GenFill SD ' + ((T() - t) / 1000).toFixed(1) + 's ops=' + x.ops.length + ' gen.ready=' + B.gen.ready);
+          await exp('s3-genfill.jpg', x.params, 'image/jpeg');
+          B.addLayer(false); const L = x.params.layers?.[0]; if (L) { L.p.exposure = -50; L.p.warm = 60; } log.push('layer=' + !!L);
+          await exp('s4-lop-mau.jpg', x.params, 'image/jpeg');
+          t = T(); { const job = await B.workerJob(x); await B.rw().call({ ...job, type: 'export', p: { ...x.params, bgmode: 'transparent' }, max: 12000, mime: 'image/png', quality: 1 }); } log.push('exportPNG ' + Math.round(T() - t) + 'ms');
+          t = T(); await B.layerViaCopy(); const ly = B.images.at(-1); log.push('Cmd+J ' + Math.round(T() - t) + 'ms → ' + ly.name + ' layerOf=' + ly.layerOf);
+          while (ly.aiState !== 'done' && ly.aiState !== 'error') await new Promise(s => setTimeout(s, 200));
+          await exp('s5-lop-cmdj.png', ly.params, 'image/png', ly);
+          return log.join(' | ');
+        })().catch(e => 'TEST FAIL: ' + e.message + ' ' + e.stack)`);
+        console.log('[selftest] sam:', r3);
+      }
       // BS_TESTIMG=<ảnh> BS_TESTOUT=<thư mục>: thử AI xóa mụn + AI xóa + tách nền trên ảnh thật, lưu ảnh trước/sau
       if (process.env.BS_TESTIMG && process.env.BS_TESTOUT) {
         const r2 = await win.webContents.executeJavaScript(`(async () => {
@@ -178,12 +213,27 @@ app.whenReady().then(() => {
   ipcMain.handle('ai-available', () => AI.available);
   ipcMain.handle('ai-inpaint', async (_e, rgba, mask) => AI.inpaint(new Uint8Array(rgba), new Uint8Array(mask)));
   ipcMain.handle('ai-matte', async (_e, rgba, w, h) => AI.matte(new Uint8Array(rgba), w, h));
-  AI.warm();
+  // AI nhận diện vật thể (Segment Anything 2.1)
+  ipcMain.handle('sam-encode', async (_e, key, rgba) => AI.samEncode(key, new Uint8Array(rgba)));
+  ipcMain.handle('sam-decode', async (_e, key, pts, box) => AI.samDecode(key, pts, box));
+  // AI tạo sinh giống ảnh thật (Stable Diffusion Inpainting, Core ML)
+  ipcMain.handle('gen-status', () => ({ available: GEN.available(), ready: GEN.ready() }));
+  ipcMain.handle('gen-download', async (e) => GEN.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'download', p }); }));
+  ipcMain.handle('gen-fill', async (e, img, mask, seed, init, strength) => GEN.fill(img, mask, seed, p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'fill', p }); }, init, strength));
+  app.on('will-quit', () => GEN.stop());
+  AI.warm(); setTimeout(() => GEN.warm(), 8000);
 
   // Đọc một ảnh theo đường dẫn (dùng khi kéo thả ảnh HEIC / TIFF mà trình duyệt không tự đọc được)
   ipcMain.handle('read-image', async (_e, p) => readImage(p));
 
+  // tác giả, bản quyền, điều khoản, quyền riêng tư, bảo mật
+  LEGAL.setup();
+  ipcMain.handle('show-doc', (e, key) => LEGAL.showDoc(key, BrowserWindow.fromWebContents(e.sender)));
+  ipcMain.handle('app-info', () => ({ version: app.getVersion(), copyright: LEGAL.COPYRIGHT, author: LEGAL.AUTHOR }));
+  ipcMain.handle('show-about', () => app.showAboutPanel());
   createWindow();
+  const first = BrowserWindow.getAllWindows()[0];
+  first.webContents.once('did-finish-load', async () => { if (!(await LEGAL.ensureTerms(first))) app.quit(); }); // lần đầu mở: đồng ý điều khoản
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 

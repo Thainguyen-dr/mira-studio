@@ -9,5 +9,14 @@ contextBridge.exposeInMainWorld('native', {
   aiAvailable: () => ipcRenderer.invoke('ai-available'),
   inpaint: (rgba, mask) => ipcRenderer.invoke('ai-inpaint', rgba, mask),
   matte: (rgba, w, h) => ipcRenderer.invoke('ai-matte', rgba, w, h),
+  samEncode: (key, rgba) => ipcRenderer.invoke('sam-encode', key, rgba),
+  samDecode: (key, pts, box) => ipcRenderer.invoke('sam-decode', key, pts, box),
+  genStatus: () => ipcRenderer.invoke('gen-status'),
+  genDownload: () => ipcRenderer.invoke('gen-download'),
+  genFill: (img, mask, seed, init, strength) => ipcRenderer.invoke('gen-fill', img, mask, seed, init, strength),
+  onGenProgress: (cb) => { const f = (_e, d) => cb(d); ipcRenderer.on('gen-progress', f); return () => ipcRenderer.removeListener('gen-progress', f); },
+  showDoc: (key) => ipcRenderer.invoke('show-doc', key),
+  appInfo: () => ipcRenderer.invoke('app-info'),
+  showAbout: () => ipcRenderer.invoke('show-about'),
   pathFor: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } }
 });

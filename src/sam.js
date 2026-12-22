@@ -1,0 +1,87 @@
+// Mira Studio — AI nhận diện vật thể (Segment Anything 2.1, chạy trên máy qua onnxruntime ở tiến trình chính)
+// Mỗi ảnh được "đọc hiểu" một lần (~2 giây). Sau đó mỗi câu hỏi "vật thể tại điểm / trong khung này" chỉ ~20 ms,
+// đủ nhanh để rê chuột là thấy ngay AI đoán vật thể nào (giống Object Finder của Photoshop).
+const N = window.native;
+export const samOK = () => !!N?.samEncode;
+
+let seq = 0;
+export function samPrep(x) {
+  if (!samOK()) return Promise.reject(new Error('no-sam'));
+  if (x.samP) return x.samP;
+  x.samKey = 'img' + (++seq) + '-' + Date.now().toString(36);
+  const t = document.createElement('canvas'); t.width = x.orig.width; t.height = x.orig.height; t.getContext('2d').putImageData(x.orig, 0, 0);
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, 1024, 1024); // SAM 2.1 đọc ảnh đã co về 1024×1024
+  return x.samP = N.samEncode(x.samKey, g.getImageData(0, 0, 1024, 1024).data).then(() => { x.samReady = true; return true; }).catch(e => { x.samP = null; throw e; });
+}
+
+// Hỏi AI: pts [[x, y, 1|0]] (0..1), box [x0, y0, x1, y1] (0..1) → { prob: Float32Array w×h (0..1), w, h, iou }
+export async function samAsk(x, pts, box, long = 1024) {
+  await samPrep(x);
+  const r = await N.samDecode(x.samKey, pts, box), S = r.size, L = r.logits;
+  const k = long / Math.max(x.orig.width, x.orig.height), w = Math.max(8, Math.round(x.orig.width * k)), h = Math.max(8, Math.round(x.orig.height * k));
+  // phóng logits 256×256 lên cỡ ảnh (nội suy song tuyến) rồi đổi sang xác suất → viền mượt, bám mép
+  const prob = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const fy = Math.min(S - 1, Math.max(0, (y + .5) * S / h - .5)), y0 = fy | 0, y1 = Math.min(S - 1, y0 + 1), ty = fy - y0;
+    for (let xx = 0; xx < w; xx++) {
+      const fx = Math.min(S - 1, Math.max(0, (xx + .5) * S / w - .5)), x0 = fx | 0, x1 = Math.min(S - 1, x0 + 1), tx = fx - x0;
+      const v = (L[y0 * S + x0] * (1 - tx) + L[y0 * S + x1] * tx) * (1 - ty) + (L[y1 * S + x0] * (1 - tx) + L[y1 * S + x1] * tx) * ty;
+      prob[y * w + xx] = 1 / (1 + Math.exp(-v * 1.6));
+    }
+  }
+  return { prob, w, h, iou: r.iou };
+}
+
+// mặt nạ (xác suất) → canvas dùng cho hệ thống "vật thể" của app (kênh R = mức chắc chắn)
+export function probCanvas(m, clip) {
+  const c = document.createElement('canvas'); c.width = m.w; c.height = m.h; const g = c.getContext('2d', { willReadFrequently: true });
+  const id = g.createImageData(m.w, m.h), D = id.data; let cl = null;
+  if (clip) { // chỉ giữ phần nằm trong vùng anh khoanh (nới rộng một chút để viền vật thể không bị cắt)
+    const cc = document.createElement('canvas'); cc.width = m.w; cc.height = m.h; const cg = cc.getContext('2d', { willReadFrequently: true });
+    cg.fillStyle = cg.strokeStyle = '#fff'; cg.lineJoin = 'round'; cg.lineWidth = clip.grow * Math.max(m.w, m.h) * 2;
+    cg.lineCap = 'round'; cg.beginPath(); clip.pts.forEach(([a, b], i) => i ? cg.lineTo(a * m.w, b * m.h) : cg.moveTo(a * m.w, b * m.h)); if (clip.pts.length === 1) cg.lineTo(clip.pts[0][0] * m.w + .1, clip.pts[0][1] * m.h);
+    if (clip.line) cg.stroke(); else { cg.closePath(); cg.fill(); if (clip.grow) cg.stroke(); }
+    cl = cg.getImageData(0, 0, m.w, m.h).data;
+  }
+  for (let i = 0, j = 0; j < m.prob.length; i += 4, j++) { const v = Math.round(m.prob[j] * 255 * (cl ? cl[i] / 255 : 1)); D[i] = D[i + 1] = D[i + 2] = v; D[i + 3] = 255; }
+  g.putImageData(id, 0, 0); return c;
+}
+// tỉ lệ diện tích mặt nạ (> 0.5) và tỉ lệ số điểm nằm trong mặt nạ
+export function maskStats(m, pts) {
+  let a = 0; for (const v of m.prob) if (v > .5) a++;
+  const hit = pts ? pts.filter(([px, py]) => m.prob[Math.min(m.h - 1, (py * m.h) | 0) * m.w + Math.min(m.w - 1, (px * m.w) | 0)] > .5).length / Math.max(1, pts.length) : 1;
+  return { area: a / m.prob.length, hit };
+}
+
+// Tách nền đồ vật cho sạch (ảnh không có người): AI tách nền thường được dạy cho người nên hay giữ nhầm nền / mảnh vụn.
+// Cách làm (giống "Select Subject" của Photoshop): SAM quét một lưới điểm khắp ảnh → được nhiều vật thể ứng viên,
+// bỏ những mảng chạm nhiều cạnh ảnh (là nền), chọn vật nổi bật nhất gần giữa ảnh, gộp thêm vật dính liền với nó.
+export async function autoSubject(x, matte) {
+  const W = matte.width, H = matte.height, cands = [];
+  for (const gy of [.18, .34, .5, .66, .82]) for (const gx of [.12, .26, .4, .54, .68, .82, .92]) {
+    const m = await samAsk(x, [[gx, gy, 1]], null, 256); if (m.iou < .78) continue;
+    const { w, h, prob } = m; let n = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0; const edge = [0, 0, 0, 0];
+    for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (prob[y * w + xx] > .5) { n++; sx += xx; sy += y; if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; if (!y) edge[0]++; if (y === h - 1) edge[1]++; if (!xx) edge[2]++; if (xx === w - 1) edge[3]++; }
+    const area = n / (w * h), borders = (edge[0] > w * .04) + (edge[1] > w * .04) + (edge[2] > h * .04) + (edge[3] > h * .04);
+    if (area < .008 || area > .6 || borders > 1) continue; // quá nhỏ, quá lớn hoặc là nền
+    const cx = sx / n / w, cy = sy / n / h, bin = new Uint8Array(w * h); for (let j = 0; j < bin.length; j++) bin[j] = prob[j] > .5;
+    const dup = cands.find(c => { let a = 0, u = 0; for (let j = 0; j < bin.length; j++) { a += bin[j] & c.bin[j]; u += bin[j] | c.bin[j]; } return a / u > .8; });
+    if (dup) { dup.hits++; continue; }
+    cands.push({ bin, w, h, area, cx, cy, iou: m.iou, hits: 1, pt: [gx, gy], borders, score: Math.sqrt(area) * (1.25 - Math.hypot(cx - .5, cy - .5) * 1.4) * m.iou * (borders ? .6 : 1) });
+  }
+  if (!cands.length) return null;
+  for (const c of cands) c.score *= 1 + .15 * (c.hits - 1); // vật được nhiều điểm lưới "bấm trúng" = nổi bật
+  cands.sort((a, b) => b.score - a.score);
+  // gộp các vật dính liền / sát vật chính (nới 7 điểm ảnh ở lưới 256 ≈ 3% ảnh)
+  const main = cands[0], { w, h } = main, grp = new Uint8Array(main.bin), keep = [main];
+  const grow = b => { const o = new Uint8Array(b); for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (b[y * w + xx]) for (let d = -7; d <= 7; d++) { if (xx + d >= 0 && xx + d < w) o[y * w + xx + d] = 1; if (y + d >= 0 && y + d < h) o[(y + d) * w + xx] = 1; } return o; };
+  for (let changed = true; changed;) { changed = false; const g = grow(grp);
+    for (const c of cands) { if (keep.includes(c) || c.area > main.area * 3) continue; let t = 0, n = 0; for (let j = 0; j < g.length; j++) if (c.bin[j]) { n++; t += g[j]; } if (t / n > .02 && t / n < .97 || t / n >= .97) { keep.push(c); for (let j = 0; j < g.length; j++) grp[j] |= c.bin[j]; changed = true; } } }
+  // hỏi lại SAM ở độ phân giải cao cho từng vật đã chọn rồi gộp → viền sắc
+  const out = document.createElement('canvas'); out.width = W; out.height = H; const og = out.getContext('2d'), id = og.createImageData(W, H), D = id.data;
+  const U = new Float32Array(W * H);
+  for (const c of keep.slice(0, 6)) { const m = await samAsk(x, [[c.pt[0], c.pt[1], 1]], null, Math.max(W, H)); for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) { const v = m.prob[Math.min(m.h - 1, (y * m.h / H) | 0) * m.w + Math.min(m.w - 1, (xx * m.w / W) | 0)]; if (v > U[y * W + xx]) U[y * W + xx] = v; } }
+  for (let j = 0; j < U.length; j++) { D[j * 4] = D[j * 4 + 1] = Math.round(U[j] * 255); D[j * 4 + 3] = 255; }
+  og.putImageData(id, 0, 0); out.samKeep = keep.length; return out;
+}

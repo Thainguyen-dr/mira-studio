@@ -337,6 +337,31 @@ function sampleCube(c, r, g, b) {
   return out;
 }
 
+// ===== Lớp chỉnh màu có mask (giống Adjustment Layer + Layer Mask của Photoshop) =====
+// Mỗi lớp: { id, name, on, inv, op (độ mờ %), p: thông số màu riêng }. Mask là ảnh xám (kênh R) lưu ngoài thông số.
+export const LAYER_KEYS = ['exposure', 'contrast', 'whites', 'blacks', 'warm', 'tint', 'vibrance', 'sat', 'fade', 'curves', 'hsl', 'grade', 'lut', 'lutAmt'];
+export const layerDefaults = () => JSON.parse(JSON.stringify(Object.fromEntries(LAYER_KEYS.map(k => [k, DEFAULTS[k]]))));
+function applyLayers(img, layers, masks, V, cubes, c) {
+  const w = img.width, h = img.height, d = img.data, vk = [V.W, V.H, V.ox, V.oy, w, h].join(); c.lm = c.lm?.vk === vk ? c.lm : { vk };
+  for (const L of layers) {
+    const mc = masks?.[L.id]; if (!L.on || !mc) continue;
+    let M = c.lm[L.id];
+    if (!M || M.src !== mc) {
+      const cn = mkCanvas(w, h), g = cn.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(mc, -V.ox, -V.oy, V.W, V.H);
+      const md = g.getImageData(0, 0, w, h).data; M = new Uint8Array(w * h); for (let j = 0; j < M.length; j++) M[j] = md[j * 4]; M.src = mc; c.lm[L.id] = M;
+    }
+    const grid = colorGrid({ ...DEFAULTS, ...L.p }, cubes), op = (L.op ?? 100) / 100, inv = !!L.inv, S = GN - 1, oz = GN * GN * 3, oy = GN * 3;
+    for (let j = 0, i = 0; j < M.length; j++, i += 4) {
+      const a = (inv ? 255 - M[j] : M[j]) / 255 * op; if (a < .004) continue;
+      const fr = d[i] / 255 * S, fg = d[i + 1] / 255 * S, fb = d[i + 2] / 255 * S, r0 = Math.min(S - 1, fr | 0), g0 = Math.min(S - 1, fg | 0), b0 = Math.min(S - 1, fb | 0), tr = fr - r0, tg = fg - g0, tb = fb - b0;
+      const o = b0 * oz + g0 * oy + r0 * 3;
+      for (let k = 0; k < 3; k++) {
+        const q = o + k, c00 = grid[q] + (grid[q + 3] - grid[q]) * tr, c10 = grid[q + oy] + (grid[q + oy + 3] - grid[q + oy]) * tr, c01 = grid[q + oz] + (grid[q + oz + 3] - grid[q + oz]) * tr, c11 = grid[q + oz + oy] + (grid[q + oz + oy + 3] - grid[q + oz + oy]) * tr;
+        const v = (c00 + (c10 - c00) * tg) * (1 - tb) + (c01 + (c11 - c01) * tg) * tb; d[i + k] = d[i + k] + (v - d[i + k]) * a;
+      }
+    }
+  }
+}
 const GN = 33, gridCache = new Map();
 export function colorGrid(p, cubes) {
   const key = JSON.stringify(COLOR_KEYS.map(k => p[k]));
@@ -806,6 +831,7 @@ export function render(base, ai, p, env = {}, cache, V) {
   process(base, c.C, c.M, p, out, colorGrid(p, env.cubes), V, c.BL);
   let res = out;
   if (c.field) res = c.out2 = applyField(out, c.field, c.out2);
+  if (p.layers?.length) applyLayers(res, p.layers, env.lmasks, V, env.cubes, c);
   composite(res, ai?.matte || ai?.seg, p, env.bgImg, c.cc || (c.cc = {}), base, V, ai?.obj, env.fast); // ưu tiên lớp tách nền MODNet (nét tới sợi tóc)
   return res;
 }
