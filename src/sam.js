@@ -57,9 +57,12 @@ export function maskStats(m, pts) {
 // Tách nền đồ vật cho sạch (ảnh không có người): AI tách nền thường được dạy cho người nên hay giữ nhầm nền / mảnh vụn.
 // Cách làm (giống "Select Subject" của Photoshop): SAM quét một lưới điểm khắp ảnh → được nhiều vật thể ứng viên,
 // bỏ những mảng chạm nhiều cạnh ảnh (là nền), chọn vật nổi bật nhất gần giữa ảnh, gộp thêm vật dính liền với nó.
+// Sau đó hỏi lại AI bằng KHUNG + mọi điểm đã trúng từng vật (không chỉ 1 điểm) → lấy trọn vật, không bị hụt một góc,
+// rồi lấp các lỗ thủng nhỏ kẹt giữa các vật (khe giữa những tấm thiệp chồng lên nhau).
 export async function autoSubject(x, matte) {
   const W = matte.width, H = matte.height, cands = [];
-  for (const gy of [.18, .34, .5, .66, .82]) for (const gx of [.12, .26, .4, .54, .68, .82, .92]) {
+  const GY = [.1, .22, .34, .46, .58, .7, .82, .92], GX = [.06, .16, .26, .36, .46, .56, .66, .76, .86, .95];
+  for (const gy of GY) for (const gx of GX) {
     const m = await samAsk(x, [[gx, gy, 1]], null, 256); if (m.iou < .78) continue;
     const { w, h, prob } = m; let n = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0; const edge = [0, 0, 0, 0];
     for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (prob[y * w + xx] > .5) { n++; sx += xx; sy += y; if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; if (!y) edge[0]++; if (y === h - 1) edge[1]++; if (!xx) edge[2]++; if (xx === w - 1) edge[3]++; }
@@ -67,21 +70,44 @@ export async function autoSubject(x, matte) {
     if (area < .008 || area > .6 || borders > 1) continue; // quá nhỏ, quá lớn hoặc là nền
     const cx = sx / n / w, cy = sy / n / h, bin = new Uint8Array(w * h); for (let j = 0; j < bin.length; j++) bin[j] = prob[j] > .5;
     const dup = cands.find(c => { let a = 0, u = 0; for (let j = 0; j < bin.length; j++) { a += bin[j] & c.bin[j]; u += bin[j] | c.bin[j]; } return a / u > .8; });
-    if (dup) { dup.hits++; continue; }
-    cands.push({ bin, w, h, area, cx, cy, iou: m.iou, hits: 1, pt: [gx, gy], borders, score: Math.sqrt(area) * (1.25 - Math.hypot(cx - .5, cy - .5) * 1.4) * m.iou * (borders ? .6 : 1) });
+    if (dup) { dup.hits++; dup.pts.push([gx, gy]); for (let j = 0; j < bin.length; j++) dup.bin[j] |= bin[j]; dup.box = [Math.min(dup.box[0], x0 / w), Math.min(dup.box[1], y0 / h), Math.max(dup.box[2], (x1 + 1) / w), Math.max(dup.box[3], (y1 + 1) / h)]; continue; }
+    cands.push({ bin, w, h, area, cx, cy, iou: m.iou, hits: 1, pts: [[gx, gy]], box: [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h], borders, score: Math.sqrt(area) * (1.25 - Math.hypot(cx - .5, cy - .5) * 1.4) * m.iou * (borders ? .6 : 1) });
   }
   if (!cands.length) return null;
-  for (const c of cands) c.score *= 1 + .15 * (c.hits - 1); // vật được nhiều điểm lưới "bấm trúng" = nổi bật
+  for (const c of cands) c.score *= 1 + .1 * Math.min(6, c.hits - 1); // vật được nhiều điểm lưới "bấm trúng" = nổi bật
   cands.sort((a, b) => b.score - a.score);
   // gộp các vật dính liền / sát vật chính (nới 7 điểm ảnh ở lưới 256 ≈ 3% ảnh)
   const main = cands[0], { w, h } = main, grp = new Uint8Array(main.bin), keep = [main];
   const grow = b => { const o = new Uint8Array(b); for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (b[y * w + xx]) for (let d = -7; d <= 7; d++) { if (xx + d >= 0 && xx + d < w) o[y * w + xx + d] = 1; if (y + d >= 0 && y + d < h) o[(y + d) * w + xx] = 1; } return o; };
   for (let changed = true; changed;) { changed = false; const g = grow(grp);
-    for (const c of cands) { if (keep.includes(c) || c.area > main.area * 3) continue; let t = 0, n = 0; for (let j = 0; j < g.length; j++) if (c.bin[j]) { n++; t += g[j]; } if (t / n > .02 && t / n < .97 || t / n >= .97) { keep.push(c); for (let j = 0; j < g.length; j++) grp[j] |= c.bin[j]; changed = true; } } }
-  // hỏi lại SAM ở độ phân giải cao cho từng vật đã chọn rồi gộp → viền sắc
+    for (const c of cands) { if (keep.includes(c) || c.area > main.area * 3) continue; let t = 0, n = 0; for (let j = 0; j < g.length; j++) if (c.bin[j]) { n++; t += g[j]; } if (t / n > .02) { keep.push(c); for (let j = 0; j < g.length; j++) grp[j] |= c.bin[j]; changed = true; } } }
+  // hỏi lại SAM ở độ phân giải cao: mỗi vật = khung (nới 4%) + tất cả điểm đã trúng nó → trọn vật, viền sắc
+  const U = new Float32Array(W * H), L = Math.max(W, H);
+  const put = m => { for (let y = 0; y < H; y++) { const r = Math.min(m.h - 1, (y * m.h / H) | 0) * m.w; for (let xx = 0; xx < W; xx++) { const v = m.prob[r + Math.min(m.w - 1, (xx * m.w / W) | 0)]; if (v > U[y * W + xx]) U[y * W + xx] = v; } } };
+  const pad = b => { const px = (b[2] - b[0]) * .04 + .004, py = (b[3] - b[1]) * .04 + .004; return [Math.max(0, b[0] - px), Math.max(0, b[1] - py), Math.min(1, b[2] + px), Math.min(1, b[3] + py)]; };
+  for (const c of keep.slice(0, 8)) {
+    const pts = c.pts.slice(0, 6).map(p => [p[0], p[1], 1]);
+    const a = await samAsk(x, pts, pad(c.box), L), b = await samAsk(x, pts, null, L);
+    // lấy bản tốt hơn (AI tự chấm điểm), nhưng bản dùng khung không được nhỏ hơn hẳn vật đã thấy ở lưới
+    let na = 0, nb = 0; for (const v of a.prob) na += v > .5; for (const v of b.prob) nb += v > .5;
+    const seen = c.area * a.prob.length; put(na >= seen * .85 || a.iou >= b.iou ? a : b); if (nb > na * 1.02 && nb < seen * 1.6) put(b);
+  }
+  // "khép" các khe hẹp (đóng hình thái học, bán kính ~0,5% ảnh) → lỗ gần kín cũng được lấp ở bước sau
+  { const r = Math.max(2, Math.round(Math.max(W, H) * .005)), B = new Uint8Array(W * H); for (let j = 0; j < B.length; j++) B[j] = U[j] > .5;
+    const box = (src, keepAll) => { const t = new Uint8Array(src.length), o = new Uint8Array(src.length), full = 2 * r + 1;
+      for (let y = 0; y < H; y++) { let c = 0; const q = y * W; for (let i = -r; i <= r; i++) c += i < 0 || i >= W ? (keepAll ? 1 : 0) : src[q + i]; for (let xx = 0; xx < W; xx++) { t[q + xx] = keepAll ? c === full : c > 0; const a = xx + r + 1, b = xx - r; c += (a >= W ? (keepAll ? 1 : 0) : src[q + a]) - (b < 0 ? (keepAll ? 1 : 0) : src[q + b]); } }
+      for (let xx = 0; xx < W; xx++) { let c = 0; for (let i = -r; i <= r; i++) c += i < 0 || i >= H ? (keepAll ? 1 : 0) : t[i * W + xx]; for (let y = 0; y < H; y++) { o[y * W + xx] = keepAll ? c === full : c > 0; const a = y + r + 1, b = y - r; c += (a >= H ? (keepAll ? 1 : 0) : t[a * W + xx]) - (b < 0 ? (keepAll ? 1 : 0) : t[b * W + xx]); } }
+      return o; };
+    const Cl = box(box(B, false), true); for (let j = 0; j < U.length; j++) if (Cl[j] && U[j] < .9) U[j] = .9; }
+  // lấp lỗ thủng: vùng nền nhỏ bị vật bao quanh (không thông ra mép ảnh) và nhỏ hơn 2% vật → coi là vật
+  { const n = W * H, out = new Uint8Array(n), st = []; let area = 0; for (let j = 0; j < n; j++) area += U[j] > .5;
+    for (let j = 0; j < n; j++) { const y = (j / W) | 0, xx = j - y * W; if ((y === 0 || y === H - 1 || xx === 0 || xx === W - 1) && U[j] <= .5 && !out[j]) { out[j] = 1; st.push(j); } }
+    while (st.length) { const j = st.pop(), y = (j / W) | 0, xx = j - y * W; for (const k of [xx > 0 ? j - 1 : -1, xx < W - 1 ? j + 1 : -1, y > 0 ? j - W : -1, y < H - 1 ? j + W : -1]) if (k >= 0 && !out[k] && U[k] <= .5) { out[k] = 1; st.push(k); } }
+    const seen = new Uint8Array(n); for (let j = 0; j < n; j++) if (U[j] <= .5 && !out[j] && !seen[j]) { const comp = [j]; seen[j] = 1; for (let q = 0; q < comp.length; q++) { const i = comp[q], y = (i / W) | 0, xx = i - y * W; for (const k of [xx > 0 ? i - 1 : -1, xx < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) if (k >= 0 && !seen[k] && !out[k] && U[k] <= .5) { seen[k] = 1; comp.push(k); } }
+      if (comp.length < area * .02) for (const i of comp) U[i] = Math.max(U[i], .95); } }
   const out = document.createElement('canvas'); out.width = W; out.height = H; const og = out.getContext('2d'), id = og.createImageData(W, H), D = id.data;
-  const U = new Float32Array(W * H);
-  for (const c of keep.slice(0, 6)) { const m = await samAsk(x, [[c.pt[0], c.pt[1], 1]], null, Math.max(W, H)); for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) { const v = m.prob[Math.min(m.h - 1, (y * m.h / H) | 0) * m.w + Math.min(m.w - 1, (xx * m.w / W) | 0)]; if (v > U[y * W + xx]) U[y * W + xx] = v; } }
+  // đồ vật có mép rõ: làm "chắc" mặt nạ (chỗ AI hơi lưỡng lự trên chữ in / hoa văn bên trong vật → đặc hẳn), chỉ mép mới mềm
+  for (let j = 0; j < U.length; j++) U[j] = Math.min(1, Math.max(0, (U[j] - .5) * 3 + .5));
   for (let j = 0; j < U.length; j++) { D[j * 4] = D[j * 4 + 1] = Math.round(U[j] * 255); D[j * 4 + 3] = 255; }
   og.putImageData(id, 0, 0); out.samKeep = keep.length; return out;
 }

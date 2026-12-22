@@ -3,6 +3,14 @@
 export const LANGS = [['en', 'English'], ['vi', 'Tiếng Việt'], ['zh', '中文'], ['ja', '日本語'], ['ko', '한국어']];
 
 const EN = {
+  // 1.2: chỉnh màu chuyên sâu, LUT đồng bộ
+  'Khử mờ sương (dehaze)': 'Dehaze', 'Giảm nhiễu': 'Noise Reduction', 'Giảm nhiễu độ sáng (hạt sần)': 'Luminance Noise', 'Giảm nhiễu màu (đốm màu)': 'Color Noise',
+  'Tông da đồng đều (Skin Tone)': 'Skin Tone Uniformity', 'Đều sắc da (bớt loang vàng / đỏ)': 'Hue Uniformity', 'Đều độ đậm màu da': 'Saturation Uniformity', 'Đều độ sáng da': 'Lightness Uniformity',
+  'Levels': 'Levels', 'Điểm đen đầu vào': 'Input Black', 'Điểm trắng đầu vào': 'Input White', 'Trung tính (gamma)': 'Midtone (Gamma)', 'Nâng đen đầu ra (matte)': 'Output Black (Matte)', 'Hạ trắng đầu ra': 'Output White',
+  'Cân bằng màu 3 vùng (Color Balance)': 'Color Balance', 'Màu tổng thể': 'Master Color', 'Đậm nhạt tổng thể': 'Master Amount', 'Độ sáng vùng tối': 'Shadow Lightness', 'Màu vùng trung tính': 'Midtone Color', 'Đậm nhạt vùng trung tính': 'Midtone Amount', 'Độ sáng vùng trung tính': 'Midtone Lightness', 'Độ sáng vùng sáng': 'Highlight Lightness',
+  'Như bánh xe màu của Capture One: chỉnh màu và độ sáng riêng cho vùng tối, vùng trung tính, vùng sáng và cả ảnh.': 'Like color wheels: tint and lighten shadows, midtones, highlights and the whole image separately.',
+  'Áp LUT cho': 'Apply LUT to', 'Ảnh đã tick': 'Ticked', 'Tất cả ảnh': 'All Photos', '⇉ Đồng bộ LUT này': '⇉ Sync This LUT', '+ Nhập LUT (.cube)': '+ Import LUT (.cube)',
+  'LUT chỉ áp cho ảnh đang xem.': 'The LUT applies to the current photo only.', 'Tick các ảnh ở dải ảnh bên dưới (hoặc “Chọn tất cả”), rồi bấm LUT.': 'Tick photos in the strip below (or “Select All”), then click a LUT.',
   // thanh trên cùng, chung
   'Hoàn tác': 'Undo', 'Làm lại': 'Redo', 'Giữ để so sánh': 'Hold to Compare', 'Trước | Sau': 'Before | After', 'Điểm AI': 'AI Points', 'Vừa khung': 'Fit', 'Giao diện': 'Appearance', 'Xuất ảnh': 'Export', 'Phím tắt': 'Shortcuts',
   'Tông màu giao diện': 'Theme', 'Ngôn ngữ': 'Language', 'Xanh dương': 'Blue', 'Tím': 'Violet', 'Ngọc lục': 'Teal', 'Cam vàng': 'Amber', 'Hồng': 'Pink', 'Xám than': 'Graphite',

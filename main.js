@@ -98,6 +98,7 @@ function createWindow() {
           document.getElementById('fillmode').value = 'sd'; t = T();
           await B.genPoly([[.86, .6], [.97, .6], [.97, .82], [.86, .82]]); log.push('GenFill SD ' + ((T() - t) / 1000).toFixed(1) + 's ops=' + x.ops.length + ' gen.ready=' + B.gen.ready);
           await exp('s3-genfill.jpg', x.params, 'image/jpeg');
+          if (${!!process.env.BS_TESTAUTOFILL}) { x.ops.pop(); x.cache = {}; document.getElementById('fillmode').value = 'auto'; await B.genPoly([[.86, .6], [.97, .6], [.97, .82], [.86, .82]]); await exp('s3b-auto.jpg', x.params, 'image/jpeg'); }
           B.addLayer(false); const L = x.params.layers?.[0]; if (L) { L.p.exposure = -50; L.p.warm = 60; } log.push('layer=' + !!L);
           await exp('s4-lop-mau.jpg', x.params, 'image/jpeg');
           t = T(); { const job = await B.workerJob(x); await B.rw().call({ ...job, type: 'export', p: { ...x.params, bgmode: 'transparent' }, max: 12000, mime: 'image/png', quality: 1 }); } log.push('exportPNG ' + Math.round(T() - t) + 'ms');
@@ -107,6 +108,55 @@ function createWindow() {
           return log.join(' | ');
         })().catch(e => 'TEST FAIL: ' + e.message + ' ' + e.stack)`);
         console.log('[selftest] sam:', r3);
+      }
+      // BS_TESTSWITCH=<ảnh1>|<ảnh2>|…: đo độ giật khi chuyển qua lại giữa các ảnh
+      if (process.env.BS_TESTSWITCH) {
+        const r4 = await win.webContents.executeJavaScript(`(async () => {
+          const B = window.__bs, paths = ${JSON.stringify(process.env.BS_TESTSWITCH.split('|'))}; B.images.length = 0;
+          for (const p of paths) { const r = await window.native.readImage(p); await B.importFiles([new File([r.data], r.name, { type: r.type })]); }
+          for (const x of B.images) while (x.aiState !== 'done' && x.aiState !== 'error') await new Promise(s => setTimeout(s, 200));
+          if (${JSON.stringify(process.env.BS_SWITCHP || '')}) for (const x of B.images) Object.assign(x.params, JSON.parse(${JSON.stringify(process.env.BS_SWITCHP || '{}')}));
+          const longs = []; new PerformanceObserver(l => l.getEntries().forEach(e => longs.push(Math.round(e.duration)))).observe({ entryTypes: ['longtask'] });
+          const raf = () => new Promise(r => requestAnimationFrame(() => r()));
+          const out = [];
+          for (let k = 0; k < 8; k++) { const i = (k + 1) % B.images.length; longs.length = 0; const y = B.images[i], s0 = y.shot; const t = performance.now(); B.select(i); const t1 = performance.now(); await raf(); await raf(); const t2 = performance.now(); while (y.shot === s0 && performance.now() - t < 8000) await new Promise(s => setTimeout(s, 10)); const t3 = performance.now(); await new Promise(s => setTimeout(s, 1500)); out.push('sel=' + Math.round(t1 - t) + ' frame=' + Math.round(t2 - t) + ' ready=' + Math.round(t3 - t) + ' long=[' + longs.join(',') + ']'); }
+          // kéo thanh Phơi sáng liên tục 1 giây: đo khung hình bị khựng
+          const el = document.getElementById('exposure'), x = B.images[B.images.length - 1]; B.select(B.images.length - 1); await new Promise(s => setTimeout(s, 3000)); longs.length = 0; let fr = 0, worst = 0, last = performance.now(); const s0 = x.shot;
+          const t0 = performance.now(); while (performance.now() - t0 < 1000) { el.value = String(Math.round(Math.sin((performance.now() - t0) / 150) * 60)); el.dispatchEvent(new Event('input', { bubbles: true })); await raf(); const n = performance.now(); worst = Math.max(worst, n - last); last = n; fr++; }
+          await new Promise(s => setTimeout(s, 1500)); out.push('drag fps=' + fr + ' worst=' + Math.round(worst) + 'ms long=[' + longs.join(',') + '] final=' + (x.shot !== s0) + ' exp=' + x.params.exposure);
+          return out.join(' | ');
+        })().catch(e => 'TEST FAIL: ' + e.message + ' ' + e.stack)`);
+        console.log('[selftest] switch:', r4);
+      }
+      // BS_TESTPRO=<ảnh1>|<ảnh2>… BS_TESTOUT=<thư mục>: thử chỉnh màu chuyên sâu + LUT đồng bộ, chụp giao diện
+      if (process.env.BS_TESTPRO && process.env.BS_TESTOUT) {
+        const OUT = JSON.stringify(process.env.BS_TESTOUT);
+        const r5 = await win.webContents.executeJavaScript(`(async () => {
+          const B = window.__bs, save = (n, b) => window.native.writeFile(${OUT}, n, b), paths = ${JSON.stringify((process.env.BS_TESTPRO || '').split('|'))}; B.images.length = 0;
+          for (const p of paths) { const r = await window.native.readImage(p); await B.importFiles([new File([r.data], r.name, { type: r.type })]); }
+          for (const x of B.images) while (x.aiState !== 'done' && x.aiState !== 'error') await new Promise(s => setTimeout(s, 200));
+          B.select(0); const x = B.images[0], log = [];
+          const exp = async (name, p, xx = x) => { const job = await B.workerJob(xx); const r = await B.rw().call({ ...job, type: 'export', p, max: 1400, mime: 'image/jpeg', quality: .9 }); await save(name, r.buf); };
+          await exp('p0-goc.jpg', x.params);
+          const P = (o, g) => { const p = structuredClone(x.params); Object.assign(p, o); if (g) Object.assign(p.grade, g); return p; };
+          await exp('p1-skintone.jpg', P({ stHue: 80, stSat: 60, stLig: 40 }));
+          await exp('p2-dehaze.jpg', P({ dehaze: 50 }));
+          await exp('p3-nr.jpg', P({ nrL: 70, nrC: 80 }));
+          await exp('p4-levels.jpg', P({ lvB: 20, lvG: 25, lvOB: 15 }));
+          await exp('p5-cbal.jpg', P({}, { maH: 30, maS: 20, mdH: 200, mdS: 30, shL: 20, hiL: -20 }));
+          // LUT đồng bộ cho tất cả ảnh
+          document.querySelector('.tabs [data-t=lut]').click(); await new Promise(s => setTimeout(s, 300));
+          document.querySelector('#lutscope [data-v=all]').click();
+          const tile = [...document.querySelectorAll('#luts .tile')].find(b => b.dataset.lut); tile.click();
+          log.push('lut=' + tile.dataset.lut + ' → ' + B.images.map(y => y.params.lut).join(','));
+          await new Promise(s => setTimeout(s, 1500));
+          return log.join(' | ');
+        })().catch(e => 'TEST FAIL: ' + e.message + ' ' + e.stack)`);
+        console.log('[selftest] pro:', r5);
+        const fs2 = require('fs'), path2 = require('path');
+        fs2.writeFileSync(path2.join(process.env.BS_TESTOUT, 'ui-lut.png'), (await win.webContents.capturePage()).toPNG());
+        await win.webContents.executeJavaScript(`document.querySelector('.tabs [data-t=color]').click(); document.getElementById('s-cbal').scrollIntoView(); 1`); await new Promise(s => setTimeout(s, 600));
+        fs2.writeFileSync(path2.join(process.env.BS_TESTOUT, 'ui-color.png'), (await win.webContents.capturePage()).toPNG());
       }
       // BS_TESTIMG=<ảnh> BS_TESTOUT=<thư mục>: thử AI xóa mụn + AI xóa + tách nền trên ảnh thật, lưu ảnh trước/sau
       if (process.env.BS_TESTIMG && process.env.BS_TESTOUT) {

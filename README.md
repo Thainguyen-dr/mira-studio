@@ -16,12 +16,12 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
 ## Bố cục
 - **Trái:** công cụ — Di chuyển (V), Xóa mụn tay (J), Gen Fill (E), Pen (P), Đẩy dáng (W), Phóng to vùng (B).
 - **Giữa:** ảnh. Chụm 2 ngón / ⌘ + lăn chuột để phóng to, vuốt 2 ngón hoặc kéo để di chuyển, nhấp đúp để chuyển Vừa khung ↔ 100%.
-  Khi phóng to, app vẽ lại phần đang xem ở độ phân giải gốc.
+  Khi phóng to, app vẽ lại phần đang xem ở độ phân giải gốc. Bản xem trước vẽ ở luồng riêng và tính sẵn ảnh kế tiếp → chuyển ảnh, kéo thanh trượt không bị giật.
 - **Phải:** 5 thẻ
   - *Chân dung:* Tự động làm đẹp · Xóa mụn AI · Xóa khuyết điểm da cơ thể · Mịn da · Nếp nhăn · Quầng thâm · Đều màu da · Giảm bóng dầu · Trắng da · Hồng hào · Thon mặt, V-line, cằm, mắt, mũi, môi, khóe cười · Mắt sáng, trắng răng, môi tươi.
     Trang điểm tách riêng: *Makeup Looks* (6 bộ dựng sẵn) · *Lips* (son, độ bóng, son lòng môi, viền môi) · *Eyes* (phấn mắt, kẻ mắt, chuốt mi, bọng mắt cười, chân mày) · *Cheeks & Contour* (má hồng, tạo khối, highlight). Chỉ đổi màu, giữ vân da.
-  - *Màu sắc:* **Lớp chỉnh màu có mask** (giống Adjustment Layer: tạo lớp từ vùng chọn / cho nền, mỗi lớp màu riêng, ẩn/hiện, đảo mask, độ mờ) · Phơi sáng, Tương phản, Vùng sáng/tối, Điểm trắng/đen, Nhiệt độ, Sắc thái, Độ rực, Bão hòa, Độ trong, Làm nét, Lung linh, Phai màu, Viền tối, Hạt phim, **Đường cong (Curves)**, **HSL 8 màu**, **Tách tông**.
-  - *LUT:* 13 phong cách màu máy ảnh & phim tự pha + **Nhập LUT .cube** (LUT chính hãng tải về từ trang của hãng).
+  - *Màu sắc:* **Lớp chỉnh màu có mask** (giống Adjustment Layer: tạo lớp từ vùng chọn / cho nền, mỗi lớp màu riêng, ẩn/hiện, đảo mask, độ mờ) · Phơi sáng, Tương phản, Vùng sáng/tối, Điểm trắng/đen, **Khử mờ sương**, Nhiệt độ, Sắc thái, Độ rực, Bão hòa, Độ trong, Làm nét, Lung linh, Phai màu, Viền tối, Hạt phim, **Giảm nhiễu độ sáng / màu**, **Đường cong (Curves)**, **HSL 8 màu**, **Tách tông**, **Cân bằng màu 3 vùng** (tối / trung tính / sáng / tổng thể, kiểu Capture One), **Tông da đồng đều** (Skin Tone: đều sắc, đậm nhạt, độ sáng da), **Levels**.
+  - *LUT:* 13 phong cách màu máy ảnh & phim tự pha + **Nhập LUT .cube** (LUT chính hãng tải về từ trang của hãng) · **Áp LUT cho: ảnh đang xem / ảnh đã tick / tất cả ảnh** — bấm LUT một lần là đồng bộ cho cả loạt.
   - *Phông nền:* làm mờ, màu đơn, ảnh nền, xóa nền (PNG).
   - *Preset:* preset dựng sẵn + lưu preset riêng.
 - **Dưới:** dải ảnh, chọn nhiều ảnh, Đồng bộ thông số, Sao chép/Dán.

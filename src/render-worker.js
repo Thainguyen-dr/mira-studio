@@ -3,7 +3,7 @@
 import * as E from './engine.js';
 
 // Ảnh gốc đã áp các thao tác chỉnh tay — giữ tối đa 2 ảnh cho đỡ tốn bộ nhớ
-const cache = new Map();
+const cache = new Map(), pv = new Map();
 async function fullImage(m) {
   const key = m.opsKey + '|' + m.max;
   let e = cache.get(m.iid);
@@ -38,7 +38,24 @@ self.onmessage = async ({ data: m }) => {
       const blob = await out.convertToBlob({ type: m.mime, quality: m.quality }), buf = await blob.arrayBuffer();
       cache.delete(m.iid); // ảnh xuất xong thì giải phóng bộ nhớ
       self.postMessage({ id: m.id, ok: true, buf, w, h }, [buf]);
-    } else if (m.type === 'forget') cache.delete(m.iid);
+    } else if (m.type === 'prev') {
+      // bản xem trước: giữ ảnh nền + bộ nhớ đệm của 3 ảnh gần nhất → chuyển qua lại giữa các ảnh gần như tức thì
+      let e = pv.get(m.iid);
+      if (m.base) { e = { bk: m.bk, base: m.base, ak: e?.ak, ai: e?.ai, cache: {}, dcache: {}, dbase: null }; }
+      if (e && m.ai !== undefined) { e.ai = m.ai; e.ak = m.ak; }
+      if (!e || e.bk !== m.bk || e.ak !== m.ak) return self.postMessage({ id: m.id, ok: true, need: true });
+      pv.delete(m.iid); pv.set(m.iid, e); while (pv.size > 3) pv.delete(pv.keys().next().value);
+      let src = e.base, c = e.cache;
+      if (m.draft) { // bản nháp nửa cỡ khi đang kéo thanh trượt / tô cọ
+        if (!e.dbase) { const w = Math.round(src.width / 2), h = Math.round(src.height / 2), a = new OffscreenCanvas(src.width, src.height); a.getContext('2d').putImageData(src, 0, 0); const d = new OffscreenCanvas(w, h), dg = d.getContext('2d', { willReadFrequently: true }); dg.imageSmoothingQuality = 'high'; dg.drawImage(a, 0, 0, w, h); e.dbase = dg.getImageData(0, 0, w, h); }
+        src = e.dbase; c = e.dcache;
+      }
+      const o = E.render(src, e.ai, m.p, { ...m.env, fast: !!m.draft }, c);
+      if (m.warm) return self.postMessage({ id: m.id, ok: true });
+      const t = new OffscreenCanvas(o.width, o.height); t.getContext('2d').putImageData(o, 0, 0);
+      const bmp = t.transferToImageBitmap(), hist = m.draft ? null : E.histogram(o);
+      self.postMessage({ id: m.id, ok: true, bmp, hist }, [bmp]);
+    } else if (m.type === 'forget') { cache.delete(m.iid); pv.delete(m.iid); }
   } catch (err) {
     self.postMessage({ id: m.id, ok: false, error: String(err?.message || err) });
   }
