@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('native', {
   reveal: (p) => ipcRenderer.invoke('reveal', p),
   openImages: () => ipcRenderer.invoke('open-images'),
   readImage: (p) => ipcRenderer.invoke('read-image', p),
+  rawDevelop: (p, params, max) => ipcRenderer.invoke('raw-develop', p, params, max),
   aiAvailable: () => ipcRenderer.invoke('ai-available'),
   inpaint: (rgba, mask) => ipcRenderer.invoke('ai-inpaint', rgba, mask),
   matte: (rgba, w, h) => ipcRenderer.invoke('ai-matte', rgba, w, h),

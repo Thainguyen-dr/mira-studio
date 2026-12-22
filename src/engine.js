@@ -34,7 +34,8 @@ export const DEFAULTS = {
   dehaze: 0, nrL: 0, nrC: 0, // khử mờ sương, giảm nhiễu (độ sáng / màu)
   stHue: 0, stSat: 0, stLig: 0, // tông da đồng đều (kiểu Skin Tone của Capture One)
   lvB: 0, lvW: 0, lvG: 0, lvOB: 0, lvOW: 0, // Levels: đen vào, trắng vào, trung tính (gamma), đen ra, trắng ra
-  curves: { rgb: curve0(), r: curve0(), g: curve0(), b: curve0() },
+  curves: { rgb: curve0(), r: curve0(), g: curve0(), b: curve0(), l: curve0() }, // l: đường cong độ sáng (giữ màu)
+  ce: [], // chỉnh màu nâng cao (Color Editor): [{ h: sắc độ tâm, w: độ rộng (°), f: độ mềm, dh, ds, dl }]
   hsl: Object.fromEntries(HSL_BANDS.map(b => [b[0], [0, 0, 0]])),
   grade: { shH: 210, shS: 0, hiH: 40, hiS: 0, bal: 0, mdH: 30, mdS: 0, maH: 30, maS: 0, shL: 0, mdL: 0, hiL: 0 }, // cân bằng màu 3 vùng + tổng thể (Color Balance)
   lut: '', lutAmt: 100,
@@ -46,7 +47,7 @@ export const DEFAULTS = {
   mask: [] // nét cọ sửa vùng tách nền: { m: 'add'|'sub', pts: [[x,y]…] (0..1), r (theo cạnh dài), soft, smart }
 };
 export const FACE_KEYS = ['slim', 'vline', 'chin', 'eyes', 'nose', 'lipsize', 'smile'];
-const COLOR_KEYS = ['stHue', 'stSat', 'stLig', 'lvB', 'lvW', 'lvG', 'lvOB', 'lvOW', 'exposure', 'contrast', 'whites', 'blacks', 'warm', 'tint', 'vibrance', 'sat', 'fade', 'curves', 'hsl', 'grade', 'lut', 'lutAmt'];
+const COLOR_KEYS = ['stHue', 'stSat', 'stLig', 'lvB', 'lvW', 'lvG', 'lvOB', 'lvOW', 'exposure', 'contrast', 'whites', 'blacks', 'warm', 'tint', 'vibrance', 'sat', 'fade', 'curves', 'hsl', 'ce', 'grade', 'lut', 'lutAmt'];
 
 const mkCanvas = (w, h) => { if (typeof document === 'undefined') return new OffscreenCanvas(Math.max(1, w), Math.max(1, h)); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -342,20 +343,46 @@ function sampleCube(c, r, g, b) {
 
 // ===== Lớp chỉnh màu có mask (giống Adjustment Layer + Layer Mask của Photoshop) =====
 // Mỗi lớp: { id, name, on, inv, op (độ mờ %), p: thông số màu riêng }. Mask là ảnh xám (kênh R) lưu ngoài thông số.
-export const LAYER_KEYS = ['stHue', 'stSat', 'stLig', 'lvB', 'lvW', 'lvG', 'lvOB', 'lvOW', 'exposure', 'contrast', 'whites', 'blacks', 'warm', 'tint', 'vibrance', 'sat', 'fade', 'curves', 'hsl', 'grade', 'lut', 'lutAmt'];
+export const LAYER_KEYS = ['stHue', 'stSat', 'stLig', 'lvB', 'lvW', 'lvG', 'lvOB', 'lvOW', 'exposure', 'contrast', 'whites', 'blacks', 'warm', 'tint', 'vibrance', 'sat', 'fade', 'curves', 'hsl', 'ce', 'grade', 'lut', 'lutAmt'];
 export const layerDefaults = () => JSON.parse(JSON.stringify(Object.fromEntries(LAYER_KEYS.map(k => [k, DEFAULTS[k]]))));
+// mask dạng gradient: thẳng (a → b: 1 → 0) hoặc tròn (tâm c, bán kính r, độ mềm f) — tọa độ 0..1 theo cả ảnh
+function gradW(g, w, h, V) {
+  if (!g) return null; const G = new Float32Array(w * h);
+  for (let y = 0, j = 0; y < h; y++) { const Y = (y + V.oy) / V.H; for (let x = 0; x < w; x++, j++) { const X = (x + V.ox) / V.W; let v;
+    if (g.t === 'lin') { const dx = g.b[0] - g.a[0], dy = (g.b[1] - g.a[1]) * V.H / V.W, L2 = dx * dx + dy * dy || 1e-6, t = ((X - g.a[0]) * dx + (Y - g.a[1]) * V.H / V.W * dy) / L2; v = 1 - clamp(t, 0, 1); v = v * v * (3 - 2 * v); }
+    else { const rx = Math.max(1e-4, g.r[0]), ry = Math.max(1e-4, g.r[1]), q = Math.hypot((X - g.c[0]) / rx, (Y - g.c[1]) / ry), f = clamp(g.f ?? .5, .02, 1); v = 1 - clamp((q - (1 - f)) / f, 0, 1); v = v * v * (3 - 2 * v); }
+    G[j] = v; } }
+  return G;
+}
+// độ phủ (0..1) của một lớp trên ảnh nhỏ — để hiện mask của lớp lên màn hình
+export function layerWeight(img, L, mc) {
+  const w = img.width, h = img.height, d = img.data, V = fullView(w, h), out = new Float32Array(w * h); let M = null;
+  if (mc) { const cn = mkCanvas(w, h), g = cn.getContext('2d', { willReadFrequently: true }); g.drawImage(mc, 0, 0, w, h); const md = g.getImageData(0, 0, w, h).data; M = new Float32Array(w * h); for (let j = 0; j < M.length; j++) M[j] = md[j * 4] / 255; }
+  else if (!L.g && !L.full) return out;
+  const G = gradW(L.g, w, h, V), rl = L.rl?.on ? L.rl : null, rh = L.rh?.on ? L.rh : null;
+  for (let j = 0, i = 0; j < w * h; j++, i += 4) { let a = M ? M[j] : 1; if (G) a *= G[j]; if (L.inv) a = 1 - a;
+    if (rl && a > .004) { const y = .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2], sf = Math.max(1, rl.s ?? 20); a *= clamp((y - rl.lo + sf) / sf, 0, 1) * clamp((rl.hi + sf - y) / sf, 0, 1); }
+    if (rh && a > .004) { const [hh, ss, ll] = rgb2hsl(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255); a *= ceWeight(rh, hh, ss, ll); }
+    out[j] = a * (L.op ?? 100) / 100; }
+  return out;
+}
 function applyLayers(img, layers, masks, V, cubes, c) {
   const w = img.width, h = img.height, d = img.data, vk = [V.W, V.H, V.ox, V.oy, w, h].join(); c.lm = c.lm?.vk === vk ? c.lm : { vk };
   for (const L of layers) {
-    const mc = masks?.[L.id]; if (!L.on || !mc) continue;
-    let M = c.lm[L.id];
-    if (!M || M.src !== mc) {
+    const mc = masks?.[L.id]; if (!L.on || (!mc && !L.g && !L.full)) continue;
+    let M = mc ? c.lm[L.id] : null;
+    if (mc && (!M || M.src !== mc)) {
       const cn = mkCanvas(w, h), g = cn.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(mc, -V.ox, -V.oy, V.W, V.H);
       const md = g.getImageData(0, 0, w, h).data; M = new Uint8Array(w * h); for (let j = 0; j < M.length; j++) M[j] = md[j * 4]; M.src = mc; c.lm[L.id] = M;
     }
     const grid = colorGrid({ ...DEFAULTS, ...L.p }, cubes), op = (L.op ?? 100) / 100, inv = !!L.inv, S = GN - 1, oz = GN * GN * 3, oy = GN * 3;
-    for (let j = 0, i = 0; j < M.length; j++, i += 4) {
-      const a = (inv ? 255 - M[j] : M[j]) / 255 * op; if (a < .004) continue;
+    if (!grid) continue; // lớp chưa chỉnh gì
+    const G = gradW(L.g, w, h, V), rl = L.rl?.on ? L.rl : null, rh = L.rh?.on ? L.rh : null;
+    for (let j = 0, i = 0; j < w * h; j++, i += 4) {
+      let a = M ? M[j] / 255 : 1; if (G) a *= G[j]; if (inv) a = 1 - a; a *= op;
+      if (rl && a > .004) { const y = .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2], sf = Math.max(1, rl.s ?? 20); a *= clamp((y - rl.lo + sf) / sf, 0, 1) * clamp((rl.hi + sf - y) / sf, 0, 1); }
+      if (rh && a > .004) { const [hh, ss, ll] = rgb2hsl(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255); a *= ceWeight(rh, hh, ss, ll); }
+      if (a < .004) continue;
       const fr = d[i] / 255 * S, fg = d[i + 1] / 255 * S, fb = d[i + 2] / 255 * S, r0 = Math.min(S - 1, fr | 0), g0 = Math.min(S - 1, fg | 0), b0 = Math.min(S - 1, fb | 0), tr = fr - r0, tg = fg - g0, tb = fb - b0;
       const o = b0 * oz + g0 * oy + r0 * 3;
       for (let k = 0; k < 3; k++) {
@@ -365,11 +392,18 @@ function applyLayers(img, layers, masks, V, cubes, c) {
     }
   }
 }
+// độ thuộc của một màu (h 0..360, s, l 0..1) vào vùng màu đã hút: 1 = đúng màu, 0 = ngoài vùng
+export function ceWeight(c, h, s, l) {
+  let d = Math.abs(h - c.h); d = Math.min(d, 360 - d); const F = (c.f ?? 50) / 100, w = c.w ?? 30, a = w * (1 - .75 * F), b = w * (1 + .6 * F);
+  const t = d <= a ? 1 : d >= b ? 0 : 1 - (d - a) / (b - a);
+  return t * t * (3 - 2 * t) * clamp((s - .04) / .1, 0, 1) * clamp(l / .06, 0, 1) * clamp((1 - l) / .04, 0, 1);
+}
+export { rgb2hsl };
 const GN = 33, gridCache = new Map();
 export function colorGrid(p, cubes) {
   const key = JSON.stringify(COLOR_KEYS.map(k => p[k]));
   if (gridCache.has(key)) return gridCache.get(key);
-  const cv = p.curves, Lrgb = isIdent(cv.rgb) ? null : curveLUT(cv.rgb), Lr = isIdent(cv.r) ? null : curveLUT(cv.r), Lg = isIdent(cv.g) ? null : curveLUT(cv.g), Lb = isIdent(cv.b) ? null : curveLUT(cv.b);
+  const cv = p.curves, Ll = cv.l && !isIdent(cv.l) ? curveLUT(cv.l) : null, ceL = (p.ce || []).filter(c => c.dh || c.ds || c.dl), Lrgb = isIdent(cv.rgb) ? null : curveLUT(cv.rgb), Lr = isIdent(cv.r) ? null : curveLUT(cv.r), Lg = isIdent(cv.g) ? null : curveLUT(cv.g), Lb = isIdent(cv.b) ? null : curveLUT(cv.b);
   const hslOn = HSL_BANDS.some(([k]) => p.hsl[k].some(v => v)), G = p.grade, gr = G.shS || G.hiS || G.mdS || G.maS || G.shL || G.mdL || G.hiL;
   const mdC = hueRGB(G.mdH ?? 30), maC = hueRGB(G.maH ?? 30), stU = [(p.stHue || 0) / 100, (p.stSat || 0) / 100, (p.stLig || 0) / 100], stOn = stU.some(v => v);
   const lvOn = !!(p.lvB || p.lvW || p.lvG || p.lvOB || p.lvOW), lib = (p.lvB || 0) / 200, liw = 1 - (p.lvW || 0) / 200, lgm = Math.pow(2, (p.lvG || 0) / 100 * 1.1), lob = (p.lvOB || 0) / 200, low = 1 - (p.lvOW || 0) / 200;
@@ -392,14 +426,17 @@ export function colorGrid(p, cubes) {
     // đường cong
     if (Lrgb) { r = lerpL(Lrgb, r); g = lerpL(Lrgb, g); b = lerpL(Lrgb, b); }
     if (Lr) r = lerpL(Lr, r); if (Lg) g = lerpL(Lg, g); if (Lb) b = lerpL(Lb, b);
+    if (Ll) { const y = clamp(.2126 * r + .7152 * g + .0722 * b, 0, 1), d = lerpL(Ll, y) - y; r += d; g += d; b += d; } // đường cong độ sáng: đổi sáng tối, giữ nguyên màu
     // HSL theo từng dải màu, độ rực, bão hòa
-    if (hslOn || vib || sat !== 1 || stOn) {
+    if (hslOn || vib || sat !== 1 || stOn || ceL.length) {
       let [h, s, l] = rgb2hsl(clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1));
       if (hslOn && s > .02) {
         let dh = 0, ds = 0, dl = 0;
         for (const [k, , c] of HSL_BANDS) { let d = Math.abs(h - c); d = Math.min(d, 360 - d); const w = Math.max(0, 1 - d / 45); if (!w) continue; const v = p.hsl[k]; dh += v[0] * w; ds += v[1] * w; dl += v[2] * w; }
         h += dh * .3; s = clamp(s * (1 + ds / 100), 0, 1); l = clamp(l + dl / 100 * .25 * Math.min(1, s * 3), 0, 1);
       }
+      // chỉnh màu nâng cao: từng màu đã hút trên ảnh, độ rộng & độ mềm tùy chỉnh
+      for (const c of ceL) { const w = ceWeight(c, h, s, l); if (w <= 0) continue; h = (h + (c.dh || 0) * .6 * w + 360) % 360; s = clamp(s * (1 + (c.ds || 0) / 100 * w), 0, 1); l = clamp(l + (c.dl || 0) / 100 * .3 * w * Math.min(1, s * 3), 0, 1); }
       // tông da đồng đều: kéo các màu da (cam – hồng – vàng) về gần một màu da chuẩn → da đều màu, hết loang vàng / đỏ
       if (stOn && s > .05) { let d = h - 25; d = ((d + 540) % 360) - 180; const w = Math.max(0, 1 - Math.abs(d) / 38) * clamp((s - .05) / .12, 0, 1) * clamp(l / .15, 0, 1) * clamp((.97 - l) / .12, 0, 1);
         if (w > 0) { h -= d * stU[0] * w * .85; s += (.42 - s) * stU[1] * w * .8; l += (.63 - l) * stU[2] * w * .45; h = (h + 360) % 360; s = clamp(s, 0, 1); l = clamp(l, 0, 1); } }
@@ -418,7 +455,7 @@ export function colorGrid(p, cubes) {
     if (look && la > 0) { const q = look.data ? sampleCube(look, clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1)) : applyLook(look, r, g, b); r += (q[0] - r) * la; g += (q[1] - g) * la; b += (q[2] - b) * la; }
     grid[o] = clamp(r, 0, 1) * 255; grid[o + 1] = clamp(g, 0, 1) * 255; grid[o + 2] = clamp(b, 0, 1) * 255;
   }
-  const ident = !Lrgb && !Lr && !Lg && !Lb && !hslOn && !vib && sat === 1 && !gr && !stOn && !lvOn && !fd && !(look && la > 0) && ex === 1 && con === 1 && !t && !ti && !wh && !bl;
+  const ident = !Lrgb && !Lr && !Lg && !Lb && !Ll && !ceL.length && !hslOn && !vib && sat === 1 && !gr && !stOn && !lvOn && !fd && !(look && la > 0) && ex === 1 && con === 1 && !t && !ti && !wh && !bl;
   const res = ident ? null : grid;
   if (gridCache.size > 40) gridCache.delete(gridCache.keys().next().value);
   gridCache.set(key, res); return res;

@@ -5,7 +5,7 @@
 Phần mềm chỉnh ảnh chân dung làm đẹp, AI chạy hoàn toàn trên máy (Google MediaPipe, miễn phí), không gửi ảnh đi đâu.
 
 ## Tải app
-Mở được ảnh JPG, PNG, HEIC, TIFF và **RAW** (Sony ARW, Canon CR2/CR3, Nikon NEF, Fujifilm RAF, DNG…, rửa bằng bộ xử lý RAW của macOS, giữ đủ độ phân giải).
+Mở được ảnh JPG, PNG, HEIC, TIFF và **RAW** (Sony ARW, Canon CR2/CR3, Nikon NEF, Fujifilm RAF, DNG…). RAW được rửa bằng bộ rửa riêng của Mira (`native/mira-raw.swift`, Core Image của macOS, tính bằng số thực trên dữ liệu cảm biến): chỉnh lại phơi sáng, kéo lại vùng cháy / vùng tối, nhiệt độ màu, giảm nhiễu, sửa ống kính ngay trong app.
 
 Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.com/Thainguyen-dr/mira-studio/releases/latest)** (Mac chip Apple M1 trở lên), giải nén.
 
@@ -17,14 +17,17 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
 - **Trái:** công cụ — Di chuyển (V), Xóa mụn tay (J), Gen Fill (E), Pen (P), Đẩy dáng (W), Phóng to vùng (B).
 - **Giữa:** ảnh. Chụm 2 ngón / ⌘ + lăn chuột để phóng to, vuốt 2 ngón hoặc kéo để di chuyển, nhấp đúp để chuyển Vừa khung ↔ 100%.
   Khi phóng to, app vẽ lại phần đang xem ở độ phân giải gốc. Bản xem trước vẽ ở luồng riêng và tính sẵn ảnh kế tiếp → chuyển ảnh, kéo thanh trượt không bị giật.
-- **Phải:** 5 thẻ
-  - *Chân dung:* Tự động làm đẹp · Xóa mụn AI · Xóa khuyết điểm da cơ thể · Mịn da · Nếp nhăn · Quầng thâm · Đều màu da · Giảm bóng dầu · Trắng da · Hồng hào · Thon mặt, V-line, cằm, mắt, mũi, môi, khóe cười · Mắt sáng, trắng răng, môi tươi.
-    Trang điểm tách riêng: *Makeup Looks* (6 bộ dựng sẵn) · *Lips* (son, độ bóng, son lòng môi, viền môi) · *Eyes* (phấn mắt, kẻ mắt, chuốt mi, bọng mắt cười, chân mày) · *Cheeks & Contour* (má hồng, tạo khối, highlight). Chỉ đổi màu, giữ vân da.
-  - *Màu sắc:* **Lớp chỉnh màu có mask** (giống Adjustment Layer: tạo lớp từ vùng chọn / cho nền, mỗi lớp màu riêng, ẩn/hiện, đảo mask, độ mờ) · Phơi sáng, Tương phản, Vùng sáng/tối, Điểm trắng/đen, **Khử mờ sương**, Nhiệt độ, Sắc thái, Độ rực, Bão hòa, Độ trong, Làm nét, Lung linh, Phai màu, Viền tối, Hạt phim, **Giảm nhiễu độ sáng / màu**, **Đường cong (Curves)**, **HSL 8 màu**, **Tách tông**, **Cân bằng màu 3 vùng** (tối / trung tính / sáng / tổng thể, kiểu Capture One), **Tông da đồng đều** (Skin Tone: đều sắc, đậm nhạt, độ sáng da), **Levels**.
-  - *LUT:* 13 phong cách màu máy ảnh & phim tự pha + **Nhập LUT .cube** (LUT chính hãng tải về từ trang của hãng) · **Áp LUT cho: ảnh đang xem / ảnh đã tick / tất cả ảnh** — bấm LUT một lần là đồng bộ cho cả loạt.
-  - *Phông nền:* làm mờ, màu đơn, ảnh nền, xóa nền (PNG).
-  - *Preset:* preset dựng sẵn + lưu preset riêng.
-- **Dưới:** dải ảnh, chọn nhiều ảnh, Đồng bộ thông số, Sao chép/Dán.
+- **Phải (kiểu phần mềm chuyên nghiệp):** histogram RGB luôn hiện ở trên (báo % cháy sáng / mất chi tiết tối) + thanh thẻ dọc:
+  - *Ánh sáng:* **Rửa ảnh RAW** (phơi sáng EV, kéo lại vùng cháy sáng / vùng tối, nhiệt độ màu K, sắc thái, tương phản gốc, giảm nhiễu RAW, làm nét khi rửa, sửa méo ống kính) · Phơi sáng, Tương phản, Vùng sáng/tối, Điểm trắng/đen, Khử mờ sương · Levels · **Đường cong RGB / Độ sáng (giữ màu) / Đỏ / Lục / Lam**.
+  - *Màu:* Cân bằng trắng, Độ rực, Bão hòa · **Bánh xe màu** cho vùng tối / trung tính / vùng sáng / tổng thể (kèm độ sáng từng vùng) · **Chỉnh màu nâng cao (Color Editor)**: ống hút màu trên ảnh (phím I), chỉnh độ rộng, độ mềm, sắc độ, bão hòa, độ sáng của đúng màu đó, xem vùng màu bị ảnh hưởng · HSL 8 màu · Tông da đồng đều.
+  - *Chi tiết:* Độ trong, Làm nét, Lung linh, Phai màu, Viền tối, Hạt phim, Giảm nhiễu.
+  - *Lớp:* lớp chỉnh màu từ vùng chọn / cho nền / **cọ vẽ mask (K)** / **gradient thẳng & tròn (G)** / cả ảnh · **giới hạn theo độ sáng (Luma Range)** và **theo màu** · hiện mask lớp · độ mờ lớp. Chọn lớp rồi chỉnh ở các thẻ Ánh sáng / Màu / Chi tiết.
+  - *Chân dung:* Tự động làm đẹp · Xóa mụn AI · Mịn da · Nếp nhăn · Quầng thâm · Đều màu da · Trắng da · Chỉnh dáng mặt · Trang điểm (6 bộ dựng sẵn, môi, mắt, má & tạo khối).
+  - *Tách nền:* chọn chủ thể / vật thể bằng AI, tinh chỉnh viền, làm mờ / màu đơn / ảnh nền / xóa nền (PNG).
+  - *LUT:* 13 phong cách tự pha + nhập LUT .cube · áp cho ảnh đang xem / ảnh đã tick / tất cả ảnh.
+  - *Style:* preset dựng sẵn, lưu preset · **Style** chỉ chứa các nhóm thông số anh chọn, áp cho một hoặc nhiều ảnh.
+  - *Lịch sử:* quay lại bất kỳ bước nào.
+- **Dưới:** dải ảnh · **chấm sao 1–5 và nhãn màu (phím 1–9)**, lọc ảnh theo sao / nhãn · **So sánh ảnh** (phím C, xem 2–6 ảnh cạnh nhau) · Sao chép / Dán / Đồng bộ **có chọn nhóm thông số** (RAW, ánh sáng, cân bằng trắng, màu, chi tiết, LUT, chân dung, lớp gradient, phông nền).
 
 ## AI chạy trên máy
 - **MediaPipe** (Google, Apache-2.0): tìm khuôn mặt (kể cả mặt nhỏ trong ảnh toàn thân), 478 điểm mốc, tách vùng da / tóc / người.
@@ -46,7 +49,7 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
 ## Phím tắt
 Bấm nút ⌘ trên thanh trên cùng hoặc phím ? để xem bảng phím tắt đầy đủ (theo Photoshop).
 
-⌘O nhập · ⌘E xuất · **⌘J tách vùng chọn thành lớp mới (nền trong suốt)** · bấm đúp khi vẽ Pen = khép vùng · ⌘Z / ⇧⌘Z hoàn tác / làm lại · giữ `\` xem ảnh gốc · giữ Space để kéo ảnh · + / − / 0 / 1 phóng to, thu nhỏ, vừa khung, 100% · ←/→ chuyển ảnh · nhấp đúp thanh trượt để về mặc định.
+⌘O nhập · ⌘E xuất · **⌘J tách vùng chọn thành lớp mới (nền trong suốt)** · bấm đúp khi vẽ Pen = khép vùng · ⌘Z / ⇧⌘Z hoàn tác / làm lại · giữ `\` xem ảnh gốc · giữ Space để kéo ảnh · + / − / 0 / ⌘1 phóng to, thu nhỏ, vừa khung, 100% · 1–5 chấm sao · 6–9 nhãn màu · I hút màu · C so sánh ảnh · ←/→ chuyển ảnh · nhấp đúp thanh trượt để về mặc định.
 
 ## Cho người sửa mã
 ```bash
@@ -58,6 +61,7 @@ npm run pack     # đóng gói lại thành .app
 - `src/engine.js` — xử lý ảnh (làm đẹp tại chỗ → bảng màu 3D → chỉnh dáng → phông nền).
 - `src/ai-worker.js`, `src/ai.js` — AI chạy ở luồng riêng.
 - `src/sam.js` + `ai-native.js` — Segment Anything (nhận diện vật thể).
+- `native/mira-raw.swift` + `raw-native.js` — bộ rửa RAW chạy thường trực (giữ tệp đang mở → chỉnh lại chỉ ~0,3 giây).
 - `native/mira-gen.swift` + `gen-native.js` — Stable Diffusion Inpainting qua Core ML (`npm run build:gen` để biên dịch).
 - `src/fill-worker.js` — tổng hợp kết cấu (PatchMatch nhiều tầng) cho Generative Fill.
 - `src/app.js` — giao diện. `main.js` — cửa sổ, đọc HEIC, lưu tệp.

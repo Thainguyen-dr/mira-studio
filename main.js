@@ -13,6 +13,8 @@ const ROOT = __dirname;
 const AI = require('./ai-native');
 const GEN = require('./gen-native');
 const LEGAL = require('./legal');
+const RAW = require('./raw-native');
+const rawOK = new Set(); // chỉ rửa lại những tệp RAW người dùng đã tự mở
 const os = require('os');
 const { execFile } = require('child_process');
 // Ảnh RAW của các hãng máy ảnh (Sony ARW, Canon CR2/CR3, Nikon NEF, Fujifilm RAF, Adobe DNG…)
@@ -44,8 +46,13 @@ async function readImage(p) {
     const buf = await fs.readFile(p);
     return { name: path.basename(p), type: ext === '.png' ? 'image/png' : 'image/' + ext.slice(1).replace('jpg', 'jpeg'), data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
   }
-  const tmp = path.join(os.tmpdir(), `mira-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
   const raw = RAW_EXT.includes(ext.slice(1));
+  // RAW: rửa bằng bộ xử lý RAW riêng của Mira (số thực, giữ được vùng cháy / vùng tối) — chỉnh lại được ở mục RAW
+  if (raw && RAW.available()) {
+    try { const r = await RAW.develop(p, {}, 0); rawOK.add(p); return { name: path.basename(p), type: 'image/jpeg', data: r.data, raw: { path: p, temp: r.info.temp, tint: r.info.tint, fw: r.info.fw, fh: r.info.fh } }; }
+    catch (err) { console.error('mira-raw', err.message); }
+  }
+  const tmp = path.join(os.tmpdir(), `mira-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
   // RAW: macOS "rửa" ảnh bằng bộ xử lý RAW có sẵn (giống app Ảnh / Xem trước), giữ đủ độ phân giải, chất lượng JPEG cao nhất
   const ok = await new Promise(res => execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', raw ? '100' : '95', p, '--out', tmp], { timeout: 120000 }, err => res(!err)));
   if (!ok || !(await fs.stat(tmp).then(s => s.size > 1000).catch(() => false))) {
@@ -157,6 +164,40 @@ function createWindow() {
         fs2.writeFileSync(path2.join(process.env.BS_TESTOUT, 'ui-lut.png'), (await win.webContents.capturePage()).toPNG());
         await win.webContents.executeJavaScript(`document.querySelector('.tabs [data-t=color]').click(); document.getElementById('s-cbal').scrollIntoView(); 1`); await new Promise(s => setTimeout(s, 600));
         fs2.writeFileSync(path2.join(process.env.BS_TESTOUT, 'ui-color.png'), (await win.webContents.capturePage()).toPNG());
+      }
+      // BS_TESTC1=<ảnh RAW>|<ảnh 2> BS_TESTOUT=<thư mục>: thử rửa RAW, bánh xe màu, hút màu, lớp gradient, chấm sao, so sánh, chụp giao diện
+      if (process.env.BS_TESTC1 && process.env.BS_TESTOUT) {
+        const OUT = JSON.stringify(process.env.BS_TESTOUT), fs2 = require('fs'), path2 = require('path');
+        const shot = async n => { await new Promise(s => setTimeout(s, 900)); fs2.writeFileSync(path2.join(process.env.BS_TESTOUT, n), (await win.webContents.capturePage()).toPNG()); };
+        const ev = c => win.webContents.executeJavaScript(`(async () => { const B = window.__bs, W = ms => new Promise(s => setTimeout(s, ms)), save = (n, b) => window.native.writeFile(${OUT}, n, b); ${c} })().catch(e => 'TEST FAIL: ' + e.message + ' ' + e.stack)`);
+        console.log('[selftest] c1 import:', await ev(`const paths = ${JSON.stringify((process.env.BS_TESTC1 || '').split('|'))}; B.images.length = 0; const t0 = performance.now();
+          for (const p of paths) { const r = await window.native.readImage(p); await B.importFiles([Object.assign(new File([r.data], r.name, { type: r.type }), { raw: r.raw })]); }
+          for (const x of B.images) while (x.aiState !== 'done' && x.aiState !== 'error') await W(200);
+          B.select(0); return 'n=' + B.images.length + ' raw=' + !!B.images[0].raw + ' size=' + B.images[0].fw + 'x' + B.images[0].fh + ' ms=' + Math.round(performance.now() - t0);`));
+        await shot('c1-light.png');
+        console.log('[selftest] c1 raw:', await ev(`const x = B.images[0], exp = async (n, p = x.params) => { const job = await B.workerJob(x); const r = await B.rw().call({ ...job, type: 'export', p, max: 1600, mime: 'image/jpeg', quality: .9 }); await save(n, r.buf); };
+          await exp('r0-default.jpg');
+          const t0 = performance.now(); for (const [k, v] of [['raw.hl', 85], ['raw.sh', 60], ['raw.exp', -20]]) { const el = document.getElementById(k); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+          await W(30); while (B.st().rawBusy) await W(20); const tp = performance.now() - t0;
+          const t1 = performance.now(); await B.rawFull(x); const tf = performance.now() - t1; await exp('r1-recover.jpg');
+          return 'preview ms=' + Math.round(tp) + ' full ms=' + Math.round(tf) + ' key=' + x.rawFK;`));
+        await shot('c1-raw.png');
+        console.log('[selftest] c1 color:', await ev(`const x = B.images[0]; document.querySelector('.tabs [data-t=color]').click(); await W(200);
+          const set = (k, v) => { const el = document.getElementById(k); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+          set('shH', 210); set('shS', 35); set('hiH', 40); set('hiS', 30); set('mdL', 10); B.commit(x, 'test');
+          B.cePick(.4, .75); await W(300); set('ce.dh', 60); set('ce.ds', 40); B.commit(x, 'ce');
+          return 'grade=' + JSON.stringify(x.params.grade) + ' ce=' + JSON.stringify(x.params.ce);`));
+        await shot('c1-color.png');
+        console.log('[selftest] c1 layer:', await ev(`const x = B.images[0]; document.querySelector('.tabs [data-t=layers]').click(); document.getElementById('ly-glin').click(); await W(200);
+          const L = x.params.layers.at(-1); L.p.exposure = -60; L.p.warm = -30; B.commit(x, 'lay'); document.getElementById('ly-show').checked = true; B.loadParams(); await W(600);
+          const job = await B.workerJob(x); const r = await B.rw().call({ ...job, type: 'export', p: x.params, max: 1600, mime: 'image/jpeg', quality: .9 }); await save('r2-color-layer.jpg', r.buf);
+          return 'layers=' + x.params.layers.length + ' g=' + JSON.stringify(L.g);`));
+        await shot('c1-layers.png');
+        console.log('[selftest] c1 rate:', await ev(`B.setRating(4); B.setLabel(3); B.images.forEach(y => y.sel = true); B.toggleCg(true); await W(2500); return 'r=' + B.images.map(y => y.rating + '/' + y.label).join(',');`));
+        await shot('c1-compare.png');
+        console.log('[selftest] c1 copy:', await ev(`B.toggleCg(false); B.select(0); B.openCpd('sync'); await W(200); return document.getElementById('cpd').open;`));
+        await shot('c1-copy.png');
+        console.log('[selftest] c1 sync:', await ev(`document.getElementById('cpd-ok').click(); await W(1500); const y = B.images[1]; return 'y.grade.shS=' + y.params.grade.shS + ' y.ce=' + (y.params.ce || []).length + ' y.layers=' + (y.params.layers || []).length;`));
       }
       // BS_TESTIMG=<ảnh> BS_TESTOUT=<thư mục>: thử AI xóa mụn + AI xóa + tách nền trên ảnh thật, lưu ảnh trước/sau
       if (process.env.BS_TESTIMG && process.env.BS_TESTOUT) {
@@ -302,6 +343,9 @@ app.whenReady().then(() => {
 
   // Đọc một ảnh theo đường dẫn (dùng khi kéo thả ảnh HEIC / TIFF mà trình duyệt không tự đọc được)
   ipcMain.handle('read-image', async (_e, p) => readImage(p));
+  // Rửa lại ảnh RAW với thông số mới (phơi sáng, cân bằng trắng, kéo vùng sáng / tối, giảm nhiễu…)
+  ipcMain.handle('raw-develop', async (_e, p, params, max) => { if (!rawOK.has(p)) throw new Error('Tệp RAW chưa được mở'); const r = await RAW.develop(p, params || {}, Math.max(0, +max || 0)); return { data: r.data, info: r.info }; });
+  app.on('will-quit', () => RAW.stop());
 
   // tác giả, bản quyền, điều khoản, quyền riêng tư, bảo mật
   LEGAL.setup();
