@@ -1023,7 +1023,7 @@ function deghost(out, full, X0, Y0, cw, ch, maskC) {
   for (let i = 0; i < D.length; i += 4) { const w = mm[i + 3] / 255; if (w > .001) for (let c = 0; c < 3; c++) D[i + c] += (dd[i + c] - 128) * w; }
   g.putImageData(A, 0, 0);
 }
-const SDC = { ctx: 1.6, mblur: 3, steps: 20, guidance: 7, strength: .5, init: 'auto', cm: true, lc: true, tex: true, dg: true, grain: true };
+const SDC = { ctx: 4, mblur: 3, steps: 20, guidance: 7, strength: .75, init: 'lama', cm: true, lc: true, tex: true, dg: true, grain: true };
 const sdc = () => ({ ...SDC, ...(window.__sdCfg || {}) }); // window.__sdCfg: chỉ dùng khi đo thử
 async function sdFill(out, full, X0, Y0, cw, ch, maskC, seed, strength = .5, initCrop = null) {
   const C = sdc();
@@ -1084,7 +1084,7 @@ async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Mat
   if (mode === 'sd' || mode === 'sdnew') {
     const out = mkC(cw, ch); out.getContext('2d').drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch);
     let initCrop = null;
-    const C = sdc(); if (mode === 'sd') { const base = await aiFill(x, full, X0, Y0, cw, ch, maskC, C.init); initCrop = mkC(cw, ch); const ig2 = initCrop.getContext('2d'); ig2.drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch); ig2.drawImage(base.bmp, 0, 0); }
+    const C = sdc(); if (mode === 'sd' && C.strength < 1) { const base = await aiFill(x, full, X0, Y0, cw, ch, maskC, C.init); initCrop = mkC(cw, ch); const ig2 = initCrop.getContext('2d'); ig2.drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch); ig2.drawImage(base.bmp, 0, 0); }
     await sdFill(out, full, X0, Y0, cw, ch, maskC, seed, mode === 'sdnew' ? 1 : C.strength, initCrop); status(''); if (mode === 'sd' && C.dg) deghost(out, full, X0, Y0, cw, ch, maskC);
     const patch = mkC(cw, ch), ptg = patch.getContext('2d'); ptg.drawImage(out, 0, 0); ptg.globalCompositeOperation = 'destination-in'; ptg.drawImage(soft(maskC, 0, 0, cw, ch, cw, ch, Math.max(1.5, cw / 500)), 0, 0);
     return { t: 'patch', x0: X0 / full.width, y0: Y0 / full.height, x1: (X0 + cw) / full.width, y1: (Y0 + ch) / full.height, bmp: patch };
@@ -1167,6 +1167,48 @@ async function eraseStroke(st) {
   } catch (err) { if (tok !== genTok) return; console.error(err); toast('AI xóa gặp lỗi: ' + err.message); }
   aiBusy = false; lastErase = null; fillBtns(); glUI(); req();
 }
+// ===== AI tự chấm điểm bản vẽ lại (không cần ảnh thật) =====
+// res, orig: canvas vùng cắt (cùng cỡ mặt nạ m). Điểm càng THẤP càng tốt. Đo 4 lỗi:
+//  seam  – lộ viền: chênh màu ngay hai bên mép vùng vá so với độ chênh bình thường của ảnh
+//  bleed – màu lạ: độ đậm màu trong vùng vá vượt quá mức đậm nhất của vùng xung quanh
+//  tex   – mịn giả / nhòe hoặc sạn: độ chi tiết trong vùng vá khác vùng xung quanh
+//  ghost – vật cũ hiện lại: vùng vá gần như giống hệt ảnh gốc
+const NR_LAB = new Float32Array(256).map((_, i) => { const v = i / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+function nrScore(res, orig, m) {
+  const s = Math.min(1, 320 / Math.max(m.width, m.height)), w = Math.max(8, Math.round(m.width * s)), h = Math.max(8, Math.round(m.height * s)), n = w * h;
+  const rd = (c, bl) => { const t = mkC(w, h), g = t.getContext('2d', { willReadFrequently: true }); if (bl) g.filter = `blur(${bl}px)`; g.drawImage(c, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
+  const R = rd(res), Rb = rd(res, 2), Ob = orig ? rd(orig, 2) : null, M = rd(m);
+  const lab = (d, i) => { const r = NR_LAB[d[i]], g = NR_LAB[d[i + 1]], b = NR_LAB[d[i + 2]], f = t => t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116, fx = f((r * .4124 + g * .3576 + b * .1805) / .9505), fy = f(r * .2126 + g * .7152 + b * .0722), fz = f((r * .0193 + g * .1192 + b * .9505) / 1.089); return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]; };
+  // khoảng cách tới mép mặt nạ (cả trong lẫn ngoài)
+  const inm = new Uint8Array(n); for (let i = 0; i < n; i++) inm[i] = (M[i * 4 + 3] > 127 && M[i * 4] > 127) ? 1 : 0;
+  const dist = new Float32Array(n).fill(1e9); for (let i = 0; i < n; i++) { const x = i % w; if ((x > 0 && inm[i - 1] !== inm[i]) || (x < w - 1 && inm[i + 1] !== inm[i]) || (i >= w && inm[i - w] !== inm[i]) || (i < n - w && inm[i + w] !== inm[i])) dist[i] = 0; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (x) dist[i] = Math.min(dist[i], dist[i - 1] + 1); if (y) dist[i] = Math.min(dist[i], dist[i - w] + 1); }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const i = y * w + x; if (x < w - 1) dist[i] = Math.min(dist[i], dist[i + 1] + 1); if (y < h - 1) dist[i] = Math.min(dist[i], dist[i + w] + 1); }
+  const band = Math.max(3, Math.min(w, h) * .08);
+  const L = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const v = lab(Rb, i * 4); L[i * 3] = v[0]; L[i * 3 + 1] = v[1]; L[i * 3 + 2] = v[2]; }
+  const gmag = i => { const x = i % w; if (x < 1 || x >= w - 1 || i < w || i >= n - w) return 0; let s2 = 0; for (let c = 0; c < 3; c++) { const gx = L[(i + 1) * 3 + c] - L[(i - 1) * 3 + c], gy = L[(i + w) * 3 + c] - L[(i - w) * 3 + c]; s2 += gx * gx + gy * gy; } return Math.sqrt(s2) / 2; };
+  let gs = 0, gn = 0, gr = 0, grn = 0, chMaxArr = [], inCh = [], hfI = 0, hfIn = 0, hfO = 0, hfOn = 0, gh = 0, ghn = 0, area = 0;
+  const hfAt = i => { const x = i % w; if (x < 1 || x >= w - 1 || i < w || i >= n - w) return -1; const g = k => R[k * 4 + 1]; return Math.abs(4 * g(i) - g(i - 1) - g(i + 1) - g(i - w) - g(i + w)); };
+  for (let i = 0; i < n; i++) {
+    const d = dist[i]; if (inm[i]) area++;
+    if (d <= 1) { gs += gmag(i); gn++; } else if (!inm[i] && d <= band) { gr += gmag(i); grn++; }
+    const ch = Math.hypot(L[i * 3 + 1], L[i * 3 + 2]);
+    if (!inm[i] && d <= band * 2) chMaxArr.push(ch); else if (inm[i] && d > 1) inCh.push(ch);
+    const hv = hfAt(i); if (hv >= 0) { if (inm[i] && d > 1) { hfI += hv; hfIn++; } else if (!inm[i] && d <= band * 2) { hfO += hv; hfOn++; } }
+    if (Ob && inm[i] && d > 1) { const o = lab(Ob, i * 4); gh += Math.hypot(L[i * 3] - o[0], L[i * 3 + 1] - o[1], L[i * 3 + 2] - o[2]); ghn++; }
+  }
+  if (!area || !gn || !grn) return { score: 0, seam: 0, bleed: 0, tex: 0, ghost: 0 };
+  chMaxArr.sort((a, b) => a - b); const chLim = (chMaxArr[(chMaxArr.length * .98) | 0] || 0) + 3;
+  let bl = 0; for (const c of inCh) bl += Math.max(0, c - chLim); bl /= Math.max(1, inCh.length);
+  const seam = Math.max(0, gs / gn - gr / grn) / 4, tex = hfIn && hfOn ? Math.abs(Math.log((hfI / hfIn + 1) / (hfO / hfOn + 1))) : 0, ghost = ghn ? Math.max(0, 1 - (gh / ghn) / 5) : 0;
+  return { score: seam + 2 * bl + 8 * tex + 6 * ghost, seam, bleed: bl, tex, ghost };
+}
+// chấm một phương án: dựng lại vùng cắt (ảnh nền + bản vá)
+function scoreVar(full, job, bmp) {
+  const { X0, Y0, cw, ch, m } = job, res = mkC(cw, ch), g = res.getContext('2d'); g.drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch); g.drawImage(bmp, 0, 0);
+  const o = mkC(cw, ch); o.getContext('2d').drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch); return nrScore(res, o, m);
+}
+let NR_BAD = 6; // ngưỡng "chưa đạt" → AI tự vẽ thêm (hiệu chỉnh bằng bộ đo)
 // ===== Lớp tạo sinh (giống Generative Layer của Photoshop) =====
 // Mỗi lần Generative Fill = một lớp riêng đè lên ảnh gốc: ẩn/hiện, xóa, và 3 phương án để chọn.
 async function genRun(x, full, X0, Y0, cw, ch, m, tok) {
@@ -1175,29 +1217,36 @@ async function genRun(x, full, X0, Y0, cw, ch, m, tok) {
   const op = await aiFill(x, full, X0, Y0, cw, ch, m, mode); op.g = ++group;
   if (tok !== genTok || x !== im()) return;
   x.glN = (x.glN || 0) + 1;
-  op.gl = { id: 'g' + Date.now().toString(36), name: 'Tạo sinh ' + x.glN, vars: [op.bmp], n, job: { X0, Y0, cw, ch, m, mode } }; op.sel = 0;
+  const job = { X0, Y0, cw, ch, m, mode };
+  op.gl = { id: 'g' + Date.now().toString(36), name: 'Tạo sinh ' + x.glN, vars: [op.bmp], sc: [scoreVar(full, job, op.bmp)], n, job }; op.sel = 0;
   lastErase = null; addOp(op); commit(x, 'Generative Fill'); glUI();
   toast(n > 1 ? 'Xong phương án 1 — đang tạo thêm 2 phương án (Esc để dừng)' : 'Đã xong Generative Fill');
-  await moreVars(x, op.gl, full, n - 1, tok);
+  await moreVars(x, op.gl, full, n - 1, tok, true);
 }
-async function moreVars(x, gl, full, k, tok) {
-  const { X0, Y0, cw, ch, m, mode } = gl.job, want = gl.vars.length + k;
-  for (let i = 0; i < k; i++) {
-    if (tok !== genTok) return; gl.pending = want - gl.vars.length; glUI(); status(`Generative Fill: phương án ${gl.vars.length + 1}/${want}…`);
+async function moreVars(x, gl, full, k, tok, auto) {
+  const { X0, Y0, cw, ch, m, mode } = gl.job; let want = gl.vars.length + k, extra = 0;
+  const best = () => gl.sc.reduce((b, s, i) => s.score < gl.sc[b].score ? i : b, 0);
+  while (gl.vars.length < want) {
+    if (tok !== genTok) return; gl.pending = want - gl.vars.length; glUI(); status(`Generative Fill: phương án ${gl.vars.length + 1}/${want}${extra ? ' (AI tự vẽ lại vì chưa đạt)' : ''}…`);
     const v = await aiFill(x, full, X0, Y0, cw, ch, m, mode);
     if (tok !== genTok) { gl.pending = 0; return; }
-    gl.vars.push(v.bmp);
+    gl.vars.push(v.bmp); gl.sc.push(scoreVar(full, gl.job, v.bmp)); gl.best = best(); glUI();
+    // AI tự cân đo: cả loạt đều chưa đạt → tự vẽ thêm (tối đa 3 lần)
+    if (auto && gl.vars.length === want && gl.sc[gl.best].score > NR_BAD && extra < 3) { want++; extra++; }
   }
-  gl.pending = 0; status(''); glUI(); if (k > 0) toast(`Đã có ${gl.vars.length} phương án — bấm ảnh nhỏ để chọn`);
+  gl.pending = 0; gl.best = best(); status('');
+  // tự chọn phương án AI chấm cao nhất (nếu anh chưa tự chọn phương án khác)
+  const cur = x.ops.find(o => o.gl === gl); if (cur && (cur.sel === 0 || auto) && !gl.userPicked && cur.sel !== gl.best) glSet(x, cur, { bmp: gl.vars[gl.best], sel: gl.best, off: false }, 'AI chọn phương án ' + (gl.best + 1));
+  glUI(); if (k > 0) toast(`Đã có ${gl.vars.length} phương án — AI chọn sẵn phương án ${gl.best + 1} (★)${extra ? `, đã tự vẽ lại ${extra} lần` : ''}. Bấm ảnh nhỏ để đổi.`);
 }
 const glOps = x => (x?.ops || []).filter(o => o.gl);
 function opsChanged(x) { rebuildPrev(x); x.hiCanvas = null; x.opsVer = (x.opsVer || 0) + 1; invalidateHi(); req(); }
 function glSet(x, op, ch, label) { const i = x.ops.indexOf(op); if (i < 0) return; const n = { ...op, ...ch }; delete n.ib; x.ops = x.ops.slice(); x.ops[i] = n; opsChanged(x); commit(x, label); glUI(); }
-const glPick = (x, op, k) => { if (op.sel !== k && op.gl.vars[k]) glSet(x, op, { bmp: op.gl.vars[k], sel: k, off: false }, `Chọn phương án ${k + 1}`); };
+const glPick = (x, op, k) => { op.gl.userPicked = true; if (op.sel !== k && op.gl.vars[k]) glSet(x, op, { bmp: op.gl.vars[k], sel: k, off: false }, `Chọn phương án ${k + 1}`); };
 const glEye = (x, op) => glSet(x, op, { off: !op.off }, op.off ? 'Hiện lớp tạo sinh' : 'Ẩn lớp tạo sinh');
 function glDel(x, op) { x.ops = x.ops.filter(o => o !== op); opsChanged(x); commit(x, 'Xóa lớp tạo sinh'); glUI(); }
 function glThumbs(op) {
-  const g = op.gl; let h = g.vars.map((_, k) => `<canvas class="glv ${op.sel === k ? 'on' : ''}" data-v="${k}" width="64" height="44" title="Phương án ${k + 1}"></canvas>`).join('');
+  const g = op.gl; let h = g.vars.map((_, k) => `<span class="glw">${g.best === k ? '<i class="glstar" title="AI chấm phương án này đẹp nhất">★</i>' : ''}<canvas class="glv ${op.sel === k ? 'on' : ''}" data-v="${k}" width="64" height="44" title="Phương án ${k + 1}${g.sc?.[k] ? ' · AI chấm ' + Math.max(0, Math.round(100 - g.sc[k].score * 8)) + '/100' : ''}"></canvas></span>`).join('');
   for (let k = 0; k < (g.pending || 0); k++) h += '<span class="glv wait" title="AI đang tạo phương án này…"></span>';
   return h;
 }
@@ -1673,4 +1722,4 @@ setTool('move'); renderList(); renderTiles(); bgUI(); histUI(); fillAll();
 document.querySelectorAll('.lygo').forEach(b => b.onclick = () => document.querySelector('.tabs [data-t=layers]').click());
 loadAI().catch(err => { console.error(err); toast('Không tải được AI: ' + err.message); });
 startI18n();
-window.__bs = { glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, layerViaCopy, addLayer, regen, gen, workerJob, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
+window.__bs = { nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, layerViaCopy, addLayer, regen, gen, workerJob, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
