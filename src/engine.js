@@ -909,6 +909,7 @@ export function histogram(img) { const H = new Uint32Array(256), d = img.data; f
 // ---------- Công cụ chỉnh tay ----------
 // Áp một thao tác chỉnh tay (lưu bằng tọa độ tương đối 0..1) lên ảnh ở bất kỳ độ phân giải nào
 export function applyOp(img, op) {
+  if (op.off) return; // lớp tạo sinh đang ẩn
   if (op.t === 'patch') { // vùng AI (LaMa) đã vẽ lại: dán đè, độ trong suốt = mặt nạ có làm mềm viền
     const X0 = Math.round(op.x0 * img.width), Y0 = Math.round(op.y0 * img.height), rw = Math.max(1, Math.round(op.x1 * img.width) - X0), rh = Math.max(1, Math.round(op.y1 * img.height) - Y0);
     const c = mkCanvas(rw, rh), g = c.getContext('2d', { willReadFrequently: true });

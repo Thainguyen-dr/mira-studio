@@ -214,8 +214,12 @@ function createWindow() {
       }
       // BS_BENCH=<tệp .js> BS_TESTOUT=<thư mục>: chạy bộ đo hàng loạt (thân hàm async, trả về chuỗi kết quả)
       if (process.env.BS_BENCH) {
-        const code = require('fs').readFileSync(process.env.BS_BENCH, 'utf8');
-        console.log('[selftest] bench:', await win.webContents.executeJavaScript(`(async () => { const OUT = ${JSON.stringify(process.env.BS_TESTOUT || '')}; ${code} })().catch(e => 'BENCH FAIL: ' + e.message + ' ' + e.stack)`));
+        // nhiều tệp cách nhau bằng dấu phẩy: chạy lần lượt, chụp màn hình sau mỗi tệp (bench-shot-<k>.png)
+        for (const [k, f] of process.env.BS_BENCH.split(',').entries()) {
+          const code = require('fs').readFileSync(f, 'utf8');
+          console.log('[selftest] bench:', await win.webContents.executeJavaScript(`(async () => { const OUT = ${JSON.stringify(process.env.BS_TESTOUT || '')}; ${code} })().catch(e => 'BENCH FAIL: ' + e.message + ' ' + e.stack)`));
+          if (process.env.BS_TESTOUT) { await new Promise(s => setTimeout(s, 900)); require('fs').writeFileSync(require('path').join(process.env.BS_TESTOUT, 'bench-shot-' + k + '.png'), (await win.webContents.capturePage()).toPNG()); }
+        }
       }
       // BS_TESTIMG=<ảnh> BS_TESTOUT=<thư mục>: thử AI xóa mụn + AI xóa + tách nền trên ảnh thật, lưu ảnh trước/sau
       if (process.env.BS_TESTIMG && process.env.BS_TESTOUT) {
@@ -355,7 +359,8 @@ app.whenReady().then(() => {
   // AI tạo sinh giống ảnh thật (Stable Diffusion Inpainting, Core ML)
   ipcMain.handle('gen-status', () => ({ available: GEN.available(), ready: GEN.ready() }));
   ipcMain.handle('gen-download', async (e) => GEN.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'download', p }); }));
-  ipcMain.handle('gen-fill', async (e, img, mask, seed, init, strength) => GEN.fill(img, mask, seed, p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'fill', p }); }, init, strength));
+  ipcMain.handle('gen-cancel', () => GEN.cancel());
+  ipcMain.handle('gen-fill', async (e, img, mask, seed, init, strength, opts) => GEN.fill(img, mask, seed, p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'fill', p }); }, init, strength, opts));
   app.on('will-quit', () => GEN.stop());
   AI.warm(); setTimeout(() => GEN.warm(), 8000);
 

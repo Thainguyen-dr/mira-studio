@@ -225,7 +225,12 @@ body.nopanel #rail,body.nopanel #panel,body.nopanel #strip{display:none}
 .lthumb{width:40px;height:28px;border-radius:4px;background:#000;flex:none}
 .lbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}.lbtns button{height:30px;font-size:12px}
 .row.dis{opacity:.35}
-#regen{height:26px;margin-left:8px}
+#glbar{display:inline-flex;align-items:center;gap:4px;margin-left:8px}#glbar .glv{width:48px;height:33px}.glt{font-size:11px;opacity:.7;margin-right:2px}
+.glrow{border:1px solid var(--line);border-radius:8px;padding:6px;margin-bottom:6px;background:var(--bg)}.glrow.off .glvs,.glrow.off .lname{opacity:.45}
+.glh{display:flex;align-items:center;gap:6px;margin-bottom:6px}.glh .lname{flex:1}.glvs{display:flex;gap:5px;flex-wrap:wrap}
+.glv{width:64px;height:44px;border-radius:5px;border:2px solid transparent;cursor:pointer;display:inline-block;background:#222}.glv.on{border-color:var(--acc)}.glv:hover{border-color:color-mix(in srgb,var(--acc) 60%,transparent)}
+.glv.wait{cursor:default;background:linear-gradient(90deg,#222 0%,#3a3a3a 50%,#222 100%);background-size:200% 100%;animation:glw 1.2s linear infinite}@keyframes glw{to{background-position:-200% 0}}
+#regen,#gencancel{height:26px;margin-left:8px}#gencancel{color:#ff8a80;border-color:#ff8a8066}
 
 .docs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}.docs button{height:28px;font-size:12px}#appinfo{margin:8px 0 0;font-size:11.5px}
 
