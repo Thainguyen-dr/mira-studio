@@ -1482,12 +1482,13 @@ async function layerViaCopy() {
 // Thông tin tác giả, bản quyền, chính sách (menu Giao diện)
 if (window.native?.showDoc) {
   document.querySelectorAll('#docs button').forEach(b => b.onclick = () => b.dataset.doc === 'about' ? window.native.showAbout() : window.native.showDoc(b.dataset.doc));
-  window.native.appInfo().then(i => { $('appinfo').textContent = `Mira Studio ${i.version} · ${i.copyright}`; }).catch(() => {});
+  window.native.appInfo().then(i => { $('appinfo').textContent = `Mira Studio ${i.version} · ${i.copyright}`; $('ver').textContent = 'v' + i.version; }).catch(() => {});
 } else $('docs-w').style.display = 'none';
 // ===== Thông báo cập nhật: hỏi GitHub lúc mở app và mỗi 6 tiếng; có bản mới → khung thông báo, bấm là tự tải + thay + mở lại =====
 let updInfo = null, updLater = '';
 function updShow(i) {
-  updInfo = i; if (!i?.newer || updLater === i.latest) return; const b = $('upd'); if (!b) return;
+  updInfo = i; const v = $('ver'); if (v && i) { v.textContent = 'v' + i.current + (i.newer ? ` → ${i.latest}` : ''); v.classList.toggle('new', !!i.newer); v.title = i.newer ? `Có bản mới ${i.latest} — bấm để cập nhật` : 'Phiên bản đang dùng — bấm để kiểm tra cập nhật'; }
+  if (!i?.newer || updLater === i.latest) return; const b = $('upd'); if (!b) return;
   $('updt').textContent = `Đã có Mira Studio ${i.latest}`; $('upds').textContent = `Anh đang dùng bản ${i.current}.` + (i.canInstall ? ' Bấm Cập nhật ngay — app tự tải, cài và mở lại.' : ' Bấm Có gì mới để tải bản mới.');
   $('updgo').hidden = !i.canInstall; b.querySelector('.ub').hidden = false; b.querySelector('.ubar').hidden = true; b.hidden = false;
 }
@@ -1498,6 +1499,7 @@ async function updCheck(manual) {
 }
 if (window.native?.updateCheck) {
   $('updchk').onclick = () => updCheck(true);
+  $('ver').onclick = async () => { await updCheck(true); if (updInfo && !updInfo.newer) toast(`Anh đang dùng bản mới nhất (${updInfo.current})`); else if (!updInfo) toast('Không kiểm tra được cập nhật (mạng?)'); };
   $('updlater').onclick = () => { updLater = updInfo?.latest || ''; $('upd').hidden = true; };
   $('updnotes').onclick = () => { if (updInfo?.url?.startsWith('https://github.com/')) window.open(updInfo.url); };
   $('updgo').onclick = async () => {
