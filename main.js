@@ -16,6 +16,7 @@ const LEGAL = require('./legal');
 const RAW = require('./raw-native');
 const UPD = require('./updater');
 const DON = require('./donate');
+const FBK = require('./feedback');
 const rawOK = new Set(); // chỉ rửa lại những tệp RAW người dùng đã tự mở
 const os = require('os');
 const { execFile } = require('child_process');
@@ -377,6 +378,10 @@ app.whenReady().then(() => {
   ipcMain.handle('show-doc', (e, key) => LEGAL.showDoc(key, BrowserWindow.fromWebContents(e.sender)));
   ipcMain.handle('update-check', () => UPD.check());
   ipcMain.handle('donate-info', () => DON.INFO);
+  const fbDirOK = d => typeof d === 'string' && path.dirname(d) === app.getPath('downloads') && path.basename(d).startsWith('Mira-gop-y-');
+  ipcMain.handle('feedback-send', (_e, fb) => FBK.send(fb));
+  ipcMain.handle('feedback-copy', (_e, d) => fbDirOK(d) && FBK.copyFirst(d));
+  ipcMain.handle('feedback-open', (_e, d) => fbDirOK(d) && FBK.openFolder(d));
   ipcMain.handle('donate-qr', (_e, amt) => DON.qr(amt));
   setTimeout(() => DON.prefetch(), 8000);
   ipcMain.handle('update-install', (e) => UPD.install(p => { if (!e.sender.isDestroyed()) e.sender.send('update-progress', p); }));

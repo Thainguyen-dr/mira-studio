@@ -687,7 +687,8 @@ $('handle').addEventListener('pointerdown', e => { e.stopPropagation(); const h 
 
 // ================= Công cụ (thanh bên trái) =================
 const TOOL_NAMES = { cpick: 'Hút màu — bấm vào màu cần chỉnh trên ảnh', lbrush: 'Tô mask lớp — ⌥ để xóa bớt', lgrad: 'Đặt gradient — kéo trên ảnh', pen: 'Pen — vẽ đường bao để tạo vùng chọn', zoom: 'Thu phóng', rect: 'Quét khung — kéo để chọn vùng', lasso: 'Quét tự do (Lasso) — vẽ vòng quanh vùng', glass: 'Vật liệu trong suốt — tô lên voan, ren, kính', refine: 'Tinh chỉnh viền — tô dọc viền tóc', subject: 'AI chọn vật thể — bấm: thêm · ⌥ bấm: bỏ · ⇧ bấm: chỉ giữ', maskadd: 'Thêm vùng người', masksub: 'Bớt vùng nền', heal: 'Xóa mụn thủ công', erase: 'Generative Fill — tô lên chỗ cần sửa', push: 'Đẩy dáng', bulge: 'Phóng to vùng' };
-const isMask = () => maskView || ((tool === 'pen' || tool === 'rect' || tool === 'lasso') ? selMode !== 'gen' : false) || tool === 'maskadd' || tool === 'masksub' || tool === 'refine' || tool === 'glass' || tool === 'subject';
+const isMask = () => maskView || ((tool === 'rect' || tool === 'lasso') ? selMode !== 'gen' : false) || // Pen (giống Photoshop): chỉ vẽ đường, không phủ màu lên ảnh
+  tool === 'maskadd' || tool === 'masksub' || tool === 'refine' || tool === 'glass' || tool === 'subject';
 let maskView = false, lastMouse = null; vp.addEventListener('pointermove', e => lastMouse = e, true);
 function setTool(m) { if (m !== 'pen' && penAny()) { pen.subs = []; pen.hover = null; } tool = m; vp.classList.toggle('ztool', m === 'zoom'); document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); document.querySelectorAll('.tbtn').forEach(b => b.classList.toggle('on', b.dataset.m === m)); optsBar();
   req(); vp.style.cursor = m === 'move' ? 'grab' : 'none'; if (m === 'move') $('cursor').style.display = 'none'; }
@@ -847,7 +848,7 @@ const cursorRefresh = () => { if (lastMouse) cursor({ clientX: lastMouse.clientX
 addEventListener('keydown', e => {
   const tg = e.target, typing = tg.tagName === 'INPUT' && !['range', 'checkbox'].includes(tg.type);
   if (e.key === 'Escape' && aiBusy && lastGen && !dlg.open && genCancel()) { e.preventDefault(); return; }
-  if (typing || dlg.open || $('keys').open || document.querySelector('dialog.about[open],dialog.donate[open]')) { if (e.key === 'Escape' && $('keys').open) $('keys').close(); return; }
+  if (typing || dlg.open || $('keys').open || document.querySelector('dialog.about[open],dialog.donate[open],dialog.fb[open]')) { if (e.key === 'Escape' && $('keys').open) $('keys').close(); return; }
   const m = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), code = e.code;
   const hit = (cond, fn) => { if (!cond) return false; e.preventDefault(); fn(); return true; };
   // ⌘ + phím
@@ -1493,6 +1494,40 @@ if (window.native?.showDoc) {
   $('abupd').onclick = () => { $('about').close(); $('ver').click(); };
   $('abclose').onclick = () => $('about').close(); $('abdon').onclick = () => { $('about').close(); openDonate(); };
 } else { $('infobtn').hidden = true; }
+// ===== 💬 Góp ý cho tác giả (giống Download Driver AI) =====
+const LOGS = []; { const push = (k, a) => { LOGS.push(new Date().toISOString().slice(11, 19) + ' ' + k + ' ' + [...a].map(v => v?.stack || v?.message || (typeof v === 'object' ? (() => { try { return JSON.stringify(v); } catch { return String(v); } })() : String(v))).join(' ').slice(0, 300)); if (LOGS.length > 40) LOGS.shift(); };
+  const ce = console.error.bind(console), cw = console.warn.bind(console); console.error = (...a) => { push('ERR', a); ce(...a); }; console.warn = (...a) => { push('WARN', a); cw(...a); };
+  addEventListener('error', e => push('ERR', [e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno])); addEventListener('unhandledrejection', e => push('ERR', [e.reason])); }
+const FB = { type: 'idea', imgs: [], folder: null };
+function fbImgs() { $('fbThumbs').innerHTML = FB.imgs.map((u, i) => `<div class="fb-th"><img src="${u}" alt=""><button type="button" data-i="${i}" title="Bỏ ảnh này">✕</button></div>`).join(''); $('fbThumbs').querySelectorAll('button').forEach(b => b.onclick = () => { FB.imgs.splice(+b.dataset.i, 1); fbImgs(); }); }
+async function fbAdd(files) {
+  for (const f of [...files].filter(f => f.type.startsWith('image/')).slice(0, 6 - FB.imgs.length)) {
+    const bmp = await createImageBitmap(f), s = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)), c = mkC(Math.round(bmp.width * s), Math.round(bmp.height * s)); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+    FB.imgs.push(c.toDataURL(f.type === 'image/png' && s === 1 ? 'image/png' : 'image/jpeg', .88));
+  }
+  fbImgs();
+}
+if (window.native?.feedbackSend) {
+  document.querySelectorAll('#fbType button').forEach(b => b.onclick = () => { FB.type = b.dataset.v; document.querySelectorAll('#fbType button').forEach(q => q.classList.toggle('on', q === b)); });
+  $('fbbtn').onclick = () => { $('fbAfter').hidden = true; $('fb').showModal(); $('fbText').focus(); };
+  $('fbAdd').onclick = () => $('fbFile').click(); $('fbFile').onchange = e => { fbAdd(e.target.files); e.target.value = ''; };
+  const dz = $('fbDrop'); dz.ondragover = e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over');
+  dz.ondrop = e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); fbAdd(e.dataTransfer.files); };
+  $('fb').addEventListener('paste', e => { const fs = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean); if (fs.length) { e.preventDefault(); e.stopPropagation(); fbAdd(fs); } });
+  $('fbCancel').onclick = () => $('fb').close(); $('fbDone').onclick = () => { $('fbAfter').hidden = true; $('fb').close(); };
+  $('fbRecopy').onclick = async () => { if (await window.native.feedbackCopy(FB.folder)) toast('Đã chép ảnh — nhấn ⌘V trên trang GitHub'); };
+  $('fbOpenImgs').onclick = () => window.native.feedbackOpen(FB.folder);
+  $('fbSend').onclick = async () => {
+    const text = $('fbText').value.trim(); if (!text) { $('fbText').focus(); return toast('Hãy viết nội dung góp ý'); }
+    $('fbSend').disabled = true; $('fbSend').textContent = 'Đang gửi…';
+    try {
+      const r = await window.native.feedbackSend({ type: FB.type, text, contact: $('fbContact').value.trim(), log: $('fbLog').checked, logText: LOGS.join('\n'), lang: getLang(), images: FB.imgs });
+      FB.folder = r.folder; $('fbText').value = ''; FB.imgs = []; fbImgs(); toast('Đã mở trang GitHub — bấm “Submit new issue” để gửi. Cảm ơn bạn! ❤');
+      if (r.images) { $('fbRecopy').hidden = !r.copied; $('fbAfter').hidden = false; $('fbAfter').scrollIntoView({ block: 'nearest' }); } else $('fb').close();
+    } catch (err) { toast('Chưa gửi được: ' + err.message); }
+    $('fbSend').disabled = false; $('fbSend').textContent = 'Gửi góp ý';
+  };
+} else $('fbbtn').hidden = true;
 let dnSeq = 0;
 async function dnPick(btn) {
   document.querySelectorAll('#dnAmts button').forEach(b => b.classList.toggle('on', b === btn));
@@ -1555,8 +1590,10 @@ async function aiAcne() {
       const X0 = Math.max(0, Math.floor(a * W - px)), Y0 = Math.max(0, Math.floor(b * H - py)), X1 = Math.min(W, Math.ceil(c * W + px)), Y1 = Math.min(H, Math.ceil(d * H + py)), cw = X1 - X0, ch = Y1 - Y0;
       if (cw < 24 || ch < 24) continue;
       const mask = E.blemishMask(fg.getImageData(X0, Y0, cw, ch), x.ai, { W, H, ox: X0, oy: Y0 }, .75); if (!mask) continue;
-      const m = mkC(cw, ch), mg = m.getContext('2d'), id = mg.createImageData(cw, ch); for (let i = 0; i < mask.length; i++) if (mask[i]) { id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = id.data[i * 4 + 3] = 255; } mg.putImageData(id, 0, 0);
-      const op = await aiFill(x, full, X0, Y0, cw, ch, m); op.g = g; ops.push(op);
+      // vá bằng màu da sạch xung quanh + kết cấu da thật lấy từ vùng bên cạnh (độ phân giải gốc) → không nhòe, không mất lỗ chân lông
+      const fwF = E.faceWidth([f], { W, H, ox: 0, oy: 0 }) || cw * .8, healed = E.healPatch(fg.getImageData(X0, Y0, cw, ch), mask, fwF);
+      const m = mkC(cw, ch); m.getContext('2d').putImageData(healed, 0, 0);
+      const op = { t: 'patch', x0: X0 / W, y0: Y0 / H, x1: (X0 + cw) / W, y1: (Y0 + ch) / H, bmp: m, g }; ops.push(op);
     }
     if (x === im()) { if (ops.length) { ops.forEach(op => addOp(op)); commit(); toast(`Đã xóa mụn bằng AI trên ${ops.length} khuôn mặt`); } else toast('AI không thấy nốt mụn rõ nào'); }
   } catch (err) { console.error(err); toast('AI xóa mụn gặp lỗi: ' + err.message); }
@@ -1678,7 +1715,7 @@ function penMake(force, run) {
     if (run || !gpre()) gselRun(); else toast(gsub ? 'Đã bớt vùng theo đường Pen' : 'Đã tạo vùng chọn từ đường Pen — bấm ✦ Tạo sinh (Enter)');
     reqOv(); return;
   }
-  const sts = polys.map(pts => ({ m, poly: true, pts, r: .004, soft: 0, smart: false, ...(m === 'glass' ? { color: hexRGB($('gcolor').value) } : {}) }));
+  const sts = polys.map(pts => ({ m, pen: true, poly: true, pts, r: .004, soft: 0, smart: false, ...(m === 'glass' ? { color: hexRGB($('gcolor').value) } : {}) }));
   x.params.mask = [...(x.params.mask || []), ...sts];
   commit(x, 'Pen'); invalidateHi(); x.draft = null; req(); toast(m === 'sub' ? 'Đã bớt vùng theo đường Pen' : m === 'glass' ? 'Đã đặt vùng vật liệu trong suốt' : 'Đã thêm vùng theo đường Pen');
 }
@@ -1689,7 +1726,13 @@ function ptaskUI() {
   $('ptn').textContent = getLang() === 'vi' ? `Đường Pen: ${k} điểm${n > 1 ? ' · ' + n + ' đường' : ''}` : `Pen path: ${k} points${n > 1 ? ' · ' + n + ' paths' : ''}`; $('ptgen').hidden = selMode !== 'gen'; $('ptsub').hidden = false;
 }
 function drawPen() {
-  if (tool !== 'pen' || !penAny()) return;
+  if (tool !== 'pen') return;
+  // vùng chọn đã tạo từ đường Pen: viền "kiến bò" đen–trắng như Photoshop (không phủ màu lên ảnh)
+  const xm = im()?.params?.mask?.filter(st => st.pen && st.poly) || [];
+  if (xm.length) { const W = ov.width, H = ov.height, lw = Math.max(1, W / 1400); octx.save(); octx.lineWidth = lw;
+    for (const [col, off] of [['#000', 0], ['#fff', lw * 5]]) { octx.strokeStyle = col; octx.setLineDash([lw * 5, lw * 5]); octx.lineDashOffset = off; for (const st of xm) { octx.beginPath(); st.pts.forEach(([a, b], i) => i ? octx.lineTo(a * W, b * H) : octx.moveTo(a * W, b * H)); octx.closePath(); octx.stroke(); } }
+    octx.restore(); }
+  if (!penAny()) return;
   const W = ov.width, H = ov.height, lw = Math.max(1.2, W / 900), acc = '#33a6ff', act = penAct();
   octx.save(); octx.lineWidth = lw * 1.4; octx.strokeStyle = acc;
   for (const S of pen.subs) {

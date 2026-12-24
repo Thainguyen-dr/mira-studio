@@ -70,7 +70,7 @@ const band = (v, a, b, f) => clamp((v - a + f) / f, 0, 1) * clamp((b + f - v) / 
 export function caches(src, w, h, V = fullView(w, h), fw = 0) {
   const r = fw ? clamp(Math.round(fw * .025), 2, 48) : Math.max(2, Math.round(ref(V) / 140));
   const rs = Math.max(1, Math.round(fw ? fw * .004 : ref(V) / 900));
-  return { B: blur(src, w, h, r), Sm: blur(src, w, h, rs), r, rs };
+  return { B: blur(src, w, h, r), Sm: blur(src, w, h, rs), r, rs, fw: fw || r / .025 };
 }
 export function faceWidth(faces, V) {
   if (!faces?.length) return 0;
@@ -207,6 +207,8 @@ export function buildMasks(src, C, faces, seg, V = fullView(src.width, src.heigh
         // nới rộng: mắt (gồm mi, nếp mí) · lông mày · môi
         for (const [a, lw] of [[LM.eyeA, .75], [LM.eyeB, .75], [LM.browA, .4], [LM.browB, .4], [LM.lipOut, .25]]) { x.lineWidth = g.eyeW * lw; poly(x, a.map(g.P)); x.fill(); x.stroke(); }
         for (const i of [98, 327, 2]) { const q = g.P(i); x.beginPath(); x.arc(q[0], q[1], g.noseW * .2, 0, 7); x.fill(); }
+        // rãnh cánh mũi và đuôi mắt: chi tiết tối tự nhiên, không phải khuyết điểm
+        for (const [i, rr] of [[64, g.noseW * .16], [294, g.noseW * .16], [48, g.noseW * .14], [278, g.noseW * .14], [33, g.eyeW * .22], [263, g.eyeW * .22], [133, g.eyeW * .16], [362, g.eyeW * .16]]) { const q = g.P(i); x.beginPath(); x.arc(q[0], q[1], rr, 0, 7); x.fill(); }
       }
     }, R * .004);
     M.under = layer(x => G.forEach(g => {
@@ -242,18 +244,68 @@ export function buildMasks(src, C, faces, seg, V = fullView(src.width, src.heigh
 // Tìm các đốm nhỏ tối hơn hoặc đỏ hơn vùng da xung quanh (lọc dải: mờ nhẹ trừ mờ vừa),
 // rồi lấp bằng màu da của vùng xung quanh đã được làm sạch.
 function blemishData(src, C, w, h, V, fw) {
-  const s = src.data, n = w * h, rr = fw ? clamp(Math.round(fw * .03), 2, 48) : Math.max(2, Math.round(ref(V) / 200));
-  const Bs = blur(s, w, h, rr * 2), Sm = C.Sm, score = new Float32Array(n);
+  const s = src.data, n = w * h, F = fw || C.fw, rb = clamp(Math.round(F * .015), 2, 40);
+  const Bs = blur(s, w, h, rb), B2 = blur(s, w, h, rb * 2.4 | 0), Sm = C.Sm, score = new Float32Array(n);
   for (let i = 0, j = 0; j < n; i += 4, j++) {
-    const ls = .299 * Sm[i] + .587 * Sm[i + 1] + .114 * Sm[i + 2], lb = .299 * Bs[i] + .587 * Bs[i + 1] + .114 * Bs[i + 2];
-    const red = (Sm[i] - (Sm[i + 1] + Sm[i + 2]) / 2) - (Bs[i] - (Bs[i + 1] + Bs[i + 2]) / 2);
-    score[j] = Math.max(0, lb - ls) + Math.max(0, red) * .6;
+    const ls = .299 * Sm[i] + .587 * Sm[i + 1] + .114 * Sm[i + 2], sc = (Q) => { const lb = .299 * Q[i] + .587 * Q[i + 1] + .114 * Q[i + 2], red = (Sm[i] - (Sm[i + 1] + Sm[i + 2]) / 2) - (Q[i] - (Q[i + 1] + Q[i + 2]) / 2); return Math.max(0, lb - ls) + Math.max(0, red) * .9; };
+    score[j] = Math.max(sc(Bs), sc(B2) * .85); // nốt nhỏ + nốt to (mụn viêm đỏ)
   }
-  const spot = blur1(score, w, h, Math.max(1, rr >> 2));
-  // thay các đốm bằng nền xung quanh rồi làm mờ lại → màu da sạch để lấp
-  const clean = new Uint8ClampedArray(s.length);
-  for (let i = 0, j = 0; j < n; i += 4, j++) { const a = clamp((spot[j] - 3) / 6, 0, 1); clean[i] = s[i] + (Bs[i] - s[i]) * a; clean[i + 1] = s[i + 1] + (Bs[i + 1] - s[i + 1]) * a; clean[i + 2] = s[i + 2] + (Bs[i + 2] - s[i + 2]) * a; clean[i + 3] = 255; }
-  return { spot, fill: blur(clean, w, h, rr * 2) };
+  blobGate(score, w, h, rb);
+  const spot = blur1(score, w, h, Math.max(1, rb >> 2)), ex = new Float32Array(n);
+  for (let j = 0; j < n; j++) { spot[j] *= clamp((40 - spot[j]) / 16, 0, 1); ex[j] = clamp((spot[j] - 2.5) / 3, 0, 1); } // đốm quá đậm = lỗ mũi, khóe mắt, chân mi… không phải mụn // phần cần vá (ngưỡng thấp, cố định)
+  return { spot, heal: healCore(s, w, h, ex, F) };
+}
+// Mụn là đốm TRÒN GỌN; đuôi mắt, rãnh mũi, nếp nhăn, sợi tóc là đường DÀI → dùng ma trận Hessian để chỉ giữ đốm tròn
+function blobGate(S, w, h, rb) {
+  const n = w * h, rq = Math.max(1, rb >> 1), Sb = blur1(S, w, h, rq), d = Math.max(1, rq >> 1), bl = new Float32Array(n);
+  for (let y = d; y < h - d; y++) for (let x = d; x < w - d; x++) { const j = y * w + x, c = Sb[j]; if (c < 2) continue;
+    const xx = Sb[j + d] + Sb[j - d] - 2 * c, yy = Sb[j + d * w] + Sb[j - d * w] - 2 * c, xy = (Sb[j + d + d * w] + Sb[j - d - d * w] - Sb[j + d - d * w] - Sb[j - d + d * w]) / 4;
+    const tr = xx + yy, disc = Math.sqrt(Math.max(0, tr * tr / 4 - (xx * yy - xy * xy))), l1 = tr / 2 + disc, l2 = tr / 2 - disc;
+    bl[j] = l1 < 0 && l2 < 0 ? l1 / l2 : 0; } // 1 = tròn đều, 0 = đường thẳng
+  const bb = blur1(bl, w, h, Math.max(1, rb >> 1));
+  for (let j = 0; j < n; j++) S[j] *= clamp((bb[j] - .08) / .2, 0, 1);
+}
+// da mặt cách xa mắt / lỗ mũi / môi / lông mày một khoảng (~2,5% bề rộng mặt) → xóa mụn không đụng vào các chi tiết đó
+function faceInner(Fm, Ov, w, h, F) { const n = Fm.length, hole = new Float32Array(n); for (let j = 0; j < n; j++) hole[j] = Ov ? Math.max(0, Ov[j] - Fm[j]) : 0; const b = blur1(hole, w, h, clamp(Math.round(F * .025), 2, 60)), o = new Float32Array(n); for (let j = 0; j < n; j++) o[j] = Fm[j] * clamp((.16 - b[j]) / .12, 0, 1); return o; } // chỉ lùi xa các "lỗ" (mắt, mũi, môi), không lùi khỏi viền mặt
+// Vá da kiểu thợ retouch: màu nền lấy từ da sạch xung quanh (bỏ qua chính nốt mụn),
+// kết cấu (lỗ chân lông, vân da) chép từ vùng da sạch bên cạnh → chỗ vá vẫn có da thật, không bị nhòe.
+export function healCore(s, w, h, ex, F) {
+  const n = w * h, rn = clamp(Math.round(F * .012), 2, 40), rt = clamp(Math.round(F * .011), 1, 30), d = clamp(Math.round(F * .03), 3, 90);
+  const wt = new Float32Array(n), ch = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+  for (let i = 0, j = 0; j < n; i += 4, j++) { const q = 1 - ex[j]; wt[j] = q; ch[0][j] = s[i] * q; ch[1][j] = s[i + 1] * q; ch[2][j] = s[i + 2] * q; }
+  const den = blur1(wt, w, h, rn), num = ch.map(c => blur1(c, w, h, rn)), den2 = blur1(wt, w, h, rn * 3), num2 = ch.map(c => blur1(c, w, h, rn * 3));
+  const T = blur(s, w, h, rt), out = new Uint8ClampedArray(s.length);
+  // chọn chỗ lấy kết cấu theo từng ô (không đổi giữa các điểm ảnh liền nhau → không lộ đường nối)
+  const cs = Math.max(4, d >> 1), gw = Math.ceil(w / cs), gh = Math.ceil(h / cs), OFF = [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]], pick = new Int8Array(gw * gh).fill(-1);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    let need = 0; const x0 = gx * cs, y0 = gy * cs;
+    for (let y = y0; y < Math.min(h, y0 + cs) && !need; y += 2) for (let x = x0; x < Math.min(w, x0 + cs); x += 2) if (ex[y * w + x] > .02) { need = 1; break; }
+    if (!need) continue; let best = -1, bs = 1e9;
+    for (let k = 0; k < 8; k++) { const [ox, oy] = OFF[k]; let bad = 0, cnt = 0;
+      for (let y = y0; y < y0 + cs; y += 2) for (let x = x0; x < x0 + cs; x += 2) { const X = x + ox, Y = y + oy; if (X < 0 || Y < 0 || X >= w || Y >= h) { bad += 9; cnt++; continue; } bad += ex[Y * w + X] * 4; cnt++; }
+      const sc = bad / Math.max(1, cnt) + k * .01; if (sc < bs) { bs = sc; best = k; } }
+    if (bs < .5) pick[gy * gw + gx] = best;
+  }
+  for (let y = 0, j = 0; y < h; y++) for (let x = 0; x < w; x++, j++) {
+    const i = j * 4; if (ex[j] <= 0) { out[i] = s[i]; out[i + 1] = s[i + 1]; out[i + 2] = s[i + 2]; out[i + 3] = 255; continue; }
+    const dn = den[j], use2 = dn < .25; let r = use2 ? num2[0][j] / Math.max(1e-4, den2[j]) : num[0][j] / dn, g = use2 ? num2[1][j] / Math.max(1e-4, den2[j]) : num[1][j] / dn, b = use2 ? num2[2][j] / Math.max(1e-4, den2[j]) : num[2][j] / dn;
+    // kết cấu: trộn mềm giữa 4 ô lân cận (song tuyến) → không lộ ô vuông
+    const fx = x / cs - .5, fy = y / cs - .5, cx0 = Math.floor(fx), cy0 = Math.floor(fy), tx = fx - cx0, ty = fy - cy0; let tr = 0, tg = 0, tb = 0, tw = 0;
+    for (const [ddx, ddy, wq] of [[0, 0, (1 - tx) * (1 - ty)], [1, 0, tx * (1 - ty)], [0, 1, (1 - tx) * ty], [1, 1, tx * ty]]) {
+      const gx = Math.min(gw - 1, Math.max(0, cx0 + ddx)), gy = Math.min(gh - 1, Math.max(0, cy0 + ddy)), k = pick[gy * gw + gx]; if (k < 0 || wq <= 0) continue;
+      const X = x + OFF[k][0], Y = y + OFF[k][1]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const q = (Y * w + X) * 4; tr += (s[q] - T[q]) * wq; tg += (s[q + 1] - T[q + 1]) * wq; tb += (s[q + 2] - T[q + 2]) * wq; tw += wq; }
+    if (tw > 0) { r += tr / tw; g += tg / tw; b += tb / tw; } else { r += (s[i] - T[i]) * .35; g += (s[i + 1] - T[i + 1]) * .35; b += (s[i + 2] - T[i + 2]) * .35; }
+    out[i] = r; out[i + 1] = g; out[i + 2] = b; out[i + 3] = 255;
+  }
+  return out;
+}
+// Vá một vùng (mặt nạ 0/1) — dùng cho nút "AI xóa mụn cao cấp": trả về ảnh đã vá, kênh alpha = mặt nạ làm mềm
+export function healPatch(img, mask, F) {
+  const w = img.width, h = img.height, n = w * h, m = new Float32Array(n); for (let j = 0; j < n; j++) m[j] = mask[j] ? 1 : 0;
+  const soft = blur1(m, w, h, Math.max(1, Math.round(F * .003))), ex = new Float32Array(n); for (let j = 0; j < n; j++) ex[j] = Math.min(1, Math.max(m[j], soft[j] * 1.6));
+  const H = healCore(img.data, w, h, ex, F), out = new ImageData(w, h);
+  for (let j = 0; j < n; j++) { const i = j * 4; out.data[i] = H[i]; out.data[i + 1] = H[i + 1]; out.data[i + 2] = H[i + 2]; out.data[i + 3] = Math.round(ex[j] * 255); }
+  return out;
 }
 
 // ---------- Bảng màu 3D (toàn bộ chỉnh màu toàn ảnh) ----------
@@ -481,7 +533,12 @@ export function process(src, C, M, p, dst, grid, V, BL) {
     vg = p.vig / 100 * .75, gn = p.grain / 100 * 28, sig = 2 * (10 + sm * 8) ** 2, sigW = 2 * 22 ** 2, XS = new Float32Array(256), XW = new Float32Array(256);
   for (let v = 0; v < 256; v++) { XS[v] = sm * .92 * Math.exp(-(v * v) / sig); XW[v] = wr * .95 * Math.exp(-(v * v) / sigW); }
   const VT = vg > 0 ? vigTable(w, h, V) : null, Sk = M.skin, F = M.face, U = M.under, N = M.naso, T = M.teeth, E = M.eyes, Lp = M.lips, only = p.skinOnly;
-  const SS = M.segSkin, blm = (ac > 0 || bo > 0) && BL, thr = 11 - 7 * Math.max(ac, bo), N1 = GN - 1, sc = N1 / 255;
+  const SS = M.segSkin, blm = (ac > 0 || bo > 0) && BL, thr = 11 - 7 * Math.max(ac, bo), N1 = GN - 1, sc = N1 / 255, M2 = C.M2, FW = C.fw || 800;
+  // tách tần số: HF = lỗ chân lông (luôn giữ) · M1 = vân / sần nhỏ · MB = loang màu, mảng sáng tối nhỏ · B = khối mặt (giữ)
+  const smT = 2 * (8 + 7 * sm) ** 2, k1max = .7 * sm * (1 - tex), kBmax = .85 * sm, dbT = 2 * 14 ** 2, dbM = (p.db || 0) / 100;
+  const lam = Math.max(1, FW * .0028), gAmp = sgr > 0 ? (p.skinGrain || 0) / 100 * 2.4 : 0;
+  const vn = (X, Y) => { const xi = Math.floor(X), yi = Math.floor(Y), fx = X - xi, fy = Y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), H2 = (a, b) => { let t = Math.imul(a, 374761393) + Math.imul(b, 668265263) | 0; t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) & 1023) / 511.5 - 1; };
+    const a = H2(xi, yi), b = H2(xi + 1, yi), c = H2(xi, yi + 1), d = H2(xi + 1, yi + 1); return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy; };
   for (let y = 0, i = 0, j = 0; y < h; y++) { for (let x = 0; x < w; x++, i += 4, j++) {
     const k = only ? Sk[j] : 1; let r = s[i], g = s[i + 1], b = s[i + 2];
     // giảm nhiễu: độ sáng (làm mịn chỗ phẳng, giữ mép) và màu (bỏ đốm màu lấm tấm, giữ độ sáng)
@@ -489,15 +546,20 @@ export function process(src, C, M, p, dst, grid, V, BL) {
     if (nc > 0) { const Y = .299 * r + .587 * g + .114 * b, Yb = .299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2], dl = Y - Yb, wc = nc * .85 * Math.exp(-dl * dl / 1800); r += (Y + B[i] - Yb - r) * wc; g += (Y + B[i + 1] - Yb - g) * wc; b += (Y + B[i + 2] - Yb - b) * wc; }
     // AI xóa mụn (mặt) và làm sạch khuyết điểm (da cơ thể)
     // AI xóa mụn (mặt) / khuyết điểm (da cơ thể): lấp bằng màu da sạch xung quanh, giữ lại kết cấu da
-    if (blm) { const ss = SS ? SS[j] : 1, f = F ? F[j] * ss : Sk[j], wgt = ac * f + bo * Sk[j] * (M.oval ? 1 - M.oval[j] : 1) * ss; if (wgt > 0) { const a = clamp((BL.spot[j] - thr) / 5, 0, 1) * Math.min(1, wgt * 1.5); if (a > 0) { const Fi = BL.fill; r += (Fi[i] + (r - Sm[i]) * .5 - r) * a; g += (Fi[i + 1] + (g - Sm[i + 1]) * .5 - g) * a; b += (Fi[i + 2] + (b - Sm[i + 2]) * .5 - b) * a; } } }
+    if (blm) { const ss = SS ? SS[j] : 1, f = M.faceIn ? M.faceIn[j] * ss : F ? F[j] * ss : Sk[j], wgt = ac * f + bo * Sk[j] * (M.oval ? 1 - M.oval[j] : 1) * ss; if (wgt > 0) { const a = clamp((BL.spot[j] - thr) / 5, 0, 1) * Math.min(1, wgt * 1.5); if (a > 0) { const Hh = BL.heal; r += (Hh[i] - r) * a; g += (Hh[i + 1] - g) * a; b += (Hh[i + 2] - b) * a; } } }
     // Mịn da kiểu tách tần số: làm phẳng vết sần/loang màu (tần số vừa) nhưng giữ lỗ chân lông (tần số cao) → không bị bệt, không nhòe
-    if (sm > 0 && k > 0) { const d = (Math.abs(B[i] - Sm[i]) + Math.abs(B[i + 1] - Sm[i + 1]) + Math.abs(B[i + 2] - Sm[i + 2])) / 3, a = k * XS[d > 255 ? 255 : d | 0], keep = 1 - (1 - tex) * sm * k;
-      r = Sm[i] + (B[i] - Sm[i]) * a + (r - Sm[i]) * keep; g = Sm[i + 1] + (B[i + 1] - Sm[i + 1]) * a + (g - Sm[i + 1]) * keep; b = Sm[i + 2] + (B[i + 2] - Sm[i + 2]) * a + (b - Sm[i + 2]) * keep; }
-    if (wr > 0 && F) { const m = Math.max(F[j] * .55, U[j], N[j]); if (m > 0) { const d = (Math.abs(B[i] - Sm[i]) + Math.abs(B[i + 1] - Sm[i + 1]) + Math.abs(B[i + 2] - Sm[i + 2])) / 3, a = m * XW[d > 255 ? 255 : d | 0], keep = 1 - .4 * wr * m;
-      r = Sm[i] + (B[i] - Sm[i]) * a + (r - Sm[i]) * keep; g = Sm[i + 1] + (B[i + 1] - Sm[i + 1]) * a + (g - Sm[i + 1]) * keep; b = Sm[i + 2] + (B[i + 2] - Sm[i + 2]) * a + (b - Sm[i + 2]) * keep; } }
+    // Mịn da kiểu tách tần số (như thợ retouch): làm phẳng loang màu / sần (MB, M1) theo mức, KHÔNG đụng lỗ chân lông (HF)
+    // chỗ có cấu trúc rõ (mép mũi, nếp mí, viền môi) tự giảm làm mịn → không bị bệt, không lem
+    if (sm > 0 && k > 0 && M2) { const mb0 = M2[i] - B[i], mb1 = M2[i + 1] - B[i + 1], mb2 = M2[i + 2] - B[i + 2], ml = .299 * mb0 + .587 * mb1 + .114 * mb2, we = Math.exp(-(ml * ml) / smT) * k;
+      const m0 = Sm[i] - M2[i], m1 = Sm[i + 1] - M2[i + 1], m2 = Sm[i + 2] - M2[i + 2], m1l = .299 * m0 + .587 * m1 + .114 * m2, we1 = Math.exp(-(m1l * m1l) / 72) * k, aB = kBmax * we, a1 = k1max * we1;
+      r -= mb0 * aB + m0 * a1; g -= mb1 * aB + m1 * a1; b -= mb2 * aB + m2 * a1; }
+    // xóa nếp nhăn / rãnh cười: chỉ nâng phần TỐI của nếp (dải vừa), giữ lỗ chân lông
+    if (wr > 0 && F && M2) { const m = Math.max(F[j] * .55, U[j], N[j]); if (m > 0) { const dl = (.299 * (Sm[i] - B[i]) + .587 * (Sm[i + 1] - B[i + 1]) + .114 * (Sm[i + 2] - B[i + 2])); if (dl < 0) { const q = -dl * wr * m * .9; r += q; g += q; b += q; } } }
     if (dk > 0 && U) { const u = U[j] * dk; if (u > 0) { r += ((B[i] - r) * .5 + (255 - r) * .22 + 4) * u; g += ((B[i + 1] - g) * .5 + (255 - g) * .2) * u; b += ((B[i + 2] - b) * .5 + (255 - b) * .12 - 5) * u; } }
     // Dodge & burn tự động (kiểu retouch Trung Quốc): san phẳng loang sáng/tối cỡ vừa trên da, giữ khối mặt lớn và kết cấu da
-    if (dbA > 0 && k > 0 && BB) { const d = ((.299 * BB[i] + .587 * BB[i + 1] + .114 * BB[i + 2]) - (.299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2])) * dbA * k; r += d; g += d; b += d; }
+    // Dodge & burn tự động (micro D&B kiểu retouch cao cấp): san phẳng ĐỘ SÁNG của các mảng sáng/tối nhỏ (MB) — giữ màu, giữ kết cấu, giữ khối mặt
+    if (dbM > 0 && k > 0 && M2) { const ml = .299 * (M2[i] - B[i]) + .587 * (M2[i + 1] - B[i + 1]) + .114 * (M2[i + 2] - B[i + 2]), q = ml * .75 * dbM * k * Math.exp(-(ml * ml) / dbT); let d = -q;
+      if (BB) d += ((.299 * BB[i] + .587 * BB[i + 1] + .114 * BB[i + 2]) - (.299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2])) * .2 * dbM * k; r += d; g += d; b += d; }
     if (ev > 0 && k > 0) { const l = .299 * r + .587 * g + .114 * b, lb = .299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2], a = ev * k * .8; r += (B[i] - lb + l - r) * a; g += (B[i + 1] - lb + l - g) * a; b += (B[i + 2] - lb + l - b) * a; }
     if (shn > 0 && k > 0) { const l = .299 * r + .587 * g + .114 * b; if (l > 165) { const a = shn * k * clamp((l - 165) / 60, 0, 1) * .85; r += (B[i] - r) * a - 6 * a; g += (B[i + 1] - g) * a - 6 * a; b += (B[i + 2] - b) * a - 6 * a; } }
     if (cl !== 0) { const l = .299 * r + .587 * g + .114 * b, mid = 1 - Math.abs(l - 128) / 128, a = cl * mid * (1 - .6 * k); r += (r - B[i]) * a; g += (g - B[i + 1]) * a; b += (b - B[i + 2]) * a; }
@@ -510,7 +572,10 @@ export function process(src, C, M, p, dst, grid, V, BL) {
     if (ws > 0) { const a = ws * .38 * (.3 + .7 * k); r += (255 - r) * a; g += (255 - g) * a; b += (255 - b) * a * 1.08; }
     if (ro > 0) { const a = ro * k; r += a * 16; g -= a * 4; b += a * 4; }
     // hạt da tự nhiên: thêm lại vi kết cấu cho da đã làm mịn (theo vị trí trong cả ảnh nên không nhấp nháy)
-    if (sgr > 0 && k > 0) { let hs = ((x + V.ox) * 2654435761 ^ (y + V.oy) * 1597334677) | 0; hs = Math.imul(hs ^ (hs >>> 15), 2246822519); const nz = (((hs ^ (hs >>> 13)) & 255) / 255 - .5) * sgr * k; r += nz; g += nz; b += nz; }
+    // hạt da tự nhiên: vi kết cấu cỡ lỗ chân lông (theo cỡ khuôn mặt, không phải nhiễu điện tử), nhẹ ở vùng quá sáng / quá tối,
+    // cộng thêm chút chi tiết lỗ chân lông thật của ảnh gốc → da có "hạt" như ảnh chụp
+    if (gAmp > 0 && k > 0) { const X = (x + V.ox) / lam, Y = (y + V.oy) / lam, nz = vn(X, Y) * .7 + vn(X * 2.03 + 17.1, Y * 2.03 + 5.3) * .3, l = (.299 * r + .587 * g + .114 * b) / 255, mid = 4 * l * (1 - l), q = gAmp * k * mid;
+      const hf = (.299 * (s[i] - Sm[i]) + .587 * (s[i + 1] - Sm[i + 1]) + .114 * (s[i + 2] - Sm[i + 2])) * .25 * (p.skinGrain || 0) / 100 * k; const dz = nz * q + hf; r += dz; g += dz * .98; b += dz * .96; }
     // TRANG ĐIỂM — tô màu giữ độ sáng điểm ảnh (giữ nguyên vân môi, lỗ chân lông), chỉ đổi sắc màu
     if (mk) {
       const tint = (C, q, ls) => { if (q <= 0) return; const l = .299 * r + .587 * g + .114 * b, lc = .299 * C[0] + .587 * C[1] + .114 * C[2] + 1, s = l * ls / lc; r += (C[0] * s - r) * q; g += (C[1] * s - g) * q; b += (C[2] * s - b) * q; };
@@ -880,6 +945,8 @@ export function render(base, ai, p, env = {}, cache, V) {
   if (mkOn && ai?.faces?.length && !c.M.mk) c.M.mk = buildMakeup(w, h, ai.faces, V);
   if (p.db > 0 && !c.C.BB) c.C.BB = blur(base.data, w, h, fw ? clamp(Math.round(fw * .06), 4, 120) : Math.max(4, Math.round(ref(V) / 50)));
   if ((p.acne > 0 || p.body > 0) && !c.BL) c.BL = blemishData(base, c.C, w, h, V, fw);
+  if (p.acne > 0 && c.M.face && !c.M.faceIn) c.M.faceIn = faceInner(c.M.face, c.M.oval, w, h, c.C.fw);
+  if ((p.smooth > 0 || p.db > 0 || p.wrinkle > 0) && !c.C.M2) c.C.M2 = blur(base.data, w, h, clamp(Math.round(c.C.fw * .011), 1, 30)); // dải tần số giữa cho mịn da / dodge & burn
   const key = FACE_KEYS.map(k => p[k]).join() + JSON.stringify(p.faceAdj || {});
   if (c.key !== key) { c.field = buildField(w, h, ai?.faces, p, V); c.key = key; }
   const out = c.out && c.out.width === w && c.out.height === h ? c.out : (c.out = new ImageData(w, h));
@@ -897,7 +964,7 @@ export function blemishMask(src, ai, V, strength = .7) {
   const w = src.width, h = src.height, fw = faceWidth(ai?.faces, V), C = caches(src.data, w, h, V, fw), M = buildMasks(src, C, ai?.faces, ai?.seg, V), BL = blemishData(src, C, w, h, V, fw);
   if (!M.face) return null;
   const thr = 10 - 6 * strength, raw = new Float32Array(w * h), F = M.face, SS = M.segSkin;
-  for (let j = 0; j < raw.length; j++) raw[j] = BL.spot[j] > thr && F[j] > .6 && (!SS || SS[j] > .35) ? 1 : 0;
+  const FI = faceInner(F, M.oval, w, h, fw || C.fw); for (let j = 0; j < raw.length; j++) raw[j] = BL.spot[j] > thr && FI[j] > .6 && (!SS || SS[j] > .35) ? 1 : 0;
   const grow = blur1(raw, w, h, Math.max(1, Math.round((fw || ref(V) / 6) * .006))), out = new Uint8Array(w * h); let n = 0;
   for (let j = 0; j < out.length; j++) if (grow[j] > .08) { out[j] = 255; n++; }
   return n ? out : null;

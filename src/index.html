@@ -26,6 +26,7 @@
     <button id="zin" class="ic" title="Phóng to (+)"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
     <button id="zfit" title="Vừa khung (0)">Vừa khung</button>
   </div>
+  <button id="fbbtn" class="ic" title="Góp ý cho tác giả">💬</button>
   <button id="donbtn" class="donbtn" title="Ủng hộ nhà phát triển">☕ Ủng hộ</button>
   <button id="infobtn" class="ic" title="Thông tin: tác giả, điều khoản, quyền riêng tư, bản quyền">ⓘ</button>
   <button id="keybtn" class="ic" title="Phím tắt (?)">⌘</button>
@@ -145,6 +146,25 @@
   <dl class="ab-info"><dt>Tác giả</dt><dd><b>ĐỖ QUỐC THÁI NGUYÊN</b></dd><dt>Bản quyền</dt><dd id="abcopy">© 2026 Đỗ Quốc Thái Nguyên. Bảo lưu mọi quyền.</dd><dt>Trang dự án</dt><dd><a href="https://github.com/Thainguyen-dr/mira-studio" target="_blank">github.com/Thainguyen-dr/mira-studio</a></dd><dt>Portfolio</dt><dd><a href="https://thainguyen-dr.github.io/" target="_blank">thainguyen-dr.github.io</a></dd></dl>
   <div class="ab-docs"><button data-doc="terms">📜 Điều khoản sử dụng</button><button data-doc="privacy">🔒 Chính sách &amp; quyền riêng tư</button><button data-doc="license">©️ Bản quyền &amp; giấy phép</button><button data-doc="security">🛡 Bảo mật</button><button data-doc="notices">🧩 Mã nguồn mở</button><button id="abupd">⟳ Kiểm tra cập nhật</button></div>
   <div class="ab-act"><button id="abdon" class="primary">☕ Ủng hộ nhà phát triển</button><button id="abclose" class="ghost">Đóng</button></div>
+</dialog>
+<dialog id="fb" class="fb">
+  <h2>Góp ý cho tác giả</h2>
+  <div class="fb-lead">Ý kiến của bạn giúp app tốt hơn. Tác giả đọc mọi góp ý và nâng cấp theo nhu cầu của bạn.</div>
+  <div class="fb-lab">Loại góp ý</div>
+  <div class="fb-seg" id="fbType"><button type="button" data-v="idea" class="on">Ý tưởng mới</button><button type="button" data-v="bug">Báo lỗi</button><button type="button" data-v="other">Khen / khác</button></div>
+  <div class="fb-lab">Nội dung</div>
+  <textarea id="fbText" rows="5" placeholder="Bạn muốn app có thêm gì, hoặc gặp lỗi gì?…"></textarea>
+  <div class="fb-lab">Ảnh chụp lỗi (không bắt buộc)</div>
+  <div class="fb-drop" id="fbDrop"><div class="fb-thumbs" id="fbThumbs"></div>
+    <div class="fb-row"><button type="button" id="fbAdd">📎 Thêm ảnh</button><span class="fb-hint">hoặc kéo thả ảnh vào đây, hoặc dán ảnh (⌘V)</span><input type="file" id="fbFile" accept="image/*" multiple hidden></div>
+    <div class="fb-tip">Mẹo chụp màn hình: bấm ⌘⇧⌃4, chọn vùng, rồi quay lại đây bấm ⌘V</div></div>
+  <div class="fb-lab">Liên hệ (không bắt buộc)</div>
+  <input type="text" id="fbContact" placeholder="Email, số điện thoại hoặc Telegram để tác giả phản hồi">
+  <label class="fb-log"><input type="checkbox" id="fbLog" checked> Gửi kèm nhật ký (giúp tìm lỗi nhanh hơn)</label>
+  <div class="fb-note">Bấm Gửi: trang GitHub sẽ mở với nội dung đã điền sẵn — bạn chỉ cần bấm “Submit new issue” (cần tài khoản GitHub miễn phí). Nếu có ảnh, ảnh đã được chép sẵn: bấm vào ô nội dung trên GitHub rồi nhấn ⌘V để dán. Góp ý và ảnh sẽ hiện công khai trên GitHub — đừng gửi ảnh có thông tin riêng tư.</div>
+  <div class="fb-after" id="fbAfter" hidden><b>Bước cuối trên trang GitHub vừa mở:</b><ol><li>Bấm vào dòng trống trong ô nội dung</li><li>Nhấn <b>⌘V</b> để dán ảnh lỗi (chờ ảnh tải lên xong)</li><li>Bấm <b>Submit new issue</b></li></ol>
+    <div class="fb-acts"><button type="button" id="fbRecopy">Chép lại ảnh</button><button type="button" id="fbOpenImgs">Mở thư mục ảnh</button><button type="button" id="fbDone" class="primary">Xong</button></div></div>
+  <div class="fb-acts fb-main"><button type="button" id="fbCancel" class="ghost">Huỷ</button><button type="button" id="fbSend" class="primary">Gửi góp ý</button></div>
 </dialog>
 <dialog id="donate" class="donate">
   <h2>☕ Ủng hộ nhà phát triển</h2>
