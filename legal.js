@@ -9,7 +9,7 @@ const fs = require('fs');
 const AUTHOR = 'Đỗ Quốc Thái Nguyên';
 const YEAR = 2026;
 const REPO = 'https://github.com/Thainguyen-dr/mira-studio';
-const TERMS_VERSION = '1.1'; // tăng khi điều khoản thay đổi → người dùng được hỏi đồng ý lại
+const TERMS_VERSION = '1.2'; // tăng khi điều khoản thay đổi → người dùng được hỏi đồng ý lại
 const COPYRIGHT = `© ${YEAR} ${AUTHOR}. Bảo lưu mọi quyền.`;
 const DOCS = {
   license: ['LICENSE', 'Giấy phép sử dụng'],

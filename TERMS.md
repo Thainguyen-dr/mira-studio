@@ -1,6 +1,6 @@
 # Điều khoản sử dụng Mira Studio
 
-_Phiên bản điều khoản 1.1 · cập nhật 22/12/2026 · © 2026 Đỗ Quốc Thái Nguyên. Bảo lưu mọi quyền._
+_Phiên bản điều khoản 1.2 · cập nhật 24/12/2026 · © 2026 Đỗ Quốc Thái Nguyên. Bảo lưu mọi quyền._
 
 Khi cài đặt hoặc sử dụng Mira Studio (“Phần mềm”), bạn đồng ý với các điều khoản dưới đây. Nếu không đồng ý, vui lòng không sử dụng Phần mềm.
 
@@ -29,7 +29,10 @@ Mô hình Stable Diffusion kèm theo các giới hạn sử dụng của giấy 
 Phần mềm được cung cấp “**nguyên trạng**”, không kèm bất kỳ bảo hành nào. Hãy luôn giữ bản gốc ảnh của bạn — Mira Studio không bao giờ ghi đè ảnh gốc, nhưng tác giả không chịu trách nhiệm cho mất mát dữ liệu, gián đoạn công việc hay thiệt hại phát sinh từ việc sử dụng Phần mềm, trong phạm vi pháp luật cho phép.
 
 ## 6. Cập nhật
-Bản mới được phát hành tại https://github.com/Thainguyen-dr/mira-studio/releases. Khi điều khoản thay đổi, Phần mềm sẽ hỏi bạn đồng ý lại.
+Bản mới được phát hành tại https://github.com/Thainguyen-dr/mira-studio/releases. Phần mềm tự kiểm tra bản mới và chỉ tải, cài khi bạn bấm **Cập nhật ngay**. Khi điều khoản thay đổi, Phần mềm sẽ hỏi bạn đồng ý lại.
 
-## 7. Liên hệ
+## 7. Miễn phí và ủng hộ
+Mira Studio **miễn phí**. Việc ủng hộ tác giả qua bảng **☕ Ủng hộ** (chuyển khoản VietQR) là hoàn toàn **tự nguyện**, không mở thêm hay khoá bớt tính năng nào và không được hoàn lại. Hãy kiểm tra đúng tên chủ tài khoản **ĐỖ QUỐC THÁI NGUYÊN** trước khi xác nhận chuyển khoản.
+
+## 8. Liên hệ
 Góp ý và báo lỗi: https://github.com/Thainguyen-dr/mira-studio/issues · Lỗi bảo mật: xem **Chính sách bảo mật**.

@@ -26,6 +26,8 @@
     <button id="zin" class="ic" title="Phóng to (+)"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
     <button id="zfit" title="Vừa khung (0)">Vừa khung</button>
   </div>
+  <button id="donbtn" class="donbtn" title="Ủng hộ nhà phát triển">☕ Ủng hộ</button>
+  <button id="infobtn" class="ic" title="Thông tin: tác giả, điều khoản, quyền riêng tư, bản quyền">ⓘ</button>
   <button id="keybtn" class="ic" title="Phím tắt (?)">⌘</button>
   <button id="uibtn" title="Đổi tông màu giao diện">Giao diện</button>
   <button id="export" class="primary" disabled>Xuất ảnh</button>
@@ -135,6 +137,35 @@
   <div class="acts"><button id="e-cancel">Đóng</button><button id="e-open" hidden>Mở thư mục</button><button id="e-go" class="primary">Chọn thư mục và xuất</button></div>
 </dialog>
 <dialog id="keys"></dialog>
+<dialog id="about" class="about">
+  <img src="logo.svg" alt="" width="72" height="72">
+  <h2>Mira Studio</h2>
+  <div class="ab-ver" id="abver"></div>
+  <p class="ab-desc">Chỉnh ảnh chân dung bằng AI ngay trên máy Mac — ảnh không bao giờ rời khỏi máy của bạn.</p>
+  <dl class="ab-info"><dt>Tác giả</dt><dd><b>ĐỖ QUỐC THÁI NGUYÊN</b></dd><dt>Bản quyền</dt><dd id="abcopy">© 2026 Đỗ Quốc Thái Nguyên. Bảo lưu mọi quyền.</dd><dt>Trang dự án</dt><dd><a href="https://github.com/Thainguyen-dr/mira-studio" target="_blank">github.com/Thainguyen-dr/mira-studio</a></dd><dt>Portfolio</dt><dd><a href="https://thainguyen-dr.github.io/" target="_blank">thainguyen-dr.github.io</a></dd></dl>
+  <div class="ab-docs"><button data-doc="terms">📜 Điều khoản sử dụng</button><button data-doc="privacy">🔒 Chính sách &amp; quyền riêng tư</button><button data-doc="license">©️ Bản quyền &amp; giấy phép</button><button data-doc="security">🛡 Bảo mật</button><button data-doc="notices">🧩 Mã nguồn mở</button><button id="abupd">⟳ Kiểm tra cập nhật</button></div>
+  <div class="ab-act"><button id="abdon" class="primary">☕ Ủng hộ nhà phát triển</button><button id="abclose" class="ghost">Đóng</button></div>
+</dialog>
+<dialog id="donate" class="donate">
+  <h2>☕ Ủng hộ nhà phát triển</h2>
+  <div class="dn-lead">Mira Studio miễn phí. Nếu app giúp bạn tiết kiệm thời gian, mời tác giả một ly cà phê nhé — cảm ơn bạn rất nhiều! ❤</div>
+  <div class="dn-amts" id="dnAmts">
+    <button type="button" data-amt="20000" class="on"><i>☕</i><b>20.000đ</b><small>Ly cà phê</small></button>
+    <button type="button" data-amt="50000"><i>🧋</i><b>50.000đ</b><small>Ly trà sữa</small></button>
+    <button type="button" data-amt="100000"><i>🍜</i><b>100.000đ</b><small>Bát phở</small></button>
+    <button type="button" data-amt="0"><i>💝</i><b>Tùy bạn</b><small>Tự nhập</small></button>
+  </div>
+  <div class="dn-step">① Chọn số tiền &nbsp;→&nbsp; ② Quét mã &nbsp;→&nbsp; ③ Xác nhận</div>
+  <div class="dn-qr" id="dnBox"><img id="dnQr" alt="Mã VietQR ủng hộ tác giả" hidden><div class="dn-off" id="dnOffline" hidden>Chưa tải được mã QR — kiểm tra mạng rồi mở lại.<br>Bạn vẫn có thể chuyển khoản theo thông tin bên dưới.</div></div>
+  <div class="dn-info">
+    <div><span>Ngân hàng</span><b id="dnBank">MB Bank</b></div>
+    <div><span>Chủ tài khoản</span><b id="dnName">DO QUOC THAI NGUYEN</b></div>
+    <div><span>Số tài khoản</span><b id="dnAcc">0397908014</b><button type="button" id="dnCopy">Chép</button></div>
+  </div>
+  <div class="dn-hint" id="dnAmtNote">Quét bằng app ngân hàng, MoMo hoặc ZaloPay — số tiền đã điền sẵn, chỉ cần bấm Xác nhận.</div>
+  <div class="dn-hint dn-thanks" id="dnThanks" hidden>❤ Cảm ơn bạn đã ủng hộ!</div>
+  <div class="dn-acts"><button class="primary" id="dnDone" type="button">✓ Tôi đã chuyển xong</button><button class="ghost" id="dnClose" type="button">Để sau</button></div>
+</dialog>
 <dialog id="cpd"><h3>Chọn phần thông số để sao chép / đồng bộ</h3><div class="cpg" id="cpg"></div><p class="note">Vùng chọn, nét sửa tay và lớp tô tay của từng ảnh luôn được giữ nguyên.</p><div class="acts"><button id="cpd-x">Hủy</button><button id="cpd-ok" class="primary">Sao chép</button></div></dialog>
 <div id="cgrid" hidden></div>
 <div id="toast"></div>

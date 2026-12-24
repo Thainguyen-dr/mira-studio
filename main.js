@@ -15,6 +15,7 @@ const GEN = require('./gen-native');
 const LEGAL = require('./legal');
 const RAW = require('./raw-native');
 const UPD = require('./updater');
+const DON = require('./donate');
 const rawOK = new Set(); // chỉ rửa lại những tệp RAW người dùng đã tự mở
 const os = require('os');
 const { execFile } = require('child_process');
@@ -375,6 +376,9 @@ app.whenReady().then(() => {
   LEGAL.setup();
   ipcMain.handle('show-doc', (e, key) => LEGAL.showDoc(key, BrowserWindow.fromWebContents(e.sender)));
   ipcMain.handle('update-check', () => UPD.check());
+  ipcMain.handle('donate-info', () => DON.INFO);
+  ipcMain.handle('donate-qr', (_e, amt) => DON.qr(amt));
+  setTimeout(() => DON.prefetch(), 8000);
   ipcMain.handle('update-install', (e) => UPD.install(p => { if (!e.sender.isDestroyed()) e.sender.send('update-progress', p); }));
   ipcMain.handle('app-info', () => ({ version: app.getVersion(), copyright: LEGAL.COPYRIGHT, author: LEGAL.AUTHOR }));
   ipcMain.handle('show-about', () => app.showAboutPanel());

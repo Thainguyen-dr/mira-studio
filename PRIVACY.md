@@ -1,6 +1,6 @@
 # Privacy Policy / Chính sách quyền riêng tư
 
-_Last updated: 2026-12-22 · applies to Mira Studio 1.1 · © 2026 Đỗ Quốc Thái Nguyên_
+_Last updated: 2026-12-24 · applies to Mira Studio 1.3.7 and later · © 2026 Đỗ Quốc Thái Nguyên_
 
 **Mira Studio processes your photos entirely on your own computer.**
 
@@ -8,10 +8,13 @@ _Last updated: 2026-12-22 · applies to Mira Studio 1.1 · © 2026 Đỗ Quốc 
   skin retouching, background removal, Generative Fill) runs locally.
 - **No account, no tracking.** The app has no sign-in, no analytics, no ads and
   no telemetry. It does not collect personal data.
-- **Network use (one time, optional).** The app works offline. The only network request it makes is
-  downloading the photoreal Generative Fill model (Stable Diffusion, ~2.1 GB) from `huggingface.co` the
-  first time you use that feature. No photo, file name or personal data is sent — only the standard
-  file download request. Links in the Help menu open your own browser.
+- **Network use (minimal, never your photos).** Editing works fully offline. The app only connects to:
+  - `huggingface.co` — once, to download the photoreal Generative Fill model (~2.1 GB) the first time you use it;
+  - `api.github.com` / `github.com` — to check for a new version (at launch and every 6 hours) and, if you click
+    **Update now**, to download it;
+  - `img.vietqr.io` — only when the **☕ Support** window is shown, to draw the bank-transfer QR code.
+  These are plain requests for public files. No photo, file name, account or personal data is sent.
+  Links in the app open your own browser.
 - **Files.** The app only reads photos you open and writes files you export, to
   the folder you choose. It never overwrites your original photos.
 - **Local settings.** Presets, language and theme are stored only on your Mac
@@ -22,7 +25,9 @@ _Last updated: 2026-12-22 · applies to Mira Studio 1.1 · © 2026 Đỗ Quốc 
 Questions: open an issue on this repository.
 
 ---
-**Tiếng Việt:** Mira Studio xử lý ảnh hoàn toàn trên máy của bạn. Không tải ảnh
-lên mạng (chỉ một lần tải mô hình AI tạo sinh từ huggingface.co khi bạn dùng tính năng đó lần đầu, không gửi kèm ảnh hay thông tin nào), không tài khoản, không theo dõi, không quảng cáo, không thu thập dữ liệu
-cá nhân. App chỉ đọc ảnh bạn mở, lưu ảnh vào thư mục bạn chọn và không ghi đè ảnh
-gốc. Dữ liệu khuôn mặt chỉ dùng tạm trong bộ nhớ để chỉnh ảnh, không lưu lại.
+**Tiếng Việt:** Mira Studio xử lý ảnh hoàn toàn trên máy của bạn. Không tải ảnh lên mạng, không tài khoản,
+không theo dõi, không quảng cáo, không thu thập dữ liệu cá nhân. App chỉ kết nối mạng để: tải mô hình AI tạo sinh
+một lần (huggingface.co), kiểm tra và tải bản cập nhật (github.com), và vẽ mã QR khi bạn mở bảng ☕ Ủng hộ
+(img.vietqr.io) — không gửi kèm ảnh hay thông tin cá nhân nào. App chỉ đọc ảnh bạn mở, lưu ảnh vào thư mục bạn chọn
+và không ghi đè ảnh gốc. Dữ liệu khuôn mặt chỉ dùng tạm trong bộ nhớ để chỉnh ảnh, không lưu lại. Việc ủng hộ là
+tự nguyện; app không biết bạn đã chuyển khoản hay chưa (chỉ ghi nhớ trên máy khi bạn bấm “Tôi đã chuyển xong”).

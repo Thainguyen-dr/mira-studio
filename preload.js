@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('native', {
   showDoc: (key) => ipcRenderer.invoke('show-doc', key),
   appInfo: () => ipcRenderer.invoke('app-info'),
   updateCheck: () => ipcRenderer.invoke('update-check'),
+  donateInfo: () => ipcRenderer.invoke('donate-info'),
+  donateQr: (amt) => ipcRenderer.invoke('donate-qr', amt),
   updateInstall: () => ipcRenderer.invoke('update-install'),
   onUpdateProgress: fn => ipcRenderer.on('update-progress', (_e, p) => fn(p)),
   showAbout: () => ipcRenderer.invoke('show-about'),

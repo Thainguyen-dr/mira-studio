@@ -847,7 +847,7 @@ const cursorRefresh = () => { if (lastMouse) cursor({ clientX: lastMouse.clientX
 addEventListener('keydown', e => {
   const tg = e.target, typing = tg.tagName === 'INPUT' && !['range', 'checkbox'].includes(tg.type);
   if (e.key === 'Escape' && aiBusy && lastGen && !dlg.open && genCancel()) { e.preventDefault(); return; }
-  if (typing || dlg.open || $('keys').open) { if (e.key === 'Escape' && $('keys').open) $('keys').close(); return; }
+  if (typing || dlg.open || $('keys').open || document.querySelector('dialog.about[open],dialog.donate[open]')) { if (e.key === 'Escape' && $('keys').open) $('keys').close(); return; }
   const m = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), code = e.code;
   const hit = (cond, fn) => { if (!cond) return false; e.preventDefault(); fn(); return true; };
   // ⌘ + phím
@@ -1486,6 +1486,35 @@ if (window.native?.showDoc) {
   document.querySelectorAll('#docs button').forEach(b => b.onclick = () => b.dataset.doc === 'about' ? window.native.showAbout() : window.native.showDoc(b.dataset.doc));
   window.native.appInfo().then(i => { $('appinfo').textContent = `Mira Studio ${i.version} · ${i.copyright}`; $('ver').textContent = 'v' + i.version; }).catch(() => {});
 } else $('docs-w').style.display = 'none';
+// ===== Thông tin (tác giả, điều khoản, quyền riêng tư, bản quyền) & ☕ Ủng hộ nhà phát triển (giống Download Driver AI) =====
+if (window.native?.showDoc) {
+  $('infobtn').onclick = () => { window.native.appInfo().then(i => { $('abver').textContent = (getLang() === 'vi' ? 'Phiên bản ' : 'Version ') + i.version; $('abcopy').textContent = i.copyright; }).catch(() => {}); $('about').showModal(); };
+  $('about').querySelectorAll('.ab-docs button[data-doc]').forEach(b => b.onclick = () => window.native.showDoc(b.dataset.doc));
+  $('abupd').onclick = () => { $('about').close(); $('ver').click(); };
+  $('abclose').onclick = () => $('about').close(); $('abdon').onclick = () => { $('about').close(); openDonate(); };
+} else { $('infobtn').hidden = true; }
+let dnSeq = 0;
+async function dnPick(btn) {
+  document.querySelectorAll('#dnAmts button').forEach(b => b.classList.toggle('on', b === btn));
+  const amt = +btn.dataset.amt || 0, img = $('dnQr'), box = $('dnBox'), my = ++dnSeq;
+  $('dnAmtNote').textContent = amt ? 'Quét bằng app ngân hàng, MoMo hoặc ZaloPay — số tiền đã điền sẵn, chỉ cần bấm Xác nhận.' : 'Quét mã rồi tự nhập số tiền bạn muốn.';
+  box.classList.add('loading');
+  try { const src = await window.native.donateQr(amt); if (my !== dnSeq) return; img.src = src; img.hidden = false; $('dnOffline').hidden = true; }
+  catch { if (my !== dnSeq) return; if (!img.src) { img.hidden = true; $('dnOffline').hidden = false; } }
+  box.classList.remove('loading');
+}
+document.querySelectorAll('#dnAmts button').forEach(b => b.onclick = () => dnPick(b));
+function openDonate() {
+  if (!window.native?.donateQr) return; const done = !!store.get('mira.donated');
+  $('dnThanks').hidden = !done; $('dnDone').hidden = done; if (!$('donate').open) $('donate').showModal();
+  dnPick(document.querySelector('#dnAmts button.on') || document.querySelector('#dnAmts button'));
+}
+$('donbtn').onclick = openDonate; if (!window.native?.donateQr) $('donbtn').hidden = true;
+$('dnClose').onclick = () => $('donate').close();
+$('dnDone').onclick = () => { store.set('mira.donated', Date.now()); $('donate').close(); toast('❤ Cảm ơn anh/chị đã ủng hộ! App sẽ không tự hiện bảng này nữa.'); };
+$('dnCopy').onclick = () => navigator.clipboard?.writeText($('dnAcc').textContent).then(() => toast('Đã chép số tài khoản')).catch(() => {});
+// tự mời ủng hộ (giống DDA) — nhẹ nhàng hơn: tối đa 1 lần/ngày, sau khi mở app 1 phút, chưa ủng hộ, không đang bận
+if (window.native?.donateQr) setTimeout(() => { const last = +store.get('mira.donAsk', 0); if (store.get('mira.donated') || Date.now() - last < 864e5 || aiBusy || document.querySelector('dialog[open]')) return; store.set('mira.donAsk', Date.now()); openDonate(); }, 60000);
 // ===== Thông báo cập nhật: hỏi GitHub lúc mở app và mỗi 6 tiếng; có bản mới → khung thông báo, bấm là tự tải + thay + mở lại =====
 let updInfo = null, updLater = '';
 function updShow(i) {
