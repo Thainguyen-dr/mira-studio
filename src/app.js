@@ -1484,6 +1484,32 @@ if (window.native?.showDoc) {
   document.querySelectorAll('#docs button').forEach(b => b.onclick = () => b.dataset.doc === 'about' ? window.native.showAbout() : window.native.showDoc(b.dataset.doc));
   window.native.appInfo().then(i => { $('appinfo').textContent = `Mira Studio ${i.version} · ${i.copyright}`; }).catch(() => {});
 } else $('docs-w').style.display = 'none';
+// ===== Thông báo cập nhật: hỏi GitHub lúc mở app và mỗi 6 tiếng; có bản mới → khung thông báo, bấm là tự tải + thay + mở lại =====
+let updInfo = null, updLater = '';
+function updShow(i) {
+  updInfo = i; if (!i?.newer || updLater === i.latest) return; const b = $('upd'); if (!b) return;
+  $('updt').textContent = `Đã có Mira Studio ${i.latest}`; $('upds').textContent = `Anh đang dùng bản ${i.current}.` + (i.canInstall ? ' Bấm Cập nhật ngay — app tự tải, cài và mở lại.' : ' Bấm Có gì mới để tải bản mới.');
+  $('updgo').hidden = !i.canInstall; b.querySelector('.ub').hidden = false; b.querySelector('.ubar').hidden = true; b.hidden = false;
+}
+async function updCheck(manual) {
+  if (!window.native?.updateCheck) return; if (manual) $('updst').textContent = 'Đang kiểm tra…';
+  try { const i = await window.native.updateCheck(); if (manual) { updLater = ''; $('updst').textContent = i.newer ? `Có bản mới ${i.latest}` : `Đang dùng bản mới nhất (${i.current})`; } updShow(i); }
+  catch (err) { if (manual) $('updst').textContent = 'Không kiểm tra được (mạng?)'; }
+}
+if (window.native?.updateCheck) {
+  $('updchk').onclick = () => updCheck(true);
+  $('updlater').onclick = () => { updLater = updInfo?.latest || ''; $('upd').hidden = true; };
+  $('updnotes').onclick = () => { if (updInfo?.url?.startsWith('https://github.com/')) window.open(updInfo.url); };
+  $('updgo').onclick = async () => {
+    if (aiBusy) return toast('AI đang xử lý, chờ xong rồi cập nhật nhé');
+    if (images.length && !confirm('App sẽ đóng để cập nhật rồi tự mở lại. Ảnh đang sửa mà chưa xuất sẽ không được giữ. Cập nhật ngay?')) return;
+    const b = $('upd'); b.querySelector('.ub').hidden = true; b.querySelector('.ubar').hidden = false; $('upds').textContent = 'Đang tải bản mới… 0%';
+    try { await window.native.updateInstall(); }
+    catch (err) { $('upds').textContent = 'Cập nhật chưa được: ' + err.message; b.querySelector('.ub').hidden = false; b.querySelector('.ubar').hidden = true; }
+  };
+  window.native.onUpdateProgress(p => { $('updbar').style.width = Math.round(p.p * 100) + '%'; $('upds').textContent = p.phase === 'download' ? `Đang tải bản mới… ${Math.round(p.p * 100)}%` : p.phase === 'unpack' ? 'Đang cài bản mới…' : 'Xong — app đang mở lại…'; });
+  setTimeout(() => updCheck(false), 5000); setInterval(() => updCheck(false), 6 * 3600e3);
+}
 async function aiAcne() {
   const x = im(); if (!x || aiBusy) return; if (!x.ai?.faces?.length) return toast('AI chưa thấy khuôn mặt nào trong ảnh');
   aiBusy = true; $('aiacne').disabled = true; const ops = [];

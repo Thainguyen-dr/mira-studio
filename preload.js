@@ -19,6 +19,9 @@ contextBridge.exposeInMainWorld('native', {
   onGenProgress: (cb) => { const f = (_e, d) => cb(d); ipcRenderer.on('gen-progress', f); return () => ipcRenderer.removeListener('gen-progress', f); },
   showDoc: (key) => ipcRenderer.invoke('show-doc', key),
   appInfo: () => ipcRenderer.invoke('app-info'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
+  updateInstall: () => ipcRenderer.invoke('update-install'),
+  onUpdateProgress: fn => ipcRenderer.on('update-progress', (_e, p) => fn(p)),
   showAbout: () => ipcRenderer.invoke('show-about'),
   pathFor: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } }
 });

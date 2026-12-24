@@ -29,7 +29,7 @@
   <button id="keybtn" class="ic" title="Phím tắt (?)">⌘</button>
   <button id="uibtn" title="Đổi tông màu giao diện">Giao diện</button>
   <button id="export" class="primary" disabled>Xuất ảnh</button>
-  <div id="uimenu"><b>Ngôn ngữ</b><div class="langs" id="langs"></div><b style="margin-top:12px">Tông màu giao diện</b><div class="opts" id="uiopts"></div><div id="docs-w"><b style="margin-top:12px;display:block">Thông tin &amp; chính sách</b><div class="docs" id="docs"><button data-doc="about">Giới thiệu</button><button data-doc="terms">Điều khoản</button><button data-doc="license">Giấy phép</button><button data-doc="privacy">Quyền riêng tư</button><button data-doc="security">Bảo mật</button><button data-doc="notices">Mã nguồn mở</button></div><p class="hint" id="appinfo"></p></div></div>
+  <div id="uimenu"><b>Ngôn ngữ</b><div class="langs" id="langs"></div><b style="margin-top:12px">Tông màu giao diện</b><div class="opts" id="uiopts"></div><div id="docs-w"><b style="margin-top:12px;display:block">Thông tin &amp; chính sách</b><div id="updrow"><span id="updst"></span><button id="updchk" class="ghost">Kiểm tra cập nhật</button></div><div class="docs" id="docs"><button data-doc="about">Giới thiệu</button><button data-doc="terms">Điều khoản</button><button data-doc="license">Giấy phép</button><button data-doc="privacy">Quyền riêng tư</button><button data-doc="security">Bảo mật</button><button data-doc="notices">Mã nguồn mở</button></div><p class="hint" id="appinfo"></p></div></div>
 </header>
 
 <div id="opts">
@@ -57,6 +57,7 @@
       <div id="layer"><canvas id="cv"></canvas><canvas id="hi"></canvas><canvas id="ov"></canvas><div id="handle"></div></div>
       <div id="cursor"></div>
     </div>
+    <div id="upd" hidden><div class="ut"><b id="updt"></b><span id="upds"></span></div><div class="ubar" hidden><i id="updbar"></i></div><div class="ub"><button id="updgo" class="primary">Cập nhật ngay</button><button id="updnotes" class="ghost">Có gì mới</button><button id="updlater" class="ghost">Để sau</button></div></div>
     <div id="gtask" hidden><span id="gtn"></span><span class="gth">⌥ bớt vùng</span><button id="gtgo" class="primary" title="AI tạo sinh cho mọi vùng đã chọn (Enter)">✦ Tạo sinh</button><button id="gtclr" class="ghost" title="Bỏ vùng chọn (Esc)">✕ Bỏ chọn</button></div>
     <div id="empty">
       <img src="logo.svg" alt="" width="64" height="64">
