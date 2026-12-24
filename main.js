@@ -17,6 +17,9 @@ const RAW = require('./raw-native');
 const UPD = require('./updater');
 const DON = require('./donate');
 const FBK = require('./feedback');
+const SES = require('./session');
+// tự kiểm thử: dùng thư mục dữ liệu riêng (không đụng phiên làm việc thật của người dùng); BS_USERDATA để thử khôi phục phiên
+if (process.env.BS_SELFTEST) app.setPath('userData', process.env.BS_USERDATA || require('path').join(require('os').tmpdir(), 'mira-selftest-' + process.pid));
 const rawOK = new Set(); // chỉ rửa lại những tệp RAW người dùng đã tự mở
 const os = require('os');
 const { execFile } = require('child_process');
@@ -349,7 +352,7 @@ app.whenReady().then(() => {
     });
     if (r.canceled) return [];
     const out = [];
-    for (const p of r.filePaths) { try { out.push(await readImage(p)); } catch (err) { out.push({ name: path.basename(p), error: String(err.message || err) }); } }
+    for (const p of r.filePaths) { try { out.push({ ...(await readImage(p)), path: p }); } catch (err) { out.push({ name: path.basename(p), error: String(err.message || err) }); } }
     return out;
   });
   // AI nặng (LaMa vẽ lại vùng, MODNet tách nền)
@@ -368,7 +371,11 @@ app.whenReady().then(() => {
   AI.warm(); setTimeout(() => GEN.warm(), 8000);
 
   // Đọc một ảnh theo đường dẫn (dùng khi kéo thả ảnh HEIC / TIFF mà trình duyệt không tự đọc được)
-  ipcMain.handle('read-image', async (_e, p) => readImage(p));
+  ipcMain.handle('read-image', async (_e, p) => ({ ...(await readImage(p)), path: p }));
+  ipcMain.handle('session-save', (_e, json, blobs) => SES.save(String(json), blobs));
+  ipcMain.handle('session-load', () => SES.load());
+  ipcMain.handle('session-blob', (_e, id) => SES.blob(id));
+  ipcMain.handle('session-has', (_e, ids) => (ids || []).filter(SES.has));
   // Rửa lại ảnh RAW với thông số mới (phơi sáng, cân bằng trắng, kéo vùng sáng / tối, giảm nhiễu…)
   ipcMain.handle('raw-develop', async (_e, p, params, max) => { if (!rawOK.has(p)) throw new Error('Tệp RAW chưa được mở'); const r = await RAW.develop(p, params || {}, Math.max(0, +max || 0)); return { data: r.data, info: r.info }; });
   app.on('will-quit', () => RAW.stop());

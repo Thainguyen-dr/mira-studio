@@ -35,9 +35,11 @@ self.onmessage = async ({ data: m }) => {
       const full = await fullImage(m), w = full.width, h = full.height, g = full.getContext('2d', { willReadFrequently: true });
       const out = new OffscreenCanvas(w, h), og = out.getContext('2d');
       og.putImageData(E.render(g.getImageData(0, 0, w, h), m.ai, m.p, m.env, null), 0, 0);
-      const blob = await out.convertToBlob({ type: m.mime, quality: m.quality }), buf = await blob.arrayBuffer();
+      let fin = out; const cr = m.p?.crop; // cắt ảnh (Crop) — chỉ áp lúc xuất, ảnh gốc vẫn còn nguyên
+      if (cr) { const X0 = Math.round(cr.x0 * w), Y0 = Math.round(cr.y0 * h), cw = Math.max(1, Math.round(cr.x1 * w) - X0), ch = Math.max(1, Math.round(cr.y1 * h) - Y0); fin = new OffscreenCanvas(cw, ch); fin.getContext('2d').drawImage(out, X0, Y0, cw, ch, 0, 0, cw, ch); }
+      const blob = await fin.convertToBlob({ type: m.mime, quality: m.quality }), buf = await blob.arrayBuffer();
       cache.delete(m.iid); // ảnh xuất xong thì giải phóng bộ nhớ
-      self.postMessage({ id: m.id, ok: true, buf, w, h }, [buf]);
+      self.postMessage({ id: m.id, ok: true, buf, w: fin.width, h: fin.height }, [buf]);
     } else if (m.type === 'prev') {
       // bản xem trước: giữ ảnh nền + bộ nhớ đệm của 3 ảnh gần nhất → chuyển qua lại giữa các ảnh gần như tức thì
       let e = pv.get(m.iid);

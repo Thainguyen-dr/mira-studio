@@ -43,6 +43,11 @@
   <span class="ogrp" id="og-glass"><label>Màu vật liệu <input type="color" id="gcolor" value="#f5f5f5"></label></span>
   <span class="ogrp" id="og-brush"><label>Cỡ cọ <input type="range" id="bsize" min="0" max="100" value="35"><output id="o-bsize">35</output></label>
     <label><span id="bstrl">Cường độ</span> <input type="range" id="bstr" min="5" max="100" value="50"><output id="o-bstr">50</output></label></span>
+  <span class="ogrp" id="og-wand" style="display:none"><label>Dung sai <input type="range" id="wtol" min="1" max="100" value="18"><output id="o-wtol">18</output></label><label class="chk"><input type="checkbox" id="wcont" checked> Liền kề</label></span>
+  <span class="ogrp" id="og-crop" style="display:none"><label>Tỉ lệ <select id="cratio"><option value="free">Tự do</option><option value="orig">Theo ảnh gốc</option><option value="1:1">1 : 1 vuông</option><option value="4:5">4 : 5 (Instagram)</option><option value="5:4">5 : 4</option><option value="2:3">2 : 3</option><option value="3:2">3 : 2</option><option value="9:16">9 : 16 (Story)</option><option value="16:9">16 : 9</option></select></label><button id="creset" class="ghost">↺ Đặt lại</button><button id="ccancel" class="ghost">✕ Hủy (Esc)</button><button id="capply" class="primary">✓ Áp dụng (Enter)</button></span>
+  <span class="ogrp" id="og-tone" style="display:none"><label>Vùng <select id="trange"><option value="sh">Vùng tối</option><option value="mid" selected>Trung tính</option><option value="hi">Vùng sáng</option></select></label></span>
+  <span class="ogrp" id="og-sponge" style="display:none"><label>Chế độ <select id="spmode"><option value="sat">Tăng bão hòa</option><option value="desat">Giảm bão hòa</option></select></label></span>
+  <span class="ogrp" id="og-clone" style="display:none"><label class="chk"><input type="checkbox" id="caligned" checked> Căn theo nét (Aligned)</label></span>
   <span id="ohint"></span>
 </div>
 <main>
@@ -61,8 +66,9 @@
       <div id="cursor"></div>
     </div>
     <div id="upd" hidden><div class="ut"><b id="updt"></b><span id="upds"></span></div><div class="ubar" hidden><i id="updbar"></i></div><div class="ub"><button id="updgo" class="primary">Cập nhật ngay</button><button id="updnotes" class="ghost">Có gì mới</button><button id="updlater" class="ghost">Để sau</button></div></div>
-    <div id="ptask" hidden><span id="ptn"></span><button id="ptsel" class="primary" title="Biến đường Pen thành vùng chọn (⌘↵)">Tạo vùng chọn</button><button id="ptgen" class="ghost" title="Tạo vùng chọn rồi AI tạo sinh luôn">✦ Tạo sinh luôn</button><button id="ptsub" class="ghost" title="Bớt vùng theo đường Pen (⌥↵)">− Bớt</button><button id="ptclr" class="ghost" title="Xóa đường Pen (Esc 2 lần)">✕ Xóa đường</button></div>
-    <div id="gtask" hidden><span id="gtn"></span><span class="gth">⌥ bớt vùng</span><button id="gtgo" class="primary" title="AI tạo sinh cho mọi vùng đã chọn (Enter)">✦ Tạo sinh</button><button id="gtclr" class="ghost" title="Bỏ vùng chọn (Esc)">✕ Bỏ chọn</button></div>
+    <div id="ptask" hidden><span id="ptn"></span><button id="ptsel" class="primary" title="Biến đường Pen thành vùng chọn (⌘↵)">Tạo vùng chọn</button><button id="ptgen" class="ghost" title="Tạo vùng chọn rồi AI tạo sinh luôn">✦ Tạo sinh luôn</button><button id="ptlay" class="ghost" title="Tạo vùng chọn rồi tách thành lớp mới luôn">⧉ Tách lớp luôn</button><button id="ptsub" class="ghost" title="Bớt vùng theo đường Pen (⌥↵)">− Bớt</button><button id="ptclr" class="ghost" title="Xóa đường Pen (Esc 2 lần)">✕ Xóa đường</button></div>
+    <div id="ltask" hidden><b id="ltn"></b><span class="gth">Kéo để dời · kéo góc để phóng</span><button id="ltpng" class="ghost" title="Mở lớp này thành ảnh PNG nền trong suốt ở dải ảnh">⤓ Mở thành ảnh riêng</button><button id="ltdone" class="primary" title="Enter / Esc">✓ Xong</button></div>
+    <div id="gtask" hidden><span id="gtn"></span><span class="gth">⌥ bớt vùng</span><button id="gtgo" class="primary" title="AI tạo sinh cho mọi vùng đã chọn (Enter)">✦ Tạo sinh</button><button id="gtlay" class="sec" title="Chép phần ảnh trong vùng chọn thành lớp mới (⌘J)">⧉ Tách lớp</button><button id="gtstop" class="ghost" title="Dừng (Esc)">✕ Hủy</button><button id="gtclr" class="ghost" title="Bỏ vùng chọn (Esc)">✕ Bỏ chọn</button></div>
     <div id="empty">
       <img src="logo.svg" alt="" width="64" height="64">
       <div class="big">Kéo thả ảnh chân dung vào đây</div>

@@ -243,7 +243,7 @@ export function buildMasks(src, C, faces, seg, V = fullView(src.width, src.heigh
 // ---------- AI xóa mụn / khuyết điểm da ----------
 // Tìm các đốm nhỏ tối hơn hoặc đỏ hơn vùng da xung quanh (lọc dải: mờ nhẹ trừ mờ vừa),
 // rồi lấp bằng màu da của vùng xung quanh đã được làm sạch.
-function blemishData(src, C, w, h, V, fw) {
+function blemishData(src, C, w, h, V, fw, skin) {
   const s = src.data, n = w * h, F = fw || C.fw, rb = clamp(Math.round(F * .015), 2, 40);
   const Bs = blur(s, w, h, rb), B2 = blur(s, w, h, rb * 2.4 | 0), Sm = C.Sm, score = new Float32Array(n);
   for (let i = 0, j = 0; j < n; i += 4, j++) {
@@ -251,9 +251,27 @@ function blemishData(src, C, w, h, V, fw) {
     score[j] = Math.max(sc(Bs), sc(B2) * .85); // nốt nhỏ + nốt to (mụn viêm đỏ)
   }
   blobGate(score, w, h, rb);
+  const hair = hairMask(Sm, w, h, F); for (let j = 0; j < n; j++) score[j] *= 1 - hair[j]; // không vá lên sợi tóc vắt ngang da
   const spot = blur1(score, w, h, Math.max(1, rb >> 2)), ex = new Float32Array(n);
   for (let j = 0; j < n; j++) { spot[j] *= clamp((40 - spot[j]) / 16, 0, 1); ex[j] = clamp((spot[j] - 2.5) / 3, 0, 1); } // đốm quá đậm = lỗ mũi, khóe mắt, chân mi… không phải mụn // phần cần vá (ngưỡng thấp, cố định)
-  return { spot, heal: healCore(s, w, h, ex, F) };
+  // nới rộng vùng vá một chút → phủ hết viền nốt (không để lại vòng mờ)
+  const sd = blur1(spot, w, h, Math.max(1, Math.round(rb * .6))); for (let j = 0; j < n; j++) spot[j] = Math.max(spot[j], sd[j] * 2.2), ex[j] = clamp((spot[j] - 2.5) / 3, 0, 1);
+  return { spot, heal: healCore(s, w, h, ex, F, hair, skin) };
+}
+// Sợi tóc / lông mày lòa xòa: đường mảnh TỐI hơn xung quanh (một chiều cong mạnh, chiều kia gần như phẳng) → mặt nạ tóc (nới rộng)
+function hairMask(Sm, w, h, F) {
+  const n = w * h, L = new Float32Array(n); for (let j = 0, i = 0; j < n; j++, i += 4) L[j] = .299 * Sm[i] + .587 * Sm[i + 1] + .114 * Sm[i + 2];
+  const out = new Float32Array(n);
+  for (const sc of [Math.max(1, Math.round(F * .002)), Math.max(2, Math.round(F * .005))]) {
+    const Lb = sc > 1 ? blur1(L, w, h, sc >> 1) : L, d = sc;
+    for (let y = d; y < h - d; y++) for (let x = d; x < w - d; x++) { const j = y * w + x, c = Lb[j];
+      const xx = Lb[j + d] + Lb[j - d] - 2 * c, yy = Lb[j + d * w] + Lb[j - d * w] - 2 * c, xy = (Lb[j + d + d * w] + Lb[j - d - d * w] - Lb[j + d - d * w] - Lb[j - d + d * w]) / 4;
+      const tr = xx + yy, disc = Math.sqrt(Math.max(0, tr * tr / 4 - (xx * yy - xy * xy))), l1 = tr / 2 + disc, l2 = tr / 2 - disc;
+      const v = l1 > 0 ? (l1 - Math.abs(l2) * 1.5) / 4 : 0; if (v > out[j]) out[j] = v; } // đường tối: l1 lớn dương, l2 ≈ 0
+  }
+  for (let j = 0; j < n; j++) out[j] = clamp(out[j] - .6, 0, 1);
+  const g = blur1(out, w, h, clamp(Math.round(F * .008), 2, 24)); for (let j = 0; j < n; j++) out[j] = clamp(Math.max(out[j], g[j] * 4), 0, 1);
+  return out;
 }
 // Mụn là đốm TRÒN GỌN; đuôi mắt, rãnh mũi, nếp nhăn, sợi tóc là đường DÀI → dùng ma trận Hessian để chỉ giữ đốm tròn
 function blobGate(S, w, h, rb) {
@@ -269,10 +287,10 @@ function blobGate(S, w, h, rb) {
 function faceInner(Fm, Ov, w, h, F) { const n = Fm.length, hole = new Float32Array(n); for (let j = 0; j < n; j++) hole[j] = Ov ? Math.max(0, Ov[j] - Fm[j]) : 0; const b = blur1(hole, w, h, clamp(Math.round(F * .025), 2, 60)), o = new Float32Array(n); for (let j = 0; j < n; j++) o[j] = Fm[j] * clamp((.16 - b[j]) / .12, 0, 1); return o; } // chỉ lùi xa các "lỗ" (mắt, mũi, môi), không lùi khỏi viền mặt
 // Vá da kiểu thợ retouch: màu nền lấy từ da sạch xung quanh (bỏ qua chính nốt mụn),
 // kết cấu (lỗ chân lông, vân da) chép từ vùng da sạch bên cạnh → chỗ vá vẫn có da thật, không bị nhòe.
-export function healCore(s, w, h, ex, F) {
+export function healCore(s, w, h, ex, F, hair, skin) {
   const n = w * h, rn = clamp(Math.round(F * .012), 2, 40), rt = clamp(Math.round(F * .011), 1, 30), d = clamp(Math.round(F * .03), 3, 90);
   const wt = new Float32Array(n), ch = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
-  for (let i = 0, j = 0; j < n; i += 4, j++) { const q = 1 - ex[j]; wt[j] = q; ch[0][j] = s[i] * q; ch[1][j] = s[i + 1] * q; ch[2][j] = s[i + 2] * q; }
+  for (let i = 0, j = 0; j < n; i += 4, j++) { const q = (1 - ex[j]) * (hair ? 1 - hair[j] * .9 : 1) * (skin ? clamp(skin[j] * 1.4 - .3, 0, 1) : 1); wt[j] = q; /* màu nền chỉ lấy từ da sạch */ ch[0][j] = s[i] * q; ch[1][j] = s[i + 1] * q; ch[2][j] = s[i + 2] * q; }
   const den = blur1(wt, w, h, rn), num = ch.map(c => blur1(c, w, h, rn)), den2 = blur1(wt, w, h, rn * 3), num2 = ch.map(c => blur1(c, w, h, rn * 3));
   const T = blur(s, w, h, rt), out = new Uint8ClampedArray(s.length);
   // chọn chỗ lấy kết cấu theo từng ô (không đổi giữa các điểm ảnh liền nhau → không lộ đường nối)
@@ -282,7 +300,7 @@ export function healCore(s, w, h, ex, F) {
     for (let y = y0; y < Math.min(h, y0 + cs) && !need; y += 2) for (let x = x0; x < Math.min(w, x0 + cs); x += 2) if (ex[y * w + x] > .02) { need = 1; break; }
     if (!need) continue; let best = -1, bs = 1e9;
     for (let k = 0; k < 8; k++) { const [ox, oy] = OFF[k]; let bad = 0, cnt = 0;
-      for (let y = y0; y < y0 + cs; y += 2) for (let x = x0; x < x0 + cs; x += 2) { const X = x + ox, Y = y + oy; if (X < 0 || Y < 0 || X >= w || Y >= h) { bad += 9; cnt++; continue; } bad += ex[Y * w + X] * 4; cnt++; }
+      for (let y = y0; y < y0 + cs; y += 2) for (let x = x0; x < x0 + cs; x += 2) { const X = x + ox, Y = y + oy; if (X < 0 || Y < 0 || X >= w || Y >= h) { bad += 9; cnt++; continue; } bad += ex[Y * w + X] * 4 + (hair ? hair[Y * w + X] * 6 : 0) + (skin ? (1 - skin[Y * w + X]) * 8 : 0); cnt++; } // không lấy kết cấu từ chỗ có tóc
       const sc = bad / Math.max(1, cnt) + k * .01; if (sc < bs) { bs = sc; best = k; } }
     if (bs < .5) pick[gy * gw + gx] = best;
   }
@@ -303,7 +321,8 @@ export function healCore(s, w, h, ex, F) {
 export function healPatch(img, mask, F) {
   const w = img.width, h = img.height, n = w * h, m = new Float32Array(n); for (let j = 0; j < n; j++) m[j] = mask[j] ? 1 : 0;
   const soft = blur1(m, w, h, Math.max(1, Math.round(F * .003))), ex = new Float32Array(n); for (let j = 0; j < n; j++) ex[j] = Math.min(1, Math.max(m[j], soft[j] * 1.6));
-  const H = healCore(img.data, w, h, ex, F), out = new ImageData(w, h);
+  const hair = hairMask(blur(img.data, w, h, Math.max(1, Math.round(F * .004))), w, h, F); for (let j = 0; j < n; j++) ex[j] *= 1 - hair[j];
+  const H = healCore(img.data, w, h, ex, F, hair), out = new ImageData(w, h);
   for (let j = 0; j < n; j++) { const i = j * 4; out.data[i] = H[i]; out.data[i + 1] = H[i + 1]; out.data[i + 2] = H[i + 2]; out.data[i + 3] = Math.round(ex[j] * 255); }
   return out;
 }
@@ -333,29 +352,76 @@ const hueRGB = h => { const c = hsl2rgb(h, 1, .5); return [c[0] - .5, c[1] - .5,
 
 // Bộ "phong cách máy ảnh & phim" dựng sẵn (tự pha, không phải LUT của hãng nào)
 export const LOOKS = [
-  { id: 'de-classic', name: 'Cổ điển Đức', desc: 'Đen sâu, màu trầm ấm, tương phản đậm', con: .22, sat: -.08, warm: .03, toe: .05, sh: [.0, .0, .01], reds: .12 },
-  { id: 'de-mono', name: 'Đơn sắc Đức', desc: 'Đen trắng tương phản cao, đen sâu', mono: [.35, .5, .15], con: .3, toe: .05 },
-  { id: 'jp-chrome', name: 'Chrome dịu', desc: 'Màu dịu, trời xanh trầm, tương phản mềm', con: .08, sat: -.22, blueDark: .12, fade: .02 },
-  { id: 'jp-slide', name: 'Phim dương bản', desc: 'Màu rực, xanh lá và lam đậm', con: .16, sat: .25, warm: -.03, greens: .1 },
-  { id: 'jp-portrait', name: 'Âm bản chân dung', desc: 'Da mịn hồng ấm, tương phản thấp', con: -.1, sat: -.05, warm: .05, fade: .04, hi: [.03, .015, -.01] },
-  { id: 'gold', name: 'Phim vàng ấm', desc: 'Vàng ấm hoài niệm, hơi bạc màu', con: .05, sat: .05, warm: .12, fade: .06, hi: [.04, .02, -.04] },
-  { id: 'cream', name: 'Chân dung kem', desc: 'Pastel nhẹ, da kem mịn', con: -.15, sat: -.1, fade: .03, hi: [.03, .01, -.01], sh: [0, .01, .02] },
-  { id: 'teal', name: 'Điện ảnh xanh–cam', desc: 'Bóng tối xanh ngọc, vùng sáng cam', con: .12, sat: .02, sh: [-.04, .02, .05], hi: [.05, .015, -.04] },
-  { id: 'nordic', name: 'Bắc Âu lạnh', desc: 'Lạnh, nhạt màu, mờ sương', con: -.05, sat: -.25, warm: -.08, fade: .07 },
-  { id: 'kr-pastel', name: 'Pastel Hàn', desc: 'Sáng trong, hồng nhẹ, tương phản thấp', con: -.12, sat: -.05, lift: .05, hi: [.02, .0, .02], warm: -.02 },
-  { id: 'hk', name: 'Phim Hồng Kông', desc: 'Bóng tối xanh lục, vùng sáng vàng ấm', con: .1, sat: .1, sh: [-.02, .04, .0], hi: [.04, .02, -.03] },
-  { id: 'matte', name: 'Matte nâu', desc: 'Bạc màu, bóng tối nâu ấm', con: -.05, sat: -.12, fade: .1, sh: [.03, .01, -.02] },
-  { id: 'bw-soft', name: 'Đen trắng mềm', desc: 'Đen trắng dịu, xám mịn', mono: [.3, .55, .15], con: -.05, fade: .05 }
+  { id: 'de-classic', g: 'cam', name: 'Cổ điển Đức', desc: 'Đen sâu, màu trầm ấm, tương phản đậm', con: .22, sat: -.08, warm: .03, toe: .05, sh: [.0, .0, .01], reds: .12 },
+  { id: 'de-mono', g: 'bw', name: 'Đơn sắc Đức', desc: 'Đen trắng tương phản cao, đen sâu', mono: [.35, .5, .15], con: .3, toe: .05 },
+  { id: 'jp-chrome', g: 'cam', name: 'Chrome dịu', desc: 'Màu dịu, trời xanh trầm, tương phản mềm', con: .08, sat: -.22, blueDark: .12, fade: .02 },
+  { id: 'jp-slide', g: 'film', name: 'Phim dương bản', desc: 'Màu rực, xanh lá và lam đậm', con: .16, sat: .25, warm: -.03, greens: .1 },
+  { id: 'jp-portrait', g: 'film', name: 'Âm bản chân dung', desc: 'Da mịn hồng ấm, tương phản thấp', con: -.1, sat: -.05, warm: .05, fade: .04, hi: [.03, .015, -.01] },
+  { id: 'gold', g: 'film', name: 'Phim vàng ấm', desc: 'Vàng ấm hoài niệm, hơi bạc màu', con: .05, sat: .05, warm: .12, fade: .06, hi: [.04, .02, -.04] },
+  { id: 'cream', g: 'cam', name: 'Chân dung kem', desc: 'Pastel nhẹ, da kem mịn', con: -.15, sat: -.1, fade: .03, hi: [.03, .01, -.01], sh: [0, .01, .02] },
+  { id: 'teal', g: 'cine', name: 'Điện ảnh xanh–cam', desc: 'Bóng tối xanh ngọc, vùng sáng cam', con: .12, sat: .02, sh: [-.04, .02, .05], hi: [.05, .015, -.04] },
+  { id: 'nordic', g: 'cine', name: 'Bắc Âu lạnh', desc: 'Lạnh, nhạt màu, mờ sương', con: -.05, sat: -.25, warm: -.08, fade: .07 },
+  { id: 'kr-pastel', g: 'cam', name: 'Pastel Hàn', desc: 'Sáng trong, hồng nhẹ, tương phản thấp', con: -.12, sat: -.05, lift: .05, hi: [.02, .0, .02], warm: -.02 },
+  { id: 'hk', g: 'cine', name: 'Phim Hồng Kông', desc: 'Bóng tối xanh lục, vùng sáng vàng ấm', con: .1, sat: .1, sh: [-.02, .04, .0], hi: [.04, .02, -.03] },
+  { id: 'matte', g: 'film', name: 'Matte nâu', desc: 'Bạc màu, bóng tối nâu ấm', con: -.05, sat: -.12, fade: .1, sh: [.03, .01, -.02] },
+  { id: 'bw-soft', g: 'bw', name: 'Đen trắng mềm', desc: 'Đen trắng dịu, xám mịn', mono: [.3, .55, .15], con: -.05, fade: .05 },
+  // —— Phong cách màu máy ảnh (tự pha theo đặc trưng từng trường phái, không phải LUT chính hãng) ——
+  { id: 'cam-jp-std', g: 'cam', name: 'Máy Nhật · Chuẩn', desc: 'Màu chân thực, da sáng hồng, tương phản vừa', con: .08, sat: .06, skin: .12 },
+  { id: 'cam-jp-vivid', g: 'cam', name: 'Máy Nhật · Rực rỡ', desc: 'Màu đậm, trời xanh sâu, lá xanh tươi', con: .14, sat: .28, greens: .08, blueDark: .05 },
+  { id: 'cam-jp-portrait', g: 'cam', name: 'Máy Nhật · Chân dung', desc: 'Da mịn hồng ấm, tương phản mềm', con: -.04, sat: -.04, skin: .22, warm: .02, hi: [.015, .008, 0] },
+  { id: 'cam-jp-land', g: 'cam', name: 'Máy Nhật · Phong cảnh', desc: 'Xanh lá và xanh dương rực, nét sâu', con: .12, sat: .2, greens: .14, blueDark: .1, gHue: -.05 },
+  { id: 'cam-jp-neutral', g: 'cam', name: 'Máy Nhật · Trung tính', desc: 'Màu dịu, tương phản thấp — hợp hậu kỳ', con: -.1, sat: -.12 },
+  { id: 'cam-jp-nostalgic', g: 'cam', name: 'Máy Nhật · Hoài niệm', desc: 'Ấm vàng, bóng tối nâu, hơi bạc màu', con: .06, sat: -.1, warm: .06, sh: [.03, .015, -.01], fade: .03, gHue: .1 },
+  { id: 'cam-jp-chromeblue', g: 'cam', name: 'Máy Nhật · Chrome xanh', desc: 'Trời xanh đậm sâu, màu dịu, tương phản cứng', con: .16, sat: -.12, blueDark: .22, toe: .03 },
+  { id: 'cam-jp-eterna', g: 'cam', name: 'Máy Nhật · Phim điện ảnh', desc: 'Màu nhạt kiểu phim chiếu rạp, bóng tối xanh nhẹ', con: -.08, sat: -.3, sh: [-.01, .01, .02], sho: .3 },
+  { id: 'cam-jp-acros', g: 'bw', name: 'Máy Nhật · Đen trắng sắc nét', desc: 'Đen trắng mịn, chi tiết, đen sâu', mono: [.28, .6, .12], con: .2, toe: .04 },
+  { id: 'cam-se-natural', g: 'cam', name: 'Máy Thụy Điển · Tự nhiên', desc: 'Chuyển sắc mượt, da trung thực, vùng sáng mềm', con: .04, sat: .02, sho: .35, skin: .08 },
+  { id: 'cam-de-deep', g: 'cam', name: 'Máy Đức · Tương phản sâu', desc: 'Đen sâu, màu đậm đà, khối 3D', con: .26, sat: .04, toe: .06, reds: .08 },
+  { id: 'cam-us-cine', g: 'cam', name: 'Máy điện ảnh · Rec709', desc: 'Màu điện ảnh chuẩn, vùng sáng cuộn mềm', con: .1, sat: .04, sho: .45 },
+  // —— Phim màu ——
+  { id: 'film-neg160', g: 'film', name: 'Âm bản 160 · Da mịn', desc: 'Phim chân dung: da hồng mịn, tương phản thấp', con: -.12, sat: -.08, skin: .18, warm: .02, sho: .4, lift: .02 },
+  { id: 'film-neg400', g: 'film', name: 'Âm bản 400 · Ấm hạt', desc: 'Ấm, da đẹp, bóng tối hơi xanh', con: -.04, sat: .02, skin: .14, warm: .04, sh: [-.01, .01, .02], sho: .35 },
+  { id: 'film-neg800', g: 'film', name: 'Âm bản 800 · Đêm ấm', desc: 'Ấm vàng, tương phản cao, đèn đêm đẹp', con: .1, sat: .08, warm: .07, sh: [.0, .01, .03], toe: .03 },
+  { id: 'film-cons200', g: 'film', name: 'Phim phổ thông 200 · Vàng', desc: 'Vàng ấm, trời nhạt, hoài niệm', con: .08, sat: .04, warm: .08, gHue: .12, hi: [.03, .02, -.03] },
+  { id: 'film-cons400', g: 'film', name: 'Phim phổ thông 400 · Lá xanh', desc: 'Lá xanh lục, bóng tối xanh, màu tươi', con: .1, sat: .1, tint: .03, gHue: -.08, sh: [-.02, .02, .01] },
+  { id: 'film-slide50', g: 'film', name: 'Dương bản 50 · Rực', desc: 'Màu cực đậm, tương phản cao, lá và trời rực', con: .22, sat: .38, greens: .12, blueDark: .08, toe: .04 },
+  { id: 'film-slide100', g: 'film', name: 'Dương bản 100 · Trung thực', desc: 'Sạch, trung thực, đen sâu', con: .16, sat: .14, toe: .03 },
+  { id: 'film-cross', g: 'film', name: 'Xử lý chéo (Cross)', desc: 'Lệch màu vàng–xanh, tương phản gắt', con: .2, sat: .2, rgbG: [.95, .92, 1.15], hi: [.02, .03, -.04] },
+  { id: 'film-instant', g: 'film', name: 'Phim chụp lấy liền', desc: 'Nhạt màu, ngả xanh, vùng sáng kem', con: -.1, sat: -.18, fade: .07, sh: [-.01, .02, .03], hi: [.03, .02, -.01] },
+  { id: 'film-expired', g: 'film', name: 'Phim hết hạn · Hồng', desc: 'Ngả hồng tím, bạc màu, mộng mơ', con: -.06, sat: -.1, fade: .06, rgbG: [.94, 1.04, .97], hi: [.03, 0, .02] },
+  { id: 'film-travel', g: 'film', name: 'Phim du lịch 400 · Sáng trong', desc: 'Sáng, trong, màu tươi nhẹ', con: .02, sat: .1, lift: .03, sho: .3, skin: .08 },
+  { id: 'film-90s', g: 'film', name: 'Ảnh thập niên 90', desc: 'Ấm, hơi đỏ, đen bạc, góc mềm', con: .06, sat: .06, warm: .05, reds: .1, fade: .05 },
+  // —— Đen trắng ——
+  { id: 'bw-400', g: 'bw', name: 'Đen trắng 400 · Cổ điển', desc: 'Xám giàu, tương phản vừa', mono: [.3, .59, .11], con: .14, toe: .03 },
+  { id: 'bw-3200', g: 'bw', name: 'Đen trắng 3200 · Gắt', desc: 'Tương phản rất cao, đen đặc', mono: [.33, .55, .12], con: .38, toe: .08, crush: .03 },
+  { id: 'bw-100', g: 'bw', name: 'Đen trắng 100 · Mịn', desc: 'Mịn màng, chuyển xám mượt', mono: [.25, .62, .13], con: .06, sho: .3 },
+  { id: 'bw-red', g: 'bw', name: 'Đen trắng kính lọc đỏ', desc: 'Trời tối đậm, da sáng, kịch tính', mono: [.75, .25, 0], con: .24 },
+  { id: 'bw-ir', g: 'bw', name: 'Đen trắng hồng ngoại', desc: 'Lá cây trắng sáng, trời đen', mono: [.2, 1.05, -.25], con: .25, sho: .2 },
+  { id: 'bw-sepia', g: 'bw', name: 'Nâu đỏ cổ (Sepia)', desc: 'Đơn sắc nâu ấm', mono: [.3, .59, .11], con: .08, sh: [.05, .02, -.03], hi: [.04, .02, -.03] },
+  { id: 'bw-selenium', g: 'bw', name: 'Đen trắng lạnh (Selenium)', desc: 'Đơn sắc ngả lạnh tím', mono: [.3, .59, .11], con: .12, sh: [-.01, -.005, .03] },
+  // —— Điện ảnh ——
+  { id: 'cine-500t', g: 'cine', name: 'Phim điện ảnh 500T · Đèn đêm', desc: 'Bóng tối xanh lạnh, đèn vàng ấm, quầng sáng', con: .08, sat: -.04, sh: [-.03, .0, .05], hi: [.05, .02, -.03], sho: .4 },
+  { id: 'cine-250d', g: 'cine', name: 'Phim điện ảnh 250D · Ban ngày', desc: 'Màu tự nhiên kiểu phim nhựa, vùng sáng mềm', con: .04, sat: -.06, skin: .1, sho: .45, toe: .02 },
+  { id: 'cine-bleach', g: 'cine', name: 'Bleach bypass', desc: 'Bạc màu, tương phản gắt, lạnh lùng', con: .3, sat: -.45, toe: .04 },
+  { id: 'cine-to', g: 'cine', name: 'Xanh ngọc – Cam đậm', desc: 'Da cam ấm, nền xanh ngọc mạnh', con: .14, sat: .06, sh: [-.06, .03, .07], hi: [.07, .02, -.05], skin: .1 },
+  { id: 'cine-noir', g: 'cine', name: 'Noir xanh đêm', desc: 'Tối, lạnh, tương phản cao', con: .22, sat: -.3, warm: -.06, sh: [-.02, 0, .04], crush: .02 },
+  { id: 'cine-70s', g: 'cine', name: 'Phim thập niên 70', desc: 'Vàng nâu, bạc màu, hạt ấm', con: -.02, sat: -.06, warm: .1, gHue: .15, fade: .06, sh: [.03, .02, 0] },
+  { id: 'cine-desert', g: 'cine', name: 'Sa mạc vàng cam', desc: 'Cam vàng nóng, trời nhạt', con: .12, sat: .04, warm: .12, hi: [.05, .03, -.04] },
+  { id: 'cine-cold', g: 'cine', name: 'Lạnh xanh hiện đại', desc: 'Xanh lạnh sạch, da trung tính', con: .1, sat: -.1, warm: -.07, skin: .1, sh: [-.01, .01, .03] }
 ];
 function applyLook(L, r, g, b) {
+  if (L.rgbG) { r = Math.max(0, r) ** L.rgbG[0]; g = Math.max(0, g) ** L.rgbG[1]; b = Math.max(0, b) ** L.rgbG[2]; } // xử lý chéo / lệch kênh kiểu phim
+  if (L.tint) { g += L.tint * .5; r -= L.tint * .25; b -= L.tint * .25; }
   if (L.warm) { r += L.warm * .5; b -= L.warm * .5; }
+  if (L.gHue) { const e = Math.max(0, g - Math.max(r, b)); r += e * Math.max(0, L.gHue); b += e * Math.max(0, -L.gHue); g -= e * Math.abs(L.gHue) * .3; } // lá xanh ngả vàng (+) / ngả lam (−)
+  if (L.skin) { const e = Math.max(0, Math.min(r - g, g - b)); r += e * L.skin * .5; g += e * L.skin * .15; } // da cam ấm, hồng hào
   let y = .299 * r + .587 * g + .114 * b;
   if (L.reds) { const e = Math.max(0, r - Math.max(g, b)); r += e * L.reds; }
   if (L.greens) { const e = Math.max(0, g - Math.max(r, b)); g += e * L.greens; }
   if (L.blueDark) { const e = Math.max(0, b - Math.max(r, g)); r -= e * L.blueDark; g -= e * L.blueDark; b -= e * L.blueDark * .5; }
   if (L.sat) { y = .299 * r + .587 * g + .114 * b; const s = 1 + L.sat; r = y + (r - y) * s; g = y + (g - y) * s; b = y + (b - y) * s; }
   if (L.mono) { y = L.mono[0] * r + L.mono[1] * g + L.mono[2] * b; r = g = b = y; }
-  const S = v => { v = clamp(v, 0, 1); const c = .5 + (v - .5) * (1 + (L.con || 0)); return L.toe ? c - L.toe * (1 - v) ** 4 : c; };
+  const S = v => { v = clamp(v, 0, 1); let c = .5 + (v - .5) * (1 + (L.con || 0)); if (L.toe) c -= L.toe * (1 - v) ** 4; if (L.sho) { const k = clamp((c - .62) / .38, 0, 1); c -= L.sho * k * k * (c - .62); } if (L.crush) c = Math.max(0, (c - L.crush) / (1 - L.crush)); return c; };
   r = S(r); g = S(g); b = S(b);
   y = .299 * r + .587 * g + .114 * b;
   if (L.sh) { const w = (1 - y) ** 2; r += L.sh[0] * w; g += L.sh[1] * w; b += L.sh[2] * w; }
@@ -546,7 +612,7 @@ export function process(src, C, M, p, dst, grid, V, BL) {
     if (nc > 0) { const Y = .299 * r + .587 * g + .114 * b, Yb = .299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2], dl = Y - Yb, wc = nc * .85 * Math.exp(-dl * dl / 1800); r += (Y + B[i] - Yb - r) * wc; g += (Y + B[i + 1] - Yb - g) * wc; b += (Y + B[i + 2] - Yb - b) * wc; }
     // AI xóa mụn (mặt) và làm sạch khuyết điểm (da cơ thể)
     // AI xóa mụn (mặt) / khuyết điểm (da cơ thể): lấp bằng màu da sạch xung quanh, giữ lại kết cấu da
-    if (blm) { const ss = SS ? SS[j] : 1, f = M.faceIn ? M.faceIn[j] * ss : F ? F[j] * ss : Sk[j], wgt = ac * f + bo * Sk[j] * (M.oval ? 1 - M.oval[j] : 1) * ss; if (wgt > 0) { const a = clamp((BL.spot[j] - thr) / 5, 0, 1) * Math.min(1, wgt * 1.5); if (a > 0) { const Hh = BL.heal; r += (Hh[i] - r) * a; g += (Hh[i + 1] - g) * a; b += (Hh[i + 2] - b) * a; } } }
+    if (blm) { const ss = SS ? SS[j] : 1, f = M.faceIn ? M.faceIn[j] * ss : F ? F[j] * ss : Sk[j], wgt = ac * f + bo * (M.skinIn ? M.skinIn[j] : Sk[j]) * (M.oval ? 1 - M.oval[j] : 1) * ss; if (wgt > 0) { const a = clamp((BL.spot[j] - thr) / 5, 0, 1) * Math.min(1, wgt * 1.5); if (a > 0) { const Hh = BL.heal; r += (Hh[i] - r) * a; g += (Hh[i + 1] - g) * a; b += (Hh[i + 2] - b) * a; } } }
     // Mịn da kiểu tách tần số: làm phẳng vết sần/loang màu (tần số vừa) nhưng giữ lỗ chân lông (tần số cao) → không bị bệt, không nhòe
     // Mịn da kiểu tách tần số (như thợ retouch): làm phẳng loang màu / sần (MB, M1) theo mức, KHÔNG đụng lỗ chân lông (HF)
     // chỗ có cấu trúc rõ (mép mũi, nếp mí, viền môi) tự giảm làm mịn → không bị bệt, không lem
@@ -944,7 +1010,8 @@ export function render(base, ai, p, env = {}, cache, V) {
   const mkOn = p.mkLip || p.mkBlush || p.mkShadow || p.mkLiner || p.mkBrow || p.mkContour || p.mkHigh || p.mkOmbre || p.mkLipLine || p.mkLash || p.mkAegyo;
   if (mkOn && ai?.faces?.length && !c.M.mk) c.M.mk = buildMakeup(w, h, ai.faces, V);
   if (p.db > 0 && !c.C.BB) c.C.BB = blur(base.data, w, h, fw ? clamp(Math.round(fw * .06), 4, 120) : Math.max(4, Math.round(ref(V) / 50)));
-  if ((p.acne > 0 || p.body > 0) && !c.BL) c.BL = blemishData(base, c.C, w, h, V, fw);
+  if ((p.acne > 0 || p.body > 0) && !c.BL) c.BL = blemishData(base, c.C, w, h, V, fw, c.M.skin);
+  if (p.body > 0 && !c.M.skinIn) { const b = blur1(c.M.skin, w, h, clamp(Math.round(c.C.fw * .02), 2, 50)); c.M.skinIn = b.map((v, j) => Math.min(c.M.skin[j], clamp((v - .82) / .14, 0, 1))); } // da cơ thể: lùi xa mép da / nền
   if (p.acne > 0 && c.M.face && !c.M.faceIn) c.M.faceIn = faceInner(c.M.face, c.M.oval, w, h, c.C.fw);
   if ((p.smooth > 0 || p.db > 0 || p.wrinkle > 0) && !c.C.M2) c.C.M2 = blur(base.data, w, h, clamp(Math.round(c.C.fw * .011), 1, 30)); // dải tần số giữa cho mịn da / dodge & burn
   const key = FACE_KEYS.map(k => p[k]).join() + JSON.stringify(p.faceAdj || {});
@@ -963,8 +1030,8 @@ export function render(base, ai, p, env = {}, cache, V) {
 export function blemishMask(src, ai, V, strength = .7) {
   const w = src.width, h = src.height, fw = faceWidth(ai?.faces, V), C = caches(src.data, w, h, V, fw), M = buildMasks(src, C, ai?.faces, ai?.seg, V), BL = blemishData(src, C, w, h, V, fw);
   if (!M.face) return null;
-  const thr = 10 - 6 * strength, raw = new Float32Array(w * h), F = M.face, SS = M.segSkin;
-  const FI = faceInner(F, M.oval, w, h, fw || C.fw); for (let j = 0; j < raw.length; j++) raw[j] = BL.spot[j] > thr && FI[j] > .6 && (!SS || SS[j] > .35) ? 1 : 0;
+  const thr = 10 - 6 * strength, raw = new Float32Array(w * h), F = M.face, SS = M.segSkin; BL.heal = null;
+  const FI = faceInner(F, M.oval, w, h, fw || C.fw), HM = hairMask(C.Sm, w, h, fw || C.fw); for (let j = 0; j < FI.length; j++) FI[j] *= 1 - HM[j]; for (let j = 0; j < raw.length; j++) raw[j] = BL.spot[j] > thr && FI[j] > .6 && (!SS || SS[j] > .35) ? 1 : 0;
   const grow = blur1(raw, w, h, Math.max(1, Math.round((fw || ref(V) / 6) * .006))), out = new Uint8Array(w * h); let n = 0;
   for (let j = 0; j < out.length; j++) if (grow[j] > .08) { out[j] = 255; n++; }
   return n ? out : null;
