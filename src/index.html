@@ -36,7 +36,7 @@
   <span id="tname">Di chuyển</span>
   <span class="ogrp" id="og-mode"><button data-om="maskadd">＋ Thêm</button><button data-om="masksub">− Bớt</button></span>
   <span class="ogrp" id="og-sel"><span class="segm"><button data-sm="add" class="on" title="Thêm vào vùng tách">＋ Thêm</button><button data-sm="sub" title="Bỏ khỏi vùng tách (giữ ⌥)">− Bớt</button><button data-sm="glass" title="Vật liệu trong suốt: voan, ren, kính…">◐ Trong suốt</button><button data-sm="gen" title="Khoanh vùng — AI tự tạo nội dung phù hợp để sửa khuyết điểm (không cần gõ lệnh)">✦ Generative Fill</button></span></span>
-  <span class="ogrp" id="og-fill"><label>Chế độ <select id="fillmode"><option value="sd">Tự động: AI tạo sinh giống ảnh thật (đẹp nhất)</option><option value="sdnew">Tạo mới: AI tưởng tượng lại vật bị che / mất</option><option value="auto">Xóa vật thể: LaMa + tạo kết cấu thật</option><option value="lama">Nhanh: chỉ AI LaMa</option><option value="patch">Content-Aware: tạo kết cấu từ ảnh</option></select></label><button id="regen" class="ghost" title="Vẽ lại lần Generative Fill vừa rồi theo một phương án khác">↻ Phương án khác</button><span id="glbar"></span><button id="gencancel" class="ghost" hidden title="Dừng lần Generative Fill đang chạy (Esc)">✕ Hủy tạo sinh</button></span>
+  <span class="ogrp" id="og-fill"><label>Chế độ <select id="fillmode"><option value="sd">Tự động: AI tạo sinh giống ảnh thật (đẹp nhất)</option><option value="sdnew">Tạo mới: AI tưởng tượng lại vật bị che / mất</option><option value="auto">Xóa vật thể: LaMa + tạo kết cấu thật</option><option value="lama">Nhanh: chỉ AI LaMa</option><option value="patch">Content-Aware: tạo kết cấu từ ảnh</option></select></label><button id="regen" class="ghost" title="Vẽ lại lần Generative Fill vừa rồi theo một phương án khác">↻ Phương án khác</button><span id="glbar"></span><label class="chk" title="Bật: tô / khoanh một hay nhiều vùng trước, rồi bấm ✦ Tạo sinh (Enter). Tắt: buông tay là AI vẽ ngay."><input type="checkbox" id="gpre" checked> Chọn trước</label><button id="gencancel" class="ghost" hidden title="Dừng lần Generative Fill đang chạy (Esc)">✕ Hủy tạo sinh</button></span>
   <span class="ogrp" id="og-glass"><label>Màu vật liệu <input type="color" id="gcolor" value="#f5f5f5"></label></span>
   <span class="ogrp" id="og-brush"><label>Cỡ cọ <input type="range" id="bsize" min="0" max="100" value="35"><output id="o-bsize">35</output></label>
     <label><span id="bstrl">Cường độ</span> <input type="range" id="bstr" min="5" max="100" value="50"><output id="o-bstr">50</output></label></span>
@@ -57,6 +57,7 @@
       <div id="layer"><canvas id="cv"></canvas><canvas id="hi"></canvas><canvas id="ov"></canvas><div id="handle"></div></div>
       <div id="cursor"></div>
     </div>
+    <div id="gtask" hidden><span id="gtn"></span><span class="gth">⌥ bớt vùng</span><button id="gtgo" class="primary" title="AI tạo sinh cho mọi vùng đã chọn (Enter)">✦ Tạo sinh</button><button id="gtclr" class="ghost" title="Bỏ vùng chọn (Esc)">✕ Bỏ chọn</button></div>
     <div id="empty">
       <img src="logo.svg" alt="" width="64" height="64">
       <div class="big">Kéo thả ảnh chân dung vào đây</div>
