@@ -80,7 +80,7 @@ $('s-face').querySelector('.body').insertAdjacentHTML('afterbegin', '<div class=
 const SDEF = Object.fromEntries([...COLOR, ...PRO].map(s => [s[0], s]));
 const S = id => { const [, t, rows] = SDEF[id]; return sec(id, t, rows.map(row).join('')); };
 const RAW_ROWS = [['raw.exp', 'Phơi sáng RAW (EV)', -300, 300], ['raw.hl', 'Kéo lại vùng cháy sáng', 0, 100], ['raw.sh', 'Kéo lại vùng tối', 0, 100], ['raw.temp', 'Nhiệt độ màu (K)', 2000, 12000], ['raw.tint', 'Sắc thái RAW', -150, 150], ['raw.boost', 'Tương phản gốc (đường cong máy)', 0, 100], ['raw.nrL', 'Giảm nhiễu RAW (độ sáng)', 0, 100], ['raw.nrC', 'Giảm nhiễu RAW (màu)', 0, 100], ['raw.sharp', 'Làm nét khi rửa', 0, 100]];
-const LYIND = '<div class="lyind"><span>Đang chỉnh:</span><b class="lyname">Toàn ảnh</b><button class="lygo sm" title="Chọn lớp khác ở thẻ Lớp">Đổi lớp</button></div>';
+const LYIND = '<div class="lyind"><span>Đang chỉnh:</span><b class="lyname">Toàn ảnh</b><button class="lygo sm" title="Chọn lớp khác ở bảng Lớp">Đổi lớp</button></div>';
 // bánh xe màu: [khóa màu, khóa đậm nhạt, khóa độ sáng, tên]
 const WHEELS = [['shH', 'shS', 'shL', 'Vùng tối'], ['mdH', 'mdS', 'mdL', 'Trung tính'], ['hiH', 'hiS', 'hiL', 'Vùng sáng'], ['maH', 'maS', null, 'Tổng thể']];
 const hid = k => `<input type="range" class="hidk" id="${k}" data-k="${k}" min="0" max="${k.endsWith('H') ? 360 : 100}" value="0" hidden>`;
@@ -780,8 +780,8 @@ vp.addEventListener('pointerdown', e => {
   const [x, y] = rel(e); if (x < 0 || y < 0 || x > 1 || y > 1) return;
   if (tool === 'subject') { aiPick(e, x, y); return; }
   if (tool === 'cpick') { cePick(x, y); return; }
-  if (tool === 'lbrush') { const xx = im(); if (!xx.lmask?.[curLayer()?.id]) return toast('Hãy chọn một lớp cọ vẽ ở thẻ Lớp'); lstroke = { er: e.altKey, last: [x, y] }; lbrushDot(xx, x, y, e.altKey); lbrushMove(xx, x, y); return; }
-  if (tool === 'lgrad') { if (!curLayer()?.g) return toast('Hãy chọn một lớp gradient ở thẻ Lớp'); lgr = [x, y]; return; }
+  if (tool === 'lbrush') { const xx = im(); if (!xx.lmask?.[curLayer()?.id]) return toast('Hãy chọn một lớp cọ vẽ ở bảng Lớp'); lstroke = { er: e.altKey, last: [x, y] }; lbrushDot(xx, x, y, e.altKey); lbrushMove(xx, x, y); return; }
+  if (tool === 'lgrad') { if (!curLayer()?.g) return toast('Hãy chọn một lớp gradient ở bảng Lớp'); lgr = [x, y]; return; }
   if (tool === 'pen') { penDown(e, x, y); return; }
   if (tool === 'crop') { cropDown(e, x, y); return; }
   if (tool === 'wand') { wandAt(x, y, e.altKey ? 'sub' : 'add'); return; }
@@ -982,6 +982,7 @@ addEventListener('keydown', e => {
   if (k === 'x' && (tool === 'maskadd' || tool === 'masksub')) return setTool(tool === 'maskadd' ? 'masksub' : 'maskadd');
   if (k === 'q') { maskView = !maskView; $('vshow').checked = maskView; toast(maskView ? 'Đang hiện lớp đỏ vùng nền (Q để tắt)' : 'Đã tắt lớp đỏ'); return req(); }
   if (k === 'f') { document.body.classList.toggle('nopanel'); setTimeout(() => fitted ? fit() : scheduleHi(), 50); return; }
+  if (k === 'l' && !e.shiftKey) return lpShow(document.body.classList.contains('lpoff'));
   if (k === 'escape' && cropEd) return cropCancel();
   if (k === 'escape' && mstroke?.kind === 'plasso') { mstroke = null; return reqOv(); }
   if (k === 'escape' && patchSt) { patchSt = null; return reqOv(); }
@@ -1041,6 +1042,20 @@ async function texFill(out, full, X0, Y0, cw, ch, maskC, haveInit) {
   if (!any) return;
   const rgba = sg.getImageData(0, 0, pw, ph).data, tr = [rgba.buffer, mask.buffer]; if (ini) tr.push(ini.buffer);
   const r = await fillW.call({ rgba: rgba.buffer, w: pw, h: ph, mask: mask.buffer, init: ini ? ini.buffer : null, quality: 2 }, tr);
+  const rc = mkC(pw, ph); rc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.rgba), pw, ph), 0, 0);
+  const piece = mkC(cw, ch), pg = piece.getContext('2d'); pg.imageSmoothingQuality = 'high'; pg.drawImage(rc, 0, 0, cw, ch);
+  pg.globalCompositeOperation = 'destination-in'; pg.drawImage(soft(maskC, 0, 0, cw, ch, cw, ch, Math.max(1, cw / 600)), 0, 0);
+  out.getContext('2d').drawImage(piece, 0, 0); status('');
+}
+// đắp chi tiết thật (hạt, gân, mép sắc) từ ảnh xung quanh lên vùng AI tạo sinh đã vẽ — xem detail() trong fill-worker.js
+async function detailFill(out, full, X0, Y0, cw, ch, maskC) {
+  const s = Math.min(1, Math.sqrt(4e6 / (cw * ch))), pw = Math.max(8, Math.round(cw * s)), ph = Math.max(8, Math.round(ch * s));
+  const grab = (c, sx, sy) => { const t = mkC(pw, ph), g = t.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, sx, sy, cw, ch, 0, 0, pw, ph); return g.getImageData(0, 0, pw, ph).data; };
+  const rgba = grab(full, X0, Y0), guide = grab(out, 0, 0);
+  const mc = mkC(pw, ph), mg = mc.getContext('2d', { willReadFrequently: true }); mg.drawImage(maskC, 0, 0, cw, ch, 0, 0, pw, ph);
+  const md = mg.getImageData(0, 0, pw, ph).data, mask = new Uint8Array(pw * ph); let any = 0; for (let i = 0; i < mask.length; i++) if (md[i * 4 + 3] > 8 && md[i * 4] > 8) { mask[i] = 1; any++; }
+  if (!any) return; status('Đang đắp chi tiết thật…');
+  const r = await fillW.call({ rgba: rgba.buffer, guide: guide.buffer, w: pw, h: ph, mask: mask.buffer, sig: sdc().dsig }, [rgba.buffer, guide.buffer, mask.buffer]);
   const rc = mkC(pw, ph); rc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.rgba), pw, ph), 0, 0);
   const piece = mkC(cw, ch), pg = piece.getContext('2d'); pg.imageSmoothingQuality = 'high'; pg.drawImage(rc, 0, 0, cw, ch);
   pg.globalCompositeOperation = 'destination-in'; pg.drawImage(soft(maskC, 0, 0, cw, ch, cw, ch, Math.max(1, cw / 600)), 0, 0);
@@ -1128,7 +1143,7 @@ function deghost(out, full, X0, Y0, cw, ch, maskC) {
   for (let i = 0; i < D.length; i += 4) { const w = mm[i + 3] / 255; if (w > .001) for (let c = 0; c < 3; c++) D[i + c] += (dd[i + c] - 128) * w; }
   g.putImageData(A, 0, 0);
 }
-const SDC = { ctx: 1.6, smax: Infinity, refine: 0, rctx: 1.3, mblur: 3, steps: 14, guidance: 5, strength: .62, init: 'lama', kind: 'remove', /* xóa vật: lời dặn riêng "chỉ vẽ tiếp nền" + bớt sáng tác → không bịa que gỗ, chai lọ, bóng mờ */ cm: true, lc: true, tex: true, dg: true, grain: true };
+const SDC = { ctx: 1.6, smax: Infinity, det: true, /* đắp chi tiết thật */ tile: 1, tscale: 1.6, tctx: 1.25, tstr: .7, tlc: true, tlcb: 14, dsig: 2.5, /* lượt 2 vẽ chi tiết theo ô */ refine: 0, rctx: 1.3, mblur: 3, steps: 14, guidance: 5, strength: .62, init: 'lama', kind: 'remove', /* xóa vật: lời dặn riêng "chỉ vẽ tiếp nền" + bớt sáng tác → không bịa que gỗ, chai lọ, bóng mờ */ cm: true, lc: true, tex: true, dg: true, grain: true };
 const sdc = () => ({ ...SDC, ...(window.__sdCfg || {}) }); // window.__sdCfg: chỉ dùng khi đo thử
 // AI có tự vẽ thêm vật lạ không: so ảnh AI với bản nháp đã xóa vật (bố cục đúng) ở cỡ nhỏ.
 // Trả về tỉ lệ phần vùng vá có hình khối khác hẳn bản nháp (bóng lá, gờ gỗ, vật mới…) — 0 = khớp hoàn toàn.
@@ -1175,7 +1190,7 @@ async function sdFill(out, full, X0, Y0, cw, ch, maskC, seed, strength = .5, ini
     sgc.putImageData(A, 0, 0); }
   const inv = lc ? inventScore(sc, lc, md.data) : 0; window.__sdLog?.push(inv);
   if (lc && C.lc) { // màu & sáng tối tổng thể theo ảnh nháp (đúng màu thật), chi tiết nhỏ theo SD (như ảnh chụp) → không lệch màu
-    const bl = c => { const t = mkC(512, 512), g = t.getContext('2d', { willReadFrequently: true }); g.filter = 'blur(6px)'; g.drawImage(c, 0, 0); return g.getImageData(0, 0, 512, 512).data; };
+    const bl = c => { const t = mkC(512, 512), g = t.getContext('2d', { willReadFrequently: true }); g.filter = `blur(${C.lcb || 6}px)`; g.drawImage(c, 0, 0); return g.getImageData(0, 0, 512, 512).data; };
     const bs = bl(sc), bL = bl(lc), A = sgc.getImageData(0, 0, 512, 512), M = bl(m5); // mặt nạ làm mềm → không lộ đường viền
     for (let i = 0; i < A.data.length; i += 4) { const w = M[i] / 255; if (w > .01) for (let c = 0; c < 3; c++) A.data[i + c] += (bL[i + c] - bs[i + c]) * w; }
     sgc.putImageData(A, 0, 0);
@@ -1191,7 +1206,32 @@ async function sdFill(out, full, X0, Y0, cw, ch, maskC, seed, strength = .5, ini
     if (sd > .5) for (let i = 0; i < D.length; i += 4) { const z = (Math.random() + Math.random() + Math.random() - 1.5) * sd * 1.4; D[i] += z; D[i + 1] += z; D[i + 2] += z; }
     bg.putImageData(gd, 0, 0);
   }
-  out.getContext('2d').drawImage(big, SX - X0, SY - Y0);
+  if (C.clip) { const t = mkC(cw, ch), tg = t.getContext('2d'); tg.drawImage(big, SX - X0, SY - Y0); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(C.clip, 0, 0); out.getContext('2d').drawImage(t, 0, 0); } // chỉ dán phần ô đang vẽ (mép mềm)
+  else out.getContext('2d').drawImage(big, SX - X0, SY - Y0);
+}
+// Lượt 2 — vẽ lại CHI TIẾT theo từng ô: lượt 1 nhìn cả vùng rộng ở 512 điểm (hiểu bố cục) nên vùng xóa lớn bị phóng to → mờ nhòe, "giả".
+// Chia vùng xóa thành các ô nhỏ chồng mép, mỗi ô AI vẽ lại ở gần độ phân giải thật; màu & mảng lớn giữ theo lượt 1 nên không đổi bố cục.
+async function refineTiles(out, full, X0, Y0, cw, ch, maskC, seed, C) {
+  const mk = maskC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cw, ch).data; let a = cw, b = ch, c = -1, d = -1;
+  for (let y = 0; y < ch; y += 2) for (let x = 0; x < cw; x += 2) if (mk[(y * cw + x) * 4] > 20) { if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > d) d = y; }
+  if (c < 0) return; const bw = c - a + 1, bh = d - b + 1, L = Math.max(bw, bh);
+  const T = Math.round(512 * C.tscale / C.tctx); if (L * C.ctx / 512 < C.tscale * 1.35) return; // vùng nhỏ: lượt 1 đã đủ nét
+  const nx = Math.max(1, Math.ceil((bw - T * .25) / (T * .75))), ny = Math.max(1, Math.ceil((bh - T * .25) / (T * .75)));
+  const tw = Math.min(bw, T), th = Math.min(bh, T), F = Math.round(T * .1);
+  const f2 = mkC(full.width, full.height), fg = f2.getContext('2d'); fg.drawImage(full, 0, 0); fg.drawImage(out, X0, Y0); // ảnh đã xóa vật ở lượt 1 làm bối cảnh
+  let k = 0; const tot = nx * ny;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const tx = Math.round(a + (nx > 1 ? (bw - tw) * i / (nx - 1) : (bw - tw) / 2)), ty = Math.round(b + (ny > 1 ? (bh - th) * j / (ny - 1) : (bh - th) / 2));
+    const hm = mkC(cw, ch), hg = hm.getContext('2d'); hg.drawImage(maskC, 0, 0); hg.globalCompositeOperation = 'destination-in'; hg.fillStyle = '#fff'; hg.fillRect(tx, ty, tw, th);
+    const any = hg.getImageData(tx, ty, tw, th).data; let on = false; for (let q = 0; q < any.length; q += 64) if (any[q] > 20 && any[q + 3] > 20) { on = true; break; } if (!on) continue;
+    const sm = mkC(cw, ch), smg = sm.getContext('2d'); smg.filter = `blur(${F / 2}px)`; smg.fillStyle = '#fff'; // ô mép mềm, nằm gọn trong ô vẽ
+    smg.fillRect(tx + (tx > a ? F : -F), ty + (ty > b ? F : -F), tw - (tx > a ? F : -F) - (tx + tw < c ? F : -F), th - (ty > b ? F : -F) - (ty + th < d ? F : -F)); smg.filter = 'none';
+    smg.globalCompositeOperation = 'destination-in'; smg.drawImage(maskC, 0, 0);
+    status(`AI đang vẽ chi tiết… ${++k}/${tot}`);
+    const ic = mkC(cw, ch); ic.getContext('2d').drawImage(out, 0, 0);
+    await sdFill(out, f2, X0, Y0, cw, ch, hm, seed + 13 + k, C.tstr, ic, { ctx: C.tctx, clip: sm, tex: false, lc: C.tlc, lcb: C.tlcb });
+    fg.drawImage(out, X0, Y0);
+  }
 }
 // có đáng vẽ lại chi tiết không: khung lượt 1 lớn hơn khung sát vùng vá ≥ 1,3 lần (tức là lượt 1 bị thu nhỏ nhiều)
 async function needRefine(full, X0, Y0, cw, ch, maskC, C) {
@@ -1212,7 +1252,9 @@ async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Mat
     // Lượt 2 — vẽ lại chi tiết: lượt 1 nhìn khung rộng (hiểu bối cảnh) nên vùng vá chỉ được ít điểm ảnh → mờ, giả.
     // Cắt sát vùng vá cho AI vẽ lại ở độ phân giải cao hơn, giữ bố cục & màu của lượt 1.
     if (C.refine > 0 && await needRefine(full, X0, Y0, cw, ch, maskC, C)) { const ic = mkC(cw, ch); ic.getContext('2d').drawImage(out, 0, 0); await sdFill(out, full, X0, Y0, cw, ch, maskC, seed + 7, C.refine, ic, { ctx: C.rctx }); }
+    if (mode === 'sd' && C.tile) await refineTiles(out, full, X0, Y0, cw, ch, maskC, seed, C);
     status(''); if (mode === 'sd' && C.dg) deghost(out, full, X0, Y0, cw, ch, maskC);
+    if (mode === 'sd' && C.det) await detailFill(out, full, X0, Y0, cw, ch, maskC);
     const patch = mkC(cw, ch), ptg = patch.getContext('2d'); ptg.drawImage(out, 0, 0); ptg.globalCompositeOperation = 'destination-in'; ptg.drawImage(soft(maskC, 0, 0, cw, ch, cw, ch, Math.max(1.5, cw / 500)), 0, 0);
     return { t: 'patch', x0: X0 / full.width, y0: Y0 / full.height, x1: (X0 + cw) / full.width, y1: (Y0 + ch) / full.height, bmp: patch };
   }
@@ -1393,6 +1435,7 @@ function glUI() {
   const x = im(), ops = glOps(x), box = $('gllist'), bar = $('glbar');
   if (box) {
     $('s-gen').hidden = !ops.length;
+    $('lpn').textContent = ops.length || '';
     box.innerHTML = ops.map((op, i) => `<div class="glrow ${op.off ? 'off' : ''}" data-i="${i}"><div class="glh"><button data-a="eye" class="sm" title="Ẩn / hiện lớp">${op.off ? '◌' : '●'}</button><span class="lname">${op.gl.copy ? '⧉' : '✦'} ${op.gl.name}</span>${op.gl.copy ? '<button data-a="mv" class="sm" title="Dời / phóng to thu nhỏ lớp">✥</button>' : '<button data-a="more" class="sm" title="Tạo thêm 3 phương án cho lớp này">↻</button>'}<button data-a="del" class="sm" title="Xóa lớp">✕</button></div><div class="glvs">${glThumbs(op)}</div></div>`).reverse().join('');
     box.querySelectorAll('.glrow').forEach(r => { const op = ops[+r.dataset.i]; glPaint(r, op); r.onclick = e => { const a = e.target.closest('button')?.dataset.a, v = e.target.closest('canvas.glv'); if (a === 'eye') glEye(x, op); else if (a === 'del') glDel(x, op); else if (a === 'more') glMore(x, op); else if (a === 'mv') lyEditOn(op); else if (v) glPick(x, op, +v.dataset.v); }; });
   }
@@ -1482,7 +1525,7 @@ async function gselLayer() {
     g.drawImage(G.c, X0 / W * G.c.width, Y0 / H * G.c.height, cw / W * G.c.width, ch / H * G.c.height, 0, 0, cw, ch);
     x.lyN = (x.lyN || 0) + 1; const id = 'c' + Date.now().toString(36);
     const op = { t: 'patch', x0: X0 / W, y0: Y0 / H, x1: X1 / W, y1: Y1 / H, bmp, sel: 0, g: ++group, gl: { id, name: 'Lớp ' + x.lyN, copy: true, vars: [bmp], sc: [], n: 1 } };
-    x.gsel = null; addOp(op); commit(x, 'Tách lớp từ vùng chọn'); document.querySelector('nav.tabs button[data-t="layers"], .tabs [data-t=layers]')?.click(); lyEditOn(op);
+    x.gsel = null; addOp(op); commit(x, 'Tách lớp từ vùng chọn'); lpShow(true); lyEditOn(op);
     toast(`Đã tách thành “${op.gl.name}” — kéo để dời, kéo góc để phóng to / thu nhỏ`);
   } catch (err) { console.error(err); toast('Không tách được lớp: ' + err.message); }
   status('');
@@ -2272,7 +2315,7 @@ function lgradSet(x, a, b) { const L = curLayer(x); if (!L?.g) return; if (L.g.t
 function drawLayerGuides(x) {
   const L = curLayer(x); if (!L) return; const W = ov.width, H = ov.height, lw = Math.max(1.5, W / 700);
   if ($('ly-show').checked) { const w = W >> 1, h = H >> 1, Wt = E.layerWeight({ width: w, height: h, data: lowData(x, w, h) }, L, x.lmask?.[L.id]), t = mkC(w, h), g = t.getContext('2d'), id = g.createImageData(w, h); for (let j = 0; j < Wt.length; j++) { const o = j * 4; id.data[o] = 255; id.data[o + 1] = 40; id.data[o + 2] = 60; id.data[o + 3] = Wt[j] * 150; } g.putImageData(id, 0, 0); octx.drawImage(t, 0, 0, W, H); }
-  if (!L.g || (tool !== 'lgrad' && !$('p-layers').classList.contains('on'))) return;
+  if (!L.g || (tool !== 'lgrad' && document.body.classList.contains('lpoff'))) return;
   octx.save(); octx.lineWidth = lw; octx.strokeStyle = '#fff'; octx.shadowColor = '#000'; octx.shadowBlur = 3; octx.setLineDash([lw * 5, lw * 4]);
   if (L.g.t === 'lin') { const [ax, ay] = [L.g.a[0] * W, L.g.a[1] * H], [bx, by] = [L.g.b[0] * W, L.g.b[1] * H], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l * W, ny = dx / l * W;
     for (const [px, py] of [[ax, ay], [bx, by]]) { octx.beginPath(); octx.moveTo(px - nx, py - ny); octx.lineTo(px + nx, py + ny); octx.stroke(); } octx.setLineDash([]); octx.beginPath(); octx.moveTo(ax, ay); octx.lineTo(bx, by); octx.stroke(); }
@@ -2330,7 +2373,12 @@ $('paste').onclick = () => { if (!clip) return; const t = images.filter(y => y.s
 
 setTool('move'); renderList(); renderTiles(); bgUI(); histUI(); fillAll();
 { const t = store.get('mira.tab', 'light'); document.querySelector(`.tabs [data-t=${t}]`)?.click(); }
-document.querySelectorAll('.lygo').forEach(b => b.onclick = () => document.querySelector('.tabs [data-t=layers]').click());
+document.querySelectorAll('.lygo').forEach(b => b.onclick = () => lpShow(true, true));
+// bảng Lớp riêng (cột cạnh bảng chỉnh): gập/mở bằng nút hoặc phím L, nhớ trạng thái
+function lpShow(on, flash) { document.body.classList.toggle('lpoff', !on); store.set('mira.lp', on ? 1 : 0); setTimeout(() => { fitted ? fit() : scheduleHi(); req(); }, 30);
+  if (flash && on) { const p = $('lpanel'); p.classList.add('flash'); setTimeout(() => p.classList.remove('flash'), 700); } }
+$('lptog').onclick = () => lpShow(true); $('lpclose').onclick = () => lpShow(false);
+if (!store.get('mira.lp', 1)) document.body.classList.add('lpoff');
 loadAI().catch(err => { console.error(err); toast('Không tải được AI: ' + err.message); });
 startI18n();
 sesRestore().finally(() => { sesReady = true; sesSoon(); });

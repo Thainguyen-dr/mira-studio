@@ -115,8 +115,44 @@ function fill(rgba, w, h, holeMask, init, quality) {
   return out;
 }
 
+// Đắp CHI TIẾT THẬT lên vùng AI đã vẽ: AI tạo sinh dựng đúng bố cục & màu nhưng ở độ phân giải thấp nên mờ, lem.
+// Tách ảnh thành 2 tầng: mảng màu (mờ) + chi tiết (hạt, gân, mép sắc). Với mỗi chỗ trong vùng vẽ, tìm chỗ ẢNH THẬT
+// có mảng màu giống nhất (PatchMatch ở nửa độ phân giải cho nhanh), rồi lấy tầng chi tiết thật ở đó đắp lên mảng màu của AI.
+function blur3(a, w, h, sg) {
+  const r = Math.max(1, Math.round(Math.sqrt(12 * sg * sg / 3 + 1) / 2 - .5)), o = new Float32Array(a.length), t = new Float32Array(w * h), c1 = new Float32Array(w * h);
+  for (let c = 0; c < 3; c++) {
+    for (let k = 0; k < w * h; k++) c1[k] = a[k * 3 + c];
+    for (let pass = 0; pass < 3; pass++) {
+      for (let y = 0; y < h; y++) { const q = y * w; let s = 0; for (let i = -r; i <= r; i++) s += c1[q + Math.min(w - 1, Math.max(0, i))]; for (let x = 0; x < w; x++) { t[q + x] = s / (2 * r + 1); s += c1[q + Math.min(w - 1, x + r + 1)] - c1[q + Math.max(0, x - r)]; } }
+      for (let x = 0; x < w; x++) { let s = 0; for (let i = -r; i <= r; i++) s += t[Math.min(h - 1, Math.max(0, i)) * w + x]; for (let y = 0; y < h; y++) { c1[y * w + x] = s / (2 * r + 1); s += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x]; } }
+    }
+    for (let k = 0; k < w * h; k++) o[k * 3 + c] = c1[k];
+  }
+  return o;
+}
+function detail(rgba, guide, w, h, hole, sig = 2.5) {
+  const n = w * h, O = new Float32Array(n * 3), G = new Float32Array(n * 3);
+  for (let k = 0; k < n; k++) for (let c = 0; c < 3; c++) { O[k * 3 + c] = rgba[k * 4 + c]; G[k * 3 + c] = hole[k] ? guide[k * 4 + c] : rgba[k * 4 + c]; }
+  const LO = blur3(O, w, h, sig), LG = blur3(G, w, h, sig);
+  // nửa độ phân giải: ảnh mảng màu (vùng vẽ lấy theo AI), mặt nạ nới rộng để không lấy nhầm chi tiết của chính vật đã xóa
+  const W = w >> 1, H = h >> 1, F = new Float32Array(W * H * 3), m = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const j = y * W + x; let hv = 0; for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const k = (y * 2 + dy) * w + x * 2 + dx; if (hole[k]) hv = 1; for (let c = 0; c < 3; c++) F[j * 3 + c] += .25 * (hole[k] ? LG : LO)[k * 3 + c]; } m[j] = hv; }
+  const mm = dilate(m, W, H, 3), nnf = solveLevel({ img: F, w: W, h: H, mask: mm }, null, 4, 2, false);
+  self.postMessage({ progress: .9 });
+  const out = new Uint8ClampedArray(n * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; out[k * 4 + 3] = 255;
+    if (!hole[k]) { for (let c = 0; c < 3; c++) out[k * 4 + c] = rgba[k * 4 + c]; continue; }
+    const j = Math.min(H - 1, y >> 1) * W + Math.min(W - 1, x >> 1), s = nnf[j];
+    if (s < 0) { for (let c = 0; c < 3; c++) out[k * 4 + c] = G[k * 3 + c]; continue; }
+    const sx = Math.min(w - 1, (s % W) * 2 + (x & 1)), sy = Math.min(h - 1, ((s / W) | 0) * 2 + (y & 1)), q = sy * w + sx;
+    for (let c = 0; c < 3; c++) out[k * 4 + c] = LG[k * 3 + c] + (O[q * 3 + c] - LO[q * 3 + c]);
+  }
+  return out;
+}
+
 self.onmessage = ({ data: m }) => {
   try {
+    if (m.guide) { const t0 = performance.now(), out = detail(new Uint8ClampedArray(m.rgba), new Uint8ClampedArray(m.guide), m.w, m.h, new Uint8Array(m.mask), m.sig || 2.5); self.postMessage({ id: m.id, ok: true, rgba: out.buffer, ms: performance.now() - t0 }, [out.buffer]); return; }
     const t0 = performance.now(), out = fill(new Uint8ClampedArray(m.rgba), m.w, m.h, new Uint8Array(m.mask), m.init ? new Uint8ClampedArray(m.init) : null, m.quality || 1);
     self.postMessage({ id: m.id, ok: true, rgba: out.buffer, ms: performance.now() - t0 }, [out.buffer]);
   } catch (err) { self.postMessage({ id: m.id, ok: false, error: String(err?.message || err) }); }

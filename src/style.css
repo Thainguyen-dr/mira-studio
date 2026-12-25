@@ -332,3 +332,22 @@ dialog.fb textarea,dialog.fb input[type=text]{width:100%;box-sizing:border-box;b
 #flyout button{display:flex;flex-direction:row;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;font-size:12.5px;color:var(--ink);justify-content:flex-start}#flyout button.on{background:color-mix(in srgb,var(--acc) 22%,transparent)}#flyout kbd{margin-left:auto;opacity:.5;font-size:11px}
 #list li .th{position:relative}#list li .rm{position:absolute;top:2px;right:2px;width:18px;height:18px;padding:0;border-radius:9px;background:#000b;color:#fff;font-size:10px;line-height:1;border:1px solid #fff4;opacity:0;transition:opacity .12s;z-index:2}#list li:hover .rm{opacity:1}#list li .rm:hover{background:#e5484d}
 .lgrp{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}.lgrp button{flex:1 1 auto;height:26px;font-size:11.5px;padding:0 8px}#luts .tile[hidden]{display:none}
+
+/* ===== 1.4.3 — bảng Lớp tách riêng thành một cột (luôn thấy, gập/mở được) ===== */
+main{grid-template-columns:62px minmax(0,1fr) 286px 392px}
+body.lpoff main{grid-template-columns:62px minmax(0,1fr) 40px 392px}
+body.nopanel main{grid-template-columns:0 minmax(0,1fr) 0 0}
+body.nopanel #lpanel{display:none}
+#lpanel{background:var(--p1);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.lphead{display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;height:40px;border-bottom:1px solid var(--line);flex:none}
+.lphead svg,#lptog svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.lphead b{flex:1;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.lphead button{width:28px;height:28px;padding:0;font-size:16px}
+#p-layers{flex:1;overflow-y:auto;padding:4px 0 30px;min-height:0}
+#p-layers::-webkit-scrollbar{width:8px}#p-layers::-webkit-scrollbar-thumb{background:var(--p3);border-radius:4px;border:2px solid var(--p1)}
+#lptog{display:none;flex-direction:column;align-items:center;gap:4px;margin:8px 4px;padding:8px 0;height:auto;border:0;border-radius:8px;background:none;color:var(--mute);font-size:9.5px;position:relative}
+#lptog:hover{color:var(--ink);background:var(--p2)}
+#lptog i{font-style:normal;min-width:16px;height:16px;line-height:16px;border-radius:8px;background:var(--acc);color:#fff;font-size:9.5px;padding:0 3px}#lptog i:empty{display:none}
+body.lpoff #lptog{display:flex}body.lpoff .lphead,body.lpoff #p-layers{display:none}
+#lpanel.flash{box-shadow:inset 0 0 0 2px var(--acc);transition:box-shadow .2s}
+#lpanel .lbtns.l3{grid-template-columns:1fr 1fr}#lpanel .lbtns.l3 button{font-size:11.5px}
