@@ -1207,22 +1207,27 @@ async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Mat
   }
   const out = mkC(cw, ch), og = out.getContext('2d', { willReadFrequently: true }); og.drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch);
   if (mode !== 'patch') {
-  // LaMa nhìn CẢ vùng một lần (bố cục liền mạch, không ranh giới ô); chi tiết độ phân giải gốc do bước tổng hợp kết cấu vẽ sau
-  const T = mode === 'lama' ? Math.min(1024, Math.max(cw, ch)) : Math.max(cw, ch), nx = Math.ceil(cw / T), ny = Math.ceil(ch / T);
-  const tiles = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const tx = Math.min(i * T, Math.max(0, cw - T)), ty = Math.min(j * T, Math.max(0, ch - T)); tiles.push([tx, ty, Math.min(T, cw), Math.min(T, ch)]); }
-  for (const [tx, ty, tw, th] of tiles) {
-    // mặt nạ 512 (nới rộng nhẹ để AI lấy cả viền nốt)
-    const m5 = mkC(512, 512), mg = m5.getContext('2d', { willReadFrequently: true }); mg.fillStyle = '#000'; mg.fillRect(0, 0, 512, 512); mg.filter = 'blur(2px)'; mg.drawImage(maskC, tx, ty, tw, th, 0, 0, 512, 512);
+  // LaMa nhìn MỘT khung vuông đặt giữa vùng cần xóa (≈1,8 lần vật, lấy cả ảnh ngoài khung cắt làm bối cảnh).
+  // Không chia ô: chia ô làm vùng xóa chạm mép ô → AI vẽ ra mảng xám lấm tấm + đường nối, rồi màu xám đó lan sang bước tạo sinh (mờ đục).
+  const mk = maskC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cw, ch).data; let a = cw, b = ch, c = -1, d = -1;
+  for (let y = 0; y < ch; y += 2) for (let xx = 0; xx < cw; xx += 2) if (mk[(y * cw + xx) * 4] > 20) { if (xx < a) a = xx; if (xx > c) c = xx; if (y < b) b = y; if (y > d) d = y; }
+  if (c >= 0) {
+    const FW = full.width, FH = full.height, Lm = Math.max(c - a, d - b) + 3, S = Math.min(Math.max(FW, FH), Math.max(Math.round(Lm * 1.8), 384));
+    const cx = X0 + (a + c) / 2, cy = Y0 + (b + d) / 2, SX = Math.round(Math.min(Math.max(0, cx - S / 2), Math.max(0, FW - S))), SY = Math.round(Math.min(Math.max(0, cy - S / 2), Math.max(0, FH - S)));
+    const sw = Math.min(S, FW), sh = Math.min(S, FH), kx = 512 / sw, ky = 512 / sh, dx = (X0 - SX) * kx, dy = (Y0 - SY) * ky, dw = cw * kx, dh = ch * ky;
+    // mặt nạ 512 (nới rộng nhẹ để AI lấy cả viền vật)
+    const m5 = mkC(512, 512), mg = m5.getContext('2d', { willReadFrequently: true }); mg.fillStyle = '#000'; mg.fillRect(0, 0, 512, 512); mg.filter = 'blur(2px)'; mg.drawImage(maskC, dx, dy, dw, dh);
     const md = mg.getImageData(0, 0, 512, 512).data, mask = new Uint8Array(512 * 512); let any = 0;
-    for (let i = 0; i < mask.length; i++) if (md[i * 4] > 12 || md[i * 4 + 3] > 12 && md[i * 4] > 12) { mask[i] = 255; any++; }
-    if (!any) continue;
-    const s5 = mkC(512, 512), sg = s5.getContext('2d', { willReadFrequently: true }); sg.imageSmoothingQuality = 'high'; sg.drawImage(out, tx, ty, tw, th, 0, 0, 512, 512);
-    const res = await window.native.inpaint(sg.getImageData(0, 0, 512, 512).data, mask);
-    const r5 = mkC(512, 512); r5.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(res.buffer || res), 512, 512), 0, 0);
-    // chỉ dán phần trong mặt nạ (làm mềm viền) lên ảnh
-    const piece = mkC(tw, th), pg = piece.getContext('2d'); pg.imageSmoothingQuality = 'high'; pg.drawImage(r5, 0, 0, tw, th);
-    pg.globalCompositeOperation = 'destination-in'; pg.drawImage(soft(maskC, tx, ty, tw, th, tw, th, Math.max(1, tw / 512)), 0, 0);
-    og.drawImage(piece, tx, ty);
+    for (let i = 0; i < mask.length; i++) if (md[i * 4] > 12) { mask[i] = 255; any++; }
+    if (any) {
+      const s5 = mkC(512, 512), sg = s5.getContext('2d', { willReadFrequently: true }); sg.imageSmoothingQuality = 'high'; sg.drawImage(full, SX, SY, sw, sh, 0, 0, 512, 512); sg.drawImage(out, dx, dy, dw, dh);
+      const res = await window.native.inpaint(sg.getImageData(0, 0, 512, 512).data, mask);
+      const r5 = mkC(512, 512); r5.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(res.buffer || res), 512, 512), 0, 0);
+      // chỉ dán phần trong mặt nạ (làm mềm viền) lên ảnh
+      const piece = mkC(cw, ch), pg = piece.getContext('2d'); pg.imageSmoothingQuality = 'high'; pg.drawImage(r5, SX - X0, SY - Y0, sw, sh);
+      pg.globalCompositeOperation = 'destination-in'; pg.drawImage(soft(maskC, 0, 0, cw, ch, cw, ch, Math.max(1, Math.max(cw, ch) / 700)), 0, 0);
+      og.drawImage(piece, 0, 0);
+    }
   }
   }
   if (mode !== 'lama') await texFill(out, full, X0, Y0, cw, ch, maskC, mode === 'auto');
