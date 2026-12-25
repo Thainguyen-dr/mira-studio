@@ -13,6 +13,8 @@ import UniformTypeIdentifiers
 
 let POS: [Int32] = [49406, 320, 1400, 3027, 1125, 267, 16157, 267, 3288, 5799, 267, 8157, 4353, 267, 12609, 3288, 16505, 267, 29373] // "a high quality photo, realistic, natural lighting, sharp focus, detailed natural texture, seamless"
 let NEG: [Int32] = [49406, 21977, 267, 1042, 3027, 267, 561, 6528, 267, 23781, 775, 267, 4160, 267, 2505, 2110, 267, 5750, 267, 9189, 267, 6481, 267, 6177, 267, 7651, 267, 3086, 267, 6052, 267, 30249, 267, 28992, 671, 267, 4231, 13770] // "blurry, low quality, deformed, … extra objects"
+let POS_R: [Int32] = [49406, 320, 1125, 539, 550, 7893, 10709, 5994, 267, 2586, 997, 267, 29373, 38964, 539, 518, 12544, 7744, 267, 16157, 267, 3288, 16505] // xóa vật: "a photo of an empty plain background, nothing there, seamless continuation of the surrounding surface, realistic, natural texture"
+let NEG_R: [Int32] = [49406, 21977, 267, 1042, 3027, 267, 561, 6528, 267, 23781, 775, 267, 4160, 267, 2505, 2110, 267, 5750, 267, 9189, 267, 6481, 267, 6177, 267, 7651, 267, 3086, 267, 6052, 267, 30249, 267, 28992, 671, 267, 14115, 267, 4987, 267, 10016, 267, 7998, 267, 8170, 267, 2489, 267, 30991, 267, 5999, 267, 19208, 267, 9798, 267, 2292, 267, 2533, 267, 4668, 267, 2063, 267, 7068, 267, 7108, 267, 19017, 267, 4231, 13770] // NEG + "object, stick, sticks, branch, pole, door, plank, tool, debris, trash, sign, person, animal, box, shadow, ghost, transparent" (xóa vật: cấm vẽ vật mới)
 let N = 512, L = 64, LP = L * L
 
 func say(_ d: [String: Any]) {
@@ -64,7 +66,7 @@ let dir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "."
 let cfg = MLModelConfiguration()
 switch ProcessInfo.processInfo.environment["MIRA_CU"] ?? "gpu" { case "ane": cfg.computeUnits = .cpuAndNeuralEngine; case "all": cfg.computeUnits = .all; case "cpu": cfg.computeUnits = .cpuOnly; default: cfg.computeUnits = .cpuAndGPU }
 func load(_ n: String) throws -> MLModel { try MLModel(contentsOf: URL(fileURLWithPath: dir).appendingPathComponent(n + ".mlmodelc"), configuration: cfg) }
-let unet: MLModel, vaeE: MLModel, vaeD: MLModel, ctxEmb: MLMultiArray
+let unet: MLModel, vaeE: MLModel, vaeD: MLModel, ctxEmb: MLMultiArray, ctxRem: MLMultiArray
 do {
   let te = try load("TextEncoder")
   func embed(_ ids: [Int32]) throws -> [Float] {
@@ -72,9 +74,10 @@ do {
     for i in 0..<77 { p[i] = Float(i < ids.count ? ids[i] : 49407) }
     return floats(try run(te, ["input_ids": a]).featureValue(for: "last_hidden_state")!.multiArrayValue!) // [1,77,768]
   }
-  let u = try embed(NEG), c = try embed(POS)
   // UNet cần [2, 768, 1, 77]: lô 0 = câu phủ định, lô 1 = câu mô tả
-  ctxEmb = f16([2, 768, 1, 77]) { p in for b in 0..<2 { let e = b == 0 ? u : c; for t in 0..<77 { for d in 0..<768 { p[b * 768 * 77 + d * 77 + t] = Float16(e[t * 768 + d]) } } } }
+  func pair(_ n: [Int32], _ q: [Int32]) throws -> MLMultiArray { let u = try embed(n), c = try embed(q)
+    return f16([2, 768, 1, 77]) { p in for b in 0..<2 { let e = b == 0 ? u : c; for t in 0..<77 { for d in 0..<768 { p[b * 768 * 77 + d * 77 + t] = Float16(e[t * 768 + d]) } } } } }
+  ctxEmb = try pair(NEG, POS); ctxRem = try pair(NEG_R, POS_R) // ctxRem: xóa vật — chỉ vẽ tiếp nền xung quanh, không bịa vật mới
   unet = try load("Unet"); vaeE = try load("VAEEncoder"); vaeD = try load("VAEDecoder")
 } catch { say(["ready": false, "error": "\(error)"]); exit(1) }
 
@@ -110,7 +113,7 @@ func inpaint(_ j: [String: Any]) throws -> Int {
       for i in 0..<LP { p[o + 4 * LP + i] = Float16(m64[i]) }
       for c in 0..<4 { for i in 0..<LP { p[o + (5 + c) * LP + i] = Float16(mlat[c * LP + i] * 0.18215) } } } }
     let tt = f16([2]) { p in p[0] = Float16(Float(t)); p[1] = Float16(Float(t)) }
-    let eps2 = floats(try run(unet, ["sample": sample, "timestep": tt, "encoder_hidden_states": ctxEmb]).featureValue(for: "noise_pred")!.multiArrayValue!)
+    let eps2 = floats(try run(unet, ["sample": sample, "timestep": tt, "encoder_hidden_states": (j["kind"] as? String) == "remove" ? ctxRem : ctxEmb]).featureValue(for: "noise_pred")!.multiArrayValue!)
     let at = sqrt(acp[t]), st = sqrt(1 - acp[t])
     var x0 = [Float](repeating: 0, count: 4 * LP)
     for i in 0..<(4 * LP) { let u = eps2[i], c = eps2[4 * LP + i], e = u + guidance * (c - u); x0[i] = Float((Double(x[i]) - st * Double(e)) / at) }

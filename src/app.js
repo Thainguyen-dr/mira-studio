@@ -1128,8 +1128,18 @@ function deghost(out, full, X0, Y0, cw, ch, maskC) {
   for (let i = 0; i < D.length; i += 4) { const w = mm[i + 3] / 255; if (w > .001) for (let c = 0; c < 3; c++) D[i + c] += (dd[i + c] - 128) * w; }
   g.putImageData(A, 0, 0);
 }
-const SDC = { ctx: 1.6, smax: Infinity, refine: 0, rctx: 1.3, mblur: 3, steps: 14, guidance: 7, strength: .75, init: 'lama', cm: true, lc: true, tex: true, dg: true, grain: true };
+const SDC = { ctx: 1.6, smax: Infinity, refine: 0, rctx: 1.3, mblur: 3, steps: 14, guidance: 5, strength: .62, init: 'lama', kind: 'remove', /* xóa vật: lời dặn riêng "chỉ vẽ tiếp nền" + bớt sáng tác → không bịa que gỗ, chai lọ, bóng mờ */ cm: true, lc: true, tex: true, dg: true, grain: true };
 const sdc = () => ({ ...SDC, ...(window.__sdCfg || {}) }); // window.__sdCfg: chỉ dùng khi đo thử
+// AI có tự vẽ thêm vật lạ không: so ảnh AI với bản nháp đã xóa vật (bố cục đúng) ở cỡ nhỏ.
+// Trả về tỉ lệ phần vùng vá có hình khối khác hẳn bản nháp (bóng lá, gờ gỗ, vật mới…) — 0 = khớp hoàn toàn.
+function inventScore(sc, lc, M) {
+  const N = 128, bl = c => { const t = mkC(N, N), g = t.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.filter = 'blur(1px)'; g.drawImage(c, 0, 0, N, N); return g.getImageData(0, 0, N, N).data; };
+  const A = bl(sc), B = bl(lc); let n = 0, bad = 0;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (M[((y * 4 + 2) * 512 + x * 4 + 2) * 4] < 128) continue; const i = (y * N + x) * 4; n++;
+    const d = Math.abs((A[i] - B[i]) * .3 + (A[i + 1] - B[i + 1]) * .59 + (A[i + 2] - B[i + 2]) * .11) + .5 * (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2])) / 3;
+    if (d > 16) bad++; }
+  return n ? bad / n : 0;
+}
 async function sdFill(out, full, X0, Y0, cw, ch, maskC, seed, strength = .5, initCrop = null, ov = null) {
   const C = { ...sdc(), ...ov };
   const mk = maskC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cw, ch).data;
@@ -1149,7 +1159,7 @@ async function sdFill(out, full, X0, Y0, cw, ch, maskC, seed, strength = .5, ini
     lc = mkC(512, 512); const lg = lc.getContext('2d'); lg.imageSmoothingQuality = 'high'; lg.drawImage(full, SX, SY, sw, sh, 0, 0, 512, 512);
     lg.drawImage(initCrop, (X0 - SX) * 512 / sw, (Y0 - SY) * 512 / sh, cw * 512 / sw, ch * 512 / sh); init = await toPng(lc);
   } else strength = 1;
-  const res = await window.native.genFill(await toPng(im5), await toPng(m5), seed, init, strength, { steps: C.steps, guidance: C.guidance });
+  const res = await window.native.genFill(await toPng(im5), await toPng(m5), seed, init, strength, { steps: C.steps, guidance: C.guidance, kind: C.kind });
   const bmp0 = await createImageBitmap(new Blob([res], { type: 'image/png' }));
   // khớp màu: đo chênh lệch (ảnh gốc − ảnh AI) ở phần không bị che, lan mượt vào trong vùng che rồi cộng lại → không lộ ô vuông lệch màu
   const sc = mkC(512, 512), sgc = sc.getContext('2d', { willReadFrequently: true }); sgc.drawImage(bmp0, 0, 0); bmp0.close();
@@ -1163,6 +1173,7 @@ async function sdFill(out, full, X0, Y0, cw, ch, maskC, seed, strength = .5, ini
       for (let i = 0; i < n; i++) A.data[i * 4 + c] += lv[i];
     }
     sgc.putImageData(A, 0, 0); }
+  const inv = lc ? inventScore(sc, lc, md.data) : 0; window.__sdLog?.push(inv);
   if (lc && C.lc) { // màu & sáng tối tổng thể theo ảnh nháp (đúng màu thật), chi tiết nhỏ theo SD (như ảnh chụp) → không lệch màu
     const bl = c => { const t = mkC(512, 512), g = t.getContext('2d', { willReadFrequently: true }); g.filter = 'blur(6px)'; g.drawImage(c, 0, 0); return g.getImageData(0, 0, 512, 512).data; };
     const bs = bl(sc), bL = bl(lc), A = sgc.getImageData(0, 0, 512, 512), M = bl(m5); // mặt nạ làm mềm → không lộ đường viền
@@ -1197,7 +1208,7 @@ async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Mat
     const out = mkC(cw, ch); out.getContext('2d').drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch);
     let initCrop = null;
     const C = sdc(); if (mode === 'sd' && C.strength < 1) { const bk = C.init + X0 + ',' + Y0, base = maskC.__base?.full === full && maskC.__base.k === bk ? maskC.__base.b : await aiFill(x, full, X0, Y0, cw, ch, maskC, C.init); maskC.__base = { full, k: bk, b: base }; /* bản nháp LaMa dùng chung cho mọi phương án → nhanh hơn */ initCrop = mkC(cw, ch); const ig2 = initCrop.getContext('2d'); ig2.drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch); ig2.drawImage(base.bmp, 0, 0); }
-    await sdFill(out, full, X0, Y0, cw, ch, maskC, seed, mode === 'sdnew' ? 1 : C.strength, initCrop);
+    await sdFill(out, full, X0, Y0, cw, ch, maskC, seed, mode === 'sdnew' ? 1 : C.strength, initCrop, mode === 'sdnew' ? { kind: '', guidance: 7 } : null);
     // Lượt 2 — vẽ lại chi tiết: lượt 1 nhìn khung rộng (hiểu bối cảnh) nên vùng vá chỉ được ít điểm ảnh → mờ, giả.
     // Cắt sát vùng vá cho AI vẽ lại ở độ phân giải cao hơn, giữ bố cục & màu của lượt 1.
     if (C.refine > 0 && await needRefine(full, X0, Y0, cw, ch, maskC, C)) { const ic = mkC(cw, ch); ic.getContext('2d').drawImage(out, 0, 0); await sdFill(out, full, X0, Y0, cw, ch, maskC, seed + 7, C.refine, ic, { ctx: C.rctx }); }
