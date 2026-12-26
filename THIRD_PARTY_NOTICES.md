@@ -12,6 +12,7 @@ Mira Studio uses the following open-source components. Each keeps its own licens
 | [LaMa](https://github.com/advimman/lama) (`lama_fp32.onnx`) | AI inpainting (blemish removal, Generative Fill) | Apache-2.0 |
 | [Segment Anything 2.1](https://github.com/facebookresearch/sam2) Hiera-B+ (ONNX export by [vietanhdev](https://huggingface.co/vietanhdev/segment-anything-2.1-onnx-models)) | AI object detection for all selection tools | Apache-2.0 |
 | [Stable Diffusion v1.5 Inpainting](https://huggingface.co/runwayml/stable-diffusion-inpainting) (Core ML conversion by [jc-builds](https://huggingface.co/jc-builds/sd-v1-5-inpainting-coreml)) | Photoreal Generative Fill (downloaded on first use, not redistributed in this repo) | CreativeML Open RAIL-M |
+| [OSOR](https://github.com/Zhouqm-Git/osor) object removal (ECCV 2026, © OSOR Authors) on [SDXL Inpainting 0.1](https://huggingface.co/diffusers/stable-diffusion-xl-1.0-inpainting-0.1) | One-step object removal in Generative Fill. **Modified**: LoRA merged, prompt fixed, converted to Core ML, 6-bit weights, split in 4 parts. Downloaded on first use from this project's release `ai-xoa-vat-1` | Weights: CreativeML Open RAIL++-M · Code: MIT |
 | [MODNet](https://github.com/ZHKKKe/MODNet) (`modnet.onnx`) | Hair-level background removal | Apache-2.0 |
 
 The PatchMatch texture synthesis in `src/fill-worker.js` is original code of this
@@ -28,3 +29,8 @@ The Stable Diffusion model is downloaded by the app directly from Hugging Face o
 Generative Fill you agree to the use-based restrictions of the CreativeML Open RAIL-M license
 (no illegal, harmful, deceptive or non-consensual content). Full text:
 https://huggingface.co/spaces/CompVis/stable-diffusion-license
+
+## CreativeML Open RAIL++-M (OSOR / SDXL Inpainting)
+The object removal model is a modified version of SDXL Inpainting 0.1 with the OSOR weights. Its use is subject to
+the use-based restrictions in Attachment A of the CreativeML Open RAIL++-M license. The full license text is attached to
+the release `ai-xoa-vat-1` and must be passed on, restrictions included, with any copy of the model.

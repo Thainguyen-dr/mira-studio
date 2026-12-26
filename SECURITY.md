@@ -11,10 +11,10 @@ Please **do not** open a public issue. Use GitHub's private reporting:
 within 7 days.
 
 ## Design
-- AI models are verified: the Stable Diffusion files downloaded on first use are checked against
+- AI models are verified: the Stable Diffusion and object removal files downloaded on first use are checked against
   SHA-256 hashes built into the app; a mismatch is deleted and never loaded.
-- The generative AI runs in a separate helper process (`mira-gen`) that only reads the model folder and
-  temporary images, and talks to the app over stdin/stdout (no network, no ports).
+- The generative AI runs in separate helper processes (`mira-gen`, `mira-erase`) that only read the model folder and
+  temporary images, and talk to the app over stdin/stdout (no network, no ports).
 - Document windows (license, privacy…) run with JavaScript disabled; external links open in your browser.
 - Runs offline; no remote content is loaded.
 - Electron renderer uses `contextIsolation`, no Node integration, and a narrow

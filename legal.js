@@ -64,7 +64,7 @@ function setup() {
   app.setAboutPanelOptions({
     applicationName: 'Mira Studio', applicationVersion: app.getVersion(), version: '',
     copyright: COPYRIGHT, authors: [AUTHOR], website: REPO,
-    credits: 'Chỉnh ảnh chân dung bằng AI chạy hoàn toàn trên máy — ảnh không gửi đi đâu.\nAI: MediaPipe, LaMa, MODNet, Segment Anything 2.1, Stable Diffusion 1.5 Inpainting (xem Ghi công mã nguồn mở).'
+    credits: 'Chỉnh ảnh chân dung bằng AI chạy hoàn toàn trên máy — ảnh không gửi đi đâu.\nAI: MediaPipe, LaMa, MODNet, Segment Anything 2.1, Stable Diffusion 1.5 Inpainting, OSOR / SDXL Inpainting (xem Ghi công mã nguồn mở).'
   });
   const open = k => () => showDoc(k, BrowserWindow.getFocusedWindow());
   Menu.setApplicationMenu(Menu.buildFromTemplate([

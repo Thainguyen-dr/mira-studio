@@ -20,7 +20,7 @@ Bạn cam kết **không** dùng Phần mềm (đặc biệt các tính năng AI
 - chỉnh sửa ảnh của người khác theo cách xúc phạm, nhạy cảm khi họ chưa đồng ý;
 - tạo nội dung liên quan đến trẻ em mang tính khiêu dâm hoặc bóc lột dưới mọi hình thức.
 
-Mô hình Stable Diffusion kèm theo các giới hạn sử dụng của giấy phép **CreativeML Open RAIL-M**; bạn đồng ý tuân thủ các giới hạn đó.
+Mô hình Stable Diffusion và mô hình xóa vật OSOR (SDXL) kèm theo các giới hạn sử dụng của giấy phép **CreativeML Open RAIL-M** và **Open RAIL++-M**; bạn đồng ý tuân thủ các giới hạn đó.
 
 ## 4. Quyền riêng tư
 Ảnh được xử lý hoàn toàn trên máy của bạn và không được tải lên mạng. Chi tiết trong **Chính sách quyền riêng tư**.

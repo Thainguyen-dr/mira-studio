@@ -11,7 +11,7 @@ protocol.registerSchemesAsPrivileged([
 
 const ROOT = __dirname;
 const AI = require('./ai-native');
-const GEN = require('./gen-native');
+const GEN = require('./gen-native'); const ERASE = require('./erase-native');
 const LEGAL = require('./legal');
 const RAW = require('./raw-native');
 const UPD = require('./updater');
@@ -367,10 +367,13 @@ app.whenReady().then(() => {
   // AI tạo sinh giống ảnh thật (Stable Diffusion Inpainting, Core ML)
   ipcMain.handle('gen-status', () => ({ available: GEN.available(), ready: GEN.ready() }));
   ipcMain.handle('gen-download', async (e) => GEN.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'download', p }); }));
-  ipcMain.handle('gen-cancel', () => GEN.cancel());
+  ipcMain.handle('gen-cancel', () => { const a = GEN.cancel(), b = ERASE.cancel(); return a || b; });
+  ipcMain.handle('erase-status', () => ({ available: ERASE.available(), ready: ERASE.ready() }));
+  ipcMain.handle('erase-download', async (e) => ERASE.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'download', p }); }));
+  ipcMain.handle('erase-fill', async (e, img, mask, seed, init) => ERASE.erase(img, mask, seed, init));
   ipcMain.handle('gen-fill', async (e, img, mask, seed, init, strength, opts) => GEN.fill(img, mask, seed, p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'fill', p }); }, init, strength, opts));
-  app.on('will-quit', () => GEN.stop());
-  AI.warm(); setTimeout(() => GEN.warm(), 8000);
+  app.on('will-quit', () => { GEN.stop(); ERASE.stop(); });
+  AI.warm(); setTimeout(() => ERASE.warm(), 2500); setTimeout(() => { if (!ERASE.ready()) GEN.warm(); }, 8000);
 
   // Đọc một ảnh theo đường dẫn (dùng khi kéo thả ảnh HEIC / TIFF mà trình duyệt không tự đọc được)
   ipcMain.handle('read-image', async (_e, p) => ({ ...(await readImage(p)), path: p }));

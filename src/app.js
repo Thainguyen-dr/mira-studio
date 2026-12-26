@@ -1155,7 +1155,7 @@ function deghost(out, full, X0, Y0, cw, ch, maskC) {
   for (let i = 0; i < D.length; i += 4) { const w = mm[i + 3] / 255; if (w > .001) for (let c = 0; c < 3; c++) D[i + c] += (dd[i + c] - 128) * w; }
   g.putImageData(A, 0, 0);
 }
-const SDC = { ctx: 1.6, smax: Infinity, det: true, /* đắp chi tiết thật */ tile: 0, tscale: 1.6, tctx: 1.25, tstr: .7, tlc: true, tlcb: 14, dsig: 2.5, lcb: 14, d1: false, /* lượt đắp nét nhỏ: TẮT — làm gãy mép mái, gân tường */ /* vẽ lại theo ô: TẮT — làm mất hạt bề mặt + chậm; vân thật (quilt) cho kết quả tốt hơn */ K: 3, thin: { tscale: 2.6, tctx: 1.25, tlcb: 14, tstr: .45, tK: 2, tsteps: 6 }, /* vật dài mảnh: chia đoạn, mỗi đoạn 2 bản nhanh, giữ bản sạch hơn */ heal: 5, wctx: 2.6, wmax: 1200, /* vật nhỏ, vừa: AI nhìn rộng hơn để hiểu đây là mái / vách gì mà vẽ tiếp cho đúng */ lctx: 2.8, /* vùng nhỏ: LaMa nhìn rộng hơn để nối đúng gân / mép */ dlo: 1.2, dhi: 2.4, /* đắp chi tiết theo mức phóng to: ≤1,2 lần thì thôi, ≥2,4 lần thì đắp đủ */ dsteps: 6, tsteps: 8, mblur: 3, steps: 14, guidance: 5, strength: .62, kind: 'remove', /* xóa vật: lời dặn riêng "chỉ vẽ tiếp nền" + bớt sáng tác → không bịa que gỗ, chai lọ, bóng mờ */ cm: true, lc: true, tex: true, dg: true, grain: true };
+const SDC = { rm: true, rctx: 2.5, rgrow: .035, rshadow: true, rkeep: 1, rgrain: 1, rretry: true, rrough: 2.5, ctx: 1.6, smax: Infinity, det: true, /* đắp chi tiết thật */ tile: 0, tscale: 1.6, tctx: 1.25, tstr: .7, tlc: true, tlcb: 14, dsig: 2.5, lcb: 14, d1: false, /* lượt đắp nét nhỏ: TẮT — làm gãy mép mái, gân tường */ /* vẽ lại theo ô: TẮT — làm mất hạt bề mặt + chậm; vân thật (quilt) cho kết quả tốt hơn */ K: 3, thin: { tscale: 2.6, tctx: 1.25, tlcb: 14, tstr: .45, tK: 2, tsteps: 6 }, /* vật dài mảnh: chia đoạn, mỗi đoạn 2 bản nhanh, giữ bản sạch hơn */ heal: 5, wctx: 2.6, wmax: 1200, /* vật nhỏ, vừa: AI nhìn rộng hơn để hiểu đây là mái / vách gì mà vẽ tiếp cho đúng */ lctx: 2.8, /* vùng nhỏ: LaMa nhìn rộng hơn để nối đúng gân / mép */ dlo: 1.2, dhi: 2.4, /* đắp chi tiết theo mức phóng to: ≤1,2 lần thì thôi, ≥2,4 lần thì đắp đủ */ dsteps: 6, tsteps: 8, mblur: 3, steps: 14, guidance: 5, strength: .62, kind: 'remove', /* xóa vật: lời dặn riêng "chỉ vẽ tiếp nền" + bớt sáng tác → không bịa que gỗ, chai lọ, bóng mờ */ cm: true, lc: true, tex: true, dg: true, grain: true };
 const sdc = () => ({ ...SDC, ...(window.__sdCfg || {}) }); // window.__sdCfg: chỉ dùng khi đo thử
 // AI có bịa vật lạ không: so các bản phác VỚI NHAU. Nền thật thì bản nào cũng vẽ gần giống nhau; vật bịa (lưới, que, bóng xám…)
 // chỉ hiện ở một bản. Đo ở phần 10% tệ nhất của vùng xóa: nét dày hơn hẳn các bản khác + màu lệch với MỌI bản khác. Thấp = đáng tin.
@@ -1267,14 +1267,116 @@ const nk = C.tK || 1, ds = [];
     fg.drawImage(out, X0, Y0);
   }
 }
+// ===== AI xóa vật thế hệ mới (OSOR): nhìn vật + bối cảnh rồi vẽ nền phía sau trong MỘT bước (~2 giây), hiểu người/vật đứng trước nên không vẽ lan sang =====
+const rm = { ok: false, ready: false, dl: null, fail: 0 };
+window.native?.eraseStatus?.().then(v => { rm.ok = v.available; rm.ready = v.ready; }).catch(() => {});
+function rmDownload() {
+  if (rm.ready || rm.dl || !rm.ok) return rm.dl;
+  toast('Lần đầu dùng: đang tải AI xóa vật mới (2 GB, chỉ tải 1 lần). Trong lúc chờ, app dùng cách cũ.');
+  return rm.dl = window.native.eraseDownload().then(() => { rm.ready = true; toast('Đã tải xong AI xóa vật mới: nhanh và thật hơn'); status(''); })
+    .catch(e => { toast('Tải AI xóa vật lỗi: ' + e.message + ' (sẽ thử lại lần sau)'); status(''); }).finally(() => { rm.dl = null; });
+}
+// Đo "bóng mờ" của vật cũ còn sót: ở chỗ màu đã đổi, nét của bản xóa có trùng nét của vật cũ không. 0 = sạch, 1 = còn nguyên hình vật.
+function ghostOf(res, orig, m) {
+  const s = Math.min(1, 256 / Math.max(m.width, m.height)), w = Math.max(16, Math.round(m.width * s)), h = Math.max(16, Math.round(m.height * s)), n = w * h;
+  const rd = c => { const t = mkC(w, h), g = t.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
+  const R = rd(res), O = rd(orig), M = rd(m), ch = (d, k) => Float32Array.from({ length: n }, (_, i) => d[i * 4 + k]), df = new Float32Array(n);
+  const hp = [R, O].map(d => [0, 1, 2].map(k => { const v = ch(d, k), b = blurF(v, w, h, 4); return { b, h: blurF(v.map((x, i) => x - b[i]), w, h, .8) }; }));
+  for (let i = 0; i < n; i++) df[i] = Math.hypot(hp[0][0].b[i] - hp[1][0].b[i], hp[0][1].b[i] - hp[1][1].b[i], hp[0][2].b[i] - hp[1][2].b[i]);
+  let a = 0, b = 0, c = 0, k = 0, tot = 0; for (let i = 0; i < n; i++) if (M[i * 4 + 3] > 200) { tot++; if (df[i] > 14) { k++; for (let q = 0; q < 3; q++) { const x = hp[0][q].h[i], y = hp[1][q].h[i]; a += x * y; b += x * x; c += y * y; } } }
+  return { g: k < tot * .04 ? 0 : Math.max(0, a / Math.sqrt(b * c + 1e-6)), k: Math.min(1, Math.sqrt(b / (c + 1e-6))), part: k / Math.max(1, tot) };
+}
+// Nới vùng xóa ra vài điểm ảnh: vùng chọn ôm sát thường chừa lại viền tóc, viền áo → lộ đường viền theo dáng vật
+function growMask(m, k) {
+  const w = m.width, h = m.height, d = m.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data; let a = w, b = h, c = -1, e = -1; for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (d[(y * w + x) * 4 + 3] > 40) { if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > e) e = y; }
+  if (c < 0 || !k) return m; const r = Math.max(2, Math.min(Math.sqrt((c - a + 1) * (e - b + 1)) * k, Math.max(w, h) * .02)), o = mkC(w, h), g = o.getContext('2d');
+  for (const q of [r, r * .5]) for (let i = 0; i < 20; i++) g.drawImage(m, Math.cos(i * .31416) * q, Math.sin(i * .31416) * q); g.drawImage(m, 0, 0); return o;
+}
+// Bù hạt ảnh: đo độ nhiễu thật ở chỗ phẳng quanh vùng xóa theo từng mức sáng, thêm đúng phần còn thiếu vào vùng vừa vẽ
+function grainMatch(tg, full, X0, Y0, cw, ch, maskC) {
+  const src = mkC(cw, ch), sg = src.getContext('2d', { willReadFrequently: true }); sg.drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch);
+  const O = sg.getImageData(0, 0, cw, ch).data, P = tg.getImageData(0, 0, cw, ch), D = P.data, M = maskC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cw, ch).data;
+  const bins = () => Array.from({ length: 6 }, () => []), so = bins(), sr = bins(), st = Math.max(8, Math.round(Math.sqrt(cw * ch / 14000)));
+  const hf = (d, x, y) => { let s = 0, m = 0; for (let b = 0; b < 6; b++) for (let a = 0; a < 6; a++) { const i = ((y + b) * cw + x + a) * 4, l = d[i + 1], q = (d[i - 3] + d[i + 5] + d[i + 1 - cw * 4] + d[i + 1 + cw * 4]) / 4; s += (l - q) ** 2; m += l; } return [Math.sqrt(s / 36 / 1.25), m / 36]; };
+  for (let y = 2; y < ch - 9; y += st) for (let x = 2; x < cw - 9; x += st) { const i = ((y + 3) * cw + x + 3) * 4, inP = D[i + 3] > 250 && D[((y + 7) * cw + x + 7) * 4 + 3] > 250 && D[(y * cw + x) * 4 + 3] > 250; if (inP) { const [s, m] = hf(D, x, y); sr[Math.min(5, m / 43 | 0)].push(s); } else if (M[i + 3] < 5 && D[i + 3] < 5) { const [s, m] = hf(O, x, y); so[Math.min(5, m / 43 | 0)].push(s); } }
+  const q = v => { if (v.length < 25) return null; v.sort((a, b) => a - b); return v[v.length * .25 | 0]; }, a = so.map(q), b = sr.map(q), all = q(so.flat()); if (all == null) return;
+  const add = a.map((v, i) => { const t = Math.min(v ?? all, 9), r = b[i] ?? 0; return Math.sqrt(Math.max(0, t * t - r * r)); }); if (Math.max(...add) < .35) return;
+  let s = 987654321; const rnd = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }, T = 1 << 14, Z = new Float32Array(T); for (let i = 0; i < T; i++) Z[i] = (rnd() + rnd() + rnd() + rnd() - 2) * 1.732;
+  for (let i = 0; i < D.length; i += 4) if (D[i + 3]) { const f = Math.min(5, Math.max(0, D[i + 1] / 43 - .5)), k = f | 0, w = f - k, g = add[k] * (1 - w) + add[Math.min(5, k + 1)] * w; if (g < .2) continue; const z = Z[(rnd() * T) | 0] * g; D[i] += z + Z[(rnd() * T) | 0] * g * .35; D[i + 1] += z; D[i + 2] += z + Z[(rnd() * T) | 0] * g * .35; }
+  tg.putImageData(P, 0, 0);
+}
+// Độ thô của nền quanh vùng xóa (trung vị nét nhỏ): vải, da, trời ≈ 1–3 · cỏ, mái tôn, đất đá > 5
+function roughOf(full, X0, Y0, cw, ch, maskC) {
+  const c = mkC(cw, ch), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch); const O = g.getImageData(0, 0, cw, ch).data, M = maskC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cw, ch).data, v = [], st = Math.max(3, Math.round(Math.sqrt(cw * ch / 20000)));
+  for (let y = 4; y < ch - 4; y += st) for (let x = 4; x < cw - 4; x += st) { const i = (y * cw + x) * 4; if (M[i + 3] < 5) { const k = 4; v.push(Math.abs(O[i + 1] - (O[i + 1 - k * 4] + O[i + 1 + k * 4] + O[i + 1 - k * cw * 4] + O[i + 1 + k * cw * 4]) / 4)); } }
+  v.sort((a, b) => a - b); return v[v.length >> 1] || 0;
+}
+// Vẽ vào out phần đã xóa. o: { ctx: khung nhìn gấp mấy lần vật, init: canvas nền lót sẵn (cỡ vùng cắt) }. Trả về mức phóng to so với cỡ AI vẽ.
+async function rmFill(out, full, X0, Y0, cw, ch, maskC, seed, o = {}) {
+  const N = 768, C = sdc(), mk = maskC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cw, ch).data;
+  let a = cw, b = ch, c = -1, d = -1; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (mk[(y * cw + x) * 4 + 3] > 20) { if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > d) d = y; }
+  if (c < 0) return 1;
+  const W = full.width, H = full.height, bw = c - a + 1, bh = d - b + 1, S = Math.max(Math.min(Math.max(bw, bh) * (o.ctx || C.rctx), Math.min(W, H)), Math.min(448, W, H));
+  const sw = Math.round(Math.min(W, Math.max(S, bw * 1.12 + 40))), sh = Math.round(Math.min(H, Math.max(S, bh * 1.12 + 40)));
+  const SX = Math.round(Math.min(Math.max(0, X0 + (a + c) / 2 - sw / 2), W - sw)), SY = Math.round(Math.min(Math.max(0, Y0 + (b + d) / 2 - sh / 2), H - sh)), kx = N / sw, ky = N / sh;
+  const im = mkC(N, N), ig = im.getContext('2d', { willReadFrequently: true }); ig.imageSmoothingQuality = 'high'; ig.drawImage(full, SX, SY, sw, sh, 0, 0, N, N);
+  const m = mkC(N, N), mg = m.getContext('2d', { willReadFrequently: true }); mg.fillStyle = '#000'; mg.fillRect(0, 0, N, N); mg.filter = 'blur(1.5px)'; mg.drawImage(maskC, (X0 - SX) * kx, (Y0 - SY) * ky, cw * kx, ch * ky); mg.filter = 'none';
+  const md = mg.getImageData(0, 0, N, N); for (let i = 0; i < md.data.length; i += 4) { const v = md.data[i] > 30 ? 255 : 0; md.data[i] = md.data[i + 1] = md.data[i + 2] = v; } mg.putImageData(md, 0, 0);
+  let ip = null; if (o.init) { const t = mkC(N, N), g = t.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0); g.drawImage(o.init, (X0 - SX) * kx, (Y0 - SY) * ky, cw * kx, ch * ky); ip = await toPng(t); }
+  const t0 = performance.now(), res = await window.native.eraseFill(await toPng(im), await toPng(m), seed, ip); window.__tm?.push(['rm', performance.now() - t0]);
+  const bmp = await createImageBitmap(new Blob([res], { type: 'image/png' })), r = mkC(N, N), rg = r.getContext('2d', { willReadFrequently: true }); rg.drawImage(bmp, 0, 0); bmp.close();
+  { // khớp màu theo phần ảnh không bị che: đo chênh lệch ở cỡ 256, lan mượt vào vùng xóa rồi bù lại
+    const Q = 256, sm = (c, bl) => { const t = mkC(Q, Q), g = t.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, Q, Q); return g.getImageData(0, 0, Q, Q).data; };
+    const O = sm(im), R = sm(r), M = sm(m), n = Q * Q, L = [], kn = new Uint8Array(n);
+    const lo = [0, 1, 2].map(k => { const v = new Float32Array(n), w = new Float32Array(n); for (let i = 0; i < n; i++) if (M[i * 4] < 2) { v[i] = O[i * 4 + k] - R[i * 4 + k]; w[i] = 1; } const a = blurF(v, Q, Q, 3), b = blurF(w, Q, Q, 3); return a.map((x, i) => b[i] > .15 ? x / b[i] : 0); });
+    const med = lo.map(v => { const q = []; for (let i = 0; i < n; i += 3) if (M[i * 4] < 2) q.push(v[i]); q.sort((x, y) => x - y); return q[q.length >> 1] || 0; }), dl = i => (lo[0][i] - med[0]) * .3 + (lo[1][i] - med[1]) * .59 + (lo[2][i] - med[2]) * .11;
+    for (let i = 0; i < n; i++) kn[i] = M[i * 4] < 2 && Math.abs(lo[0][i] - med[0]) + Math.abs(lo[1][i] - med[1]) + Math.abs(lo[2][i] - med[2]) < 15 ? 1 : 0; // chỗ AI đổi nhiều (xóa bóng đổ) không dùng để khớp màu
+    if (o.shadow) { // bóng đổ: chỗ dính liền vùng xóa mà ảnh gốc tối hơn hẳn bản AI vẽ → xóa luôn
+      const S = new Uint8Array(n), q = []; for (let i = 0; i < n; i++) if (M[i * 4] >= 2) { S[i] = 2; q.push(i); } let cnt = 0;
+      for (let p = 0; p < q.length; p++) { const i = q[p], x = i % Q; for (const j of [x ? i - 1 : -1, x < Q - 1 ? i + 1 : -1, i - Q, i + Q]) if (j >= 0 && j < n && !S[j] && dl(j) < -o.shadow) { S[j] = 1; q.push(j); cnt++; } }
+      if (cnt > 60) { const t = mkC(Q, Q), g = t.getContext('2d'), id = g.createImageData(Q, Q); for (let i = 0; i < n; i++) if (S[i] === 1) id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = id.data[i * 4 + 3] = 255; g.putImageData(id, 0, 0);
+        const e = mkC(cw, ch), eg = e.getContext('2d'); eg.imageSmoothingQuality = 'high'; eg.filter = `blur(${(sw / Q * 1.6).toFixed(1)}px)`; const dx = SX - X0, dy = SY - Y0; for (const [p, r] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) eg.drawImage(t, dx + p * sw / Q, dy + r * sh / Q, sw, sh); eg.filter = 'none'; eg.drawImage(maskC, 0, 0); o.ext = e; window.__shadow = cnt; }
+    }
+    for (let k = 0; k < 3; k++) { const v = new Float32Array(n); for (let i = 0; i < n; i++) if (kn[i]) v[i] = O[i * 4 + k] - R[i * 4 + k]; L.push(blurF(pushPull(v, kn, Q), Q, Q, 5)); }
+    const A = rg.getImageData(0, 0, N, N), D = A.data; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, j = (y / 3 | 0) * Q + (x / 3 | 0); for (let k = 0; k < 3; k++) D[i + k] += L[k][j]; } rg.putImageData(A, 0, 0);
+  }
+  const big = mkC(sw, sh), bg = big.getContext('2d'); bg.imageSmoothingQuality = 'high'; bg.drawImage(r, 0, 0, sw, sh);
+  const g = out.getContext('2d'), t = mkC(cw, ch), tg = t.getContext('2d'); tg.drawImage(big, SX - X0, SY - Y0); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(soft(o.ext || maskC, 0, 0, cw, ch, cw, ch, Math.max(1.5, cw / 500)), 0, 0);
+  if (C.rkeep) { // chỗ AI vẽ ra y như ảnh gốc (người, vật đứng trước được giữ lại) → dùng luôn điểm ảnh gốc cho nét tuyệt đối
+    const A = ig.getImageData(0, 0, N, N).data, B = rg.getImageData(0, 0, N, N).data, n = N * N, v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = Math.max(Math.abs(A[i * 4] - B[i * 4]), Math.abs(A[i * 4 + 1] - B[i * 4 + 1]), Math.abs(A[i * 4 + 2] - B[i * 4 + 2]));
+    const e = blurF(v, N, N, 2.5), k = blurF(e.map(x => x < 9 ? 1 : 0), N, N, 5).map(x => x > .8 ? 1 : 0), w = blurF(k, N, N, 2), kc = mkC(N, N), kg = kc.getContext('2d'), id = kg.createImageData(N, N); let any = 0;
+    for (let i = 0; i < n; i++) { const q = Math.max(0, w[i] * 2 - 1); any += q; id.data[i * 4 + 3] = q * 255; } kg.putImageData(id, 0, 0); if (any > 50) { tg.globalCompositeOperation = 'destination-out'; tg.imageSmoothingQuality = 'high'; tg.drawImage(kc, SX - X0, SY - Y0, sw, sh); }
+  }
+  if (C.rgrain) grainMatch(tg, full, X0, Y0, cw, ch, maskC);
+  g.drawImage(t, 0, 0);
+  return Math.max(sw, sh) / N;
+}
 // mode: 'sd' = AI tạo sinh giống ảnh thật · 'auto' = LaMa + tổng hợp kết cấu · 'lama' = nhanh · 'patch' = Content-Aware
-async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Math.random() * 2 ** 31) | 0, K = sdc().K) {
-  if ((mode === 'sd' || mode === 'sdnew') && !(gen.ok && gen.ready)) { genDownload(); mode = 'auto'; }
+async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Math.random() * 2 ** 31) | 0, K = sdc().K, alt = 0, old = false) {
+  const m00 = maskC;
+  if (mode === 'sd' && rm.ok && !rm.ready) rmDownload();
+  const useRm = mode === 'sd' && rm.ready && sdc().rm && aiNative && !old;
+  if (!useRm && (mode === 'sd' || mode === 'sdnew') && !(gen.ok && gen.ready)) { if (mode === 'sdnew' || !rm.ok) genDownload(); mode = 'auto'; } // đang tải AI xóa vật mới thì không tải thêm mô hình cũ
   if (!aiNative) mode = 'patch';
   if (mode === 'sd' || mode === 'sdnew') {
     const out = mkC(cw, ch); out.getContext('2d').drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch);
     const C = sdc(); let up = 1;
-    if (mode === 'sd') { // NHÁP NHANH nhiều bản trên cùng nền LaMa đã xóa vật → AI tự so các bản với nhau → chỉ làm kỹ bản đẹp nhất
+    if (useRm) try {
+      maskC = growMask(maskC, C.rgrow);
+      const org = mkC(cw, ch); org.getContext('2d').drawImage(out, 0, 0);
+      const lay = async () => { const o = await aiFill(x, full, X0, Y0, cw, ch, maskC, 'lama', 0), c = mkC(cw, ch), g = c.getContext('2d'); g.drawImage(org, 0, 0); g.drawImage(o.bmp, 0, 0); return c; };
+      // phương án 1: cách tốt nhất. Các lần ↻ sau dùng cách nhìn khác nhau để ra kết quả thật sự khác, không chỉ đổi số ngẫu nhiên
+      const how = [{}, { lay: true }, { ctx: 4 }, { ctx: 1.7 }, { lay: true, ctx: 1.7 }][alt % 5], m0 = maskC, sh = C.rshadow ? 7 : 0;
+      const go = async (w, sd) => { const p = mkC(cw, ch); p.getContext('2d').drawImage(org, 0, 0); const o = { init: w.lay || C.rinit ? await lay() : null, ctx: w.ctx, shadow: sh }; const u = await rmFill(p, full, X0, Y0, cw, ch, m0, sd, o); return { p, u, m: o.ext || m0, g: ghostOf(p, org, m0) }; };
+      let r = await go(how, seed);
+      if (!alt && C.rretry && r.g.part < .3 && r.g.g > .75 && how.lay !== true) { const q = await go({ lay: true }, seed + 7); window.__tm?.push(['rm-lai', r.g.part]); if (q.g.part > r.g.part * 1.5) r = q; } // AI giữ nguyên gần hết vùng chọn = chưa xóa → lót nền trước rồi vẽ lại
+      out.getContext('2d').drawImage(r.p, 0, 0); up = r.u; maskC = r.m;
+      window.__gh = ghostOf(out, org, maskC);
+    } catch (e) { // AI mới gặp lỗi (thiếu bộ nhớ…) → làm bằng cách cũ, không để anh mất công tô lại
+      if (/đã hủy/.test(e.message)) throw e; console.warn('AI xóa vật:', e.message); if (++rm.fail >= 2) rm.ready = false;
+      return aiFill(x, full, X0, Y0, cw, ch, m00, gen.ready ? 'sd' : 'auto', seed, K, 0, true);
+    }
+    else if (mode === 'sd') { // NHÁP NHANH nhiều bản trên cùng nền LaMa đã xóa vật → AI tự so các bản với nhau → chỉ làm kỹ bản đẹp nhất
       const nb = Math.max(1, K), B = maskC.__base?.full === full ? maskC.__base : maskC.__base = { full };
       const ini = await (B.p ||= aiFill(x, full, X0, Y0, cw, ch, maskC, 'lama', 0).then(o => { const c = mkC(cw, ch), g = c.getContext('2d'); g.drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch); g.drawImage(o.bmp, 0, 0); return c; }).catch(e => { delete B.p; throw e; }));
       if (C.thin && longMask(maskC, C)) { // vật cao mảnh (cột, cây, dây): vẽ từng đoạn ở gần cỡ thật trên nền nháp sạch
@@ -1291,9 +1393,9 @@ async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Mat
       window.__drafts?.push(...D.map(d => ({ ...d, ini }))); out.getContext('2d').drawImage(D[0].o, 0, 0); }
     } else await sdFill(out, full, X0, Y0, cw, ch, maskC, seed, 1, null, { kind: '', guidance: 7 });
     if (mode === 'sd' && C.tile) await refineTiles(out, full, X0, Y0, cw, ch, maskC, seed, C);
-    status(''); if (mode === 'sd' && C.dg) deghost(out, full, X0, Y0, cw, ch, maskC);
+    status(''); if (mode === 'sd' && C.dg && !useRm) deghost(out, full, X0, Y0, cw, ch, maskC);
     // vùng nhỏ: AI đã vẽ gần đúng độ nét thật → đắp thêm chỉ làm gãy gân, mép; vùng lớn bị phóng to nhiều → cần đắp vân thật
-    const kd = Math.min(1, (up - C.dlo) / (C.dhi - C.dlo));
+    const kd = useRm && (window.__rough = roughOf(full, X0, Y0, cw, ch, maskC)) < C.rrough ? 0 : Math.min(1, (up - C.dlo) / (C.dhi - C.dlo)); // AI mới vẽ nền mịn đã đúng hạt; chỉ nền thô (cỏ, mái, đất) mới cần đắp vân
     if (mode === 'sd' && C.det && kd > 0) { const o2 = mkC(cw, ch); o2.getContext('2d').drawImage(out, 0, 0); await detailFill(o2, full, X0, Y0, cw, ch, maskC); const g = out.getContext('2d'); g.globalAlpha = kd; g.drawImage(o2, 0, 0); g.globalAlpha = 1; }
     window.__up = up;
     const patch = mkC(cw, ch), ptg = patch.getContext('2d'); ptg.drawImage(out, 0, 0); ptg.globalCompositeOperation = 'destination-in'; ptg.drawImage(soft(maskC, 0, 0, cw, ch, cw, ch, Math.max(1.5, cw / 500)), 0, 0);
@@ -1369,6 +1471,21 @@ function genCancel() {
   genTok++; aiBusy = false; lastErase = null; if (gselBusy) { const G = gselBusy; gselBusy = null; if (G.x === im() && !G.x.gsel) G.x.gsel = G.g; } status(''); glOps(im()).forEach(o => o.gl.pending = 0); glUI(); window.native?.genCancel?.(); fillBtns(); req(); toast('Đã hủy Generative Fill'); return true;
 }
 function fillBtns() { const b = $('gencancel'); if (b) b.hidden = !(aiBusy && lastGen); gtaskUI(); }
+// Tô cọ lẹm mất một mẩu của vật → AI nhận ra vật dưới nét cọ và nới vùng xóa cho trọn vật (chỉ khi phần lớn vật đã được tô)
+async function wholeObj(x, st, m, X0, Y0, cw, ch, W, H) {
+  const g = m.getContext('2d', { willReadFrequently: true }), s = Math.min(1, 384 / Math.max(cw, ch)), w = Math.round(cw * s), h = Math.round(ch * s), rd = c => { const t = mkC(w, h), q = t.getContext('2d', { willReadFrequently: true }); q.drawImage(c, 0, 0, w, h); const d = q.getImageData(0, 0, w, h).data; return Uint8Array.from({ length: w * h }, (_, i) => d[i * 4 + 3] > 100 ? 1 : 0); };
+  const B = rd(m), P = []; let nb = 0; for (let i = 0; i < B.length; i++) nb += B[i]; if (nb < 40) return 0;
+  // vài điểm nằm sâu trong vùng tô, rải đều → mỗi điểm hỏi AI một vật
+  const D = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let q = 0; q < w; q++) { const i = y * w + q; D[i] = B[i] ? Math.min(y ? D[i - w] : 0, q ? D[i - 1] : 0) + 1 : 0; } for (let y = h - 1; y >= 0; y--) for (let q = w - 1; q >= 0; q--) { const i = y * w + q; if (B[i]) D[i] = Math.min(D[i], (y < h - 1 ? D[i + w] : 0) + 1, (q < w - 1 ? D[i + 1] : 0) + 1); }
+  const E = D.slice(); for (let k = 0; k < 5; k++) { let b = 0; for (let i = 1; i < E.length; i++) if (E[i] > E[b]) b = i; if (E[b] < 3) break; const px = b % w, py = b / w | 0, R = Math.max(6, D[b] * 1.1); P.push([px, py]); for (let y = 0; y < h; y++) for (let q = 0; q < w; q++) if (Math.hypot(q - px, y - py) < R) E[y * w + q] = 0; }
+  let add = 0; for (const [px, py] of P) {
+    const pt = [(X0 + px / s) / W, (Y0 + py / s) / H], r = await samSweep(x, [pt], 6); if (!r?.prob || r.iou < .7) continue;
+    const o = mkC(r.w, r.h), og = o.getContext('2d'), id = og.createImageData(r.w, r.h); let tot = 0; for (let i = 0; i < r.prob.length; i++) if (r.prob[i] >= .5) { tot++; id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = id.data[i * 4 + 3] = 255; } og.putImageData(id, 0, 0);
+    const c = mkC(cw, ch), cg = c.getContext('2d'); cg.imageSmoothingQuality = 'high'; cg.drawImage(o, -X0, -Y0, W, H); const M = rd(c); let a = 0, n = 0; for (let i = 0; i < M.length; i++) if (M[i]) { n++; a += B[i]; }
+    const all = tot * (W / r.w) * (H / r.h) * s * s, inside = a / Math.max(1, all); if (inside > .6 && inside < .995) { g.drawImage(c, 0, 0); add++; }
+  }
+  return window.__whole = add;
+}
 async function eraseStroke(st) {
   const x = im(); if (!x || aiBusy) return; aiBusy = true; const tok = ++genTok; lastErase = st; lastGen = { k: 'stroke', st, x }; fillBtns(); req(); toast('AI đang vẽ lại vùng đã tô… (Esc để hủy)');
   try {
@@ -1379,6 +1496,7 @@ async function eraseStroke(st) {
     const m = mkC(cw, ch), mg = m.getContext('2d'); mg.strokeStyle = mg.fillStyle = '#fff'; mg.lineCap = mg.lineJoin = 'round'; mg.lineWidth = r * 2;
     mg.beginPath(); st.pts.forEach(([px, py], i) => i ? mg.lineTo(px * W - X0, py * H - Y0) : mg.moveTo(px * W - X0, py * H - Y0)); if (st.pts.length === 1) mg.lineTo(st.pts[0][0] * W - X0 + .1, st.pts[0][1] * H - Y0); mg.stroke();
     if (!st.noFill) { const hc = fillHoles(m, X0, Y0, cw, ch, W, H); if (hc && tok === genTok) { st.holes = { c: hc, x0: X0 / W, y0: Y0 / H, x1: X1 / W, y1: Y1 / H }; req(); } }
+    if ($('fillmode').value === 'sd' && rm.ready && !st.noFill) await wholeObj(x, st, m, X0, Y0, cw, ch, W, H).catch(e => console.warn('wholeObj', e.message)); if (tok !== genTok) return;
     await genRun(x, full, X0, Y0, cw, ch, m, tok);
   } catch (err) { if (tok !== genTok) return; console.error(err); toast('AI xóa gặp lỗi: ' + err.message); }
   aiBusy = false; lastErase = null; fillBtns(); glUI(); req(); if (glOps(x).length) setTool('move');
@@ -1431,7 +1549,7 @@ async function genRun(x, full, X0, Y0, cw, ch, m, tok) {
   const gl = await genFirst(x, full, X0, Y0, cw, ch, m, tok); if (gl) await moreVars(x, gl, full, gl.n - 1, tok, true);
 }
 async function genFirst(x, full, X0, Y0, cw, ch, m, tok, tag = '') {
-  const mode = $('fillmode').value, n = mode === 'lama' || (mode === 'sd' && gen.ok && gen.ready) ? 1 : 3; // LaMa: luôn cùng một kết quả · tạo sinh: AI đã tự phác nhiều bản và chỉ đưa ra bản đẹp nhất
+  const mode = $('fillmode').value, n = mode === 'lama' || (mode === 'sd' && ((gen.ok && gen.ready) || rm.ready)) ? 1 : 3; // LaMa: luôn cùng một kết quả · tạo sinh: AI đã tự phác nhiều bản và chỉ đưa ra bản đẹp nhất
   status('Generative Fill' + tag + (n > 1 ? ': phương án 1/' + n : '') + '…');
   const op = await aiFill(x, full, X0, Y0, cw, ch, m, mode); op.g = ++group;
   if (tok !== genTok || x !== im()) return null;
@@ -1450,7 +1568,7 @@ async function moreVars(x, gl, full, k, tok, auto) {
   const best = () => { const od = oddScores(gl.vars, m), r = gl.sc.map((s, i) => s.score * (mode === 'sd' ? .3 : 1) + od[i]); return r.indexOf(Math.min(...r)); };
   while (gl.vars.length < want) {
     if (tok !== genTok) return; gl.pending = want - gl.vars.length; glUI(); status(`Generative Fill: phương án ${gl.vars.length + 1}/${want}${extra ? ' (AI tự vẽ lại vì chưa đạt)' : ''}…`);
-    const v = await aiFill(x, full, X0, Y0, cw, ch, m, mode, undefined, 1);
+    const v = await aiFill(x, full, X0, Y0, cw, ch, m, mode, undefined, 1, gl.vars.length);
     if (tok !== genTok) { gl.pending = 0; return; }
     gl.vars.push(v.bmp); gl.sc.push(scoreVar(full, gl.job, v.bmp)); gl.best = best(); glUI();
     // AI tự cân đo: cả loạt đều chưa đạt → tự vẽ thêm (tối đa 3 lần)

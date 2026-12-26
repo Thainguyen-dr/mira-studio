@@ -37,12 +37,12 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
   - *Marquee / Lasso / Pen / cọ chọn nhanh*: vùng khoanh chỉ là gợi ý — AI tự tìm đúng mép vật thể bên trong (tắt được bằng ô "AI nhận diện vật thể trong vùng khoanh").
   - Ảnh đồ vật (không có người): AI quét cả ảnh, chọn chủ thể chính, bỏ mảnh vụn / nền sót.
 - **Generative Fill (không cần gõ lệnh)** — tô bằng cọ Gen Fill (E) hoặc chọn *✦ Generative Fill* rồi khoanh vùng; AI tự tìm vật trong vùng và vẽ lại:
-  - *Tự động (mặc định)*: LaMa + tổng hợp kết cấu PatchMatch (tự phát triển, `src/fill-worker.js`) xóa vật, rồi **Stable Diffusion 1.5 Inpainting** (Core ML, GPU chip Apple) vẽ lại 50% cho chi tiết như ảnh chụp, màu khớp xung quanh.
+  - *Tự động (mặc định)*: AI xóa vật **OSOR** (một bước, trên nền SDXL Inpainting, Core ML, GPU chip Apple) xóa cả vật lẫn bóng đổ và vẽ tiếp nền phía sau trong khoảng 2–4 giây; người, vật đứng trước được giữ nguyên điểm ảnh gốc. Máy dưới 16 GB bộ nhớ hoặc macOS cũ hơn 15 dùng cách cũ (LaMa + Stable Diffusion 1.5).
   - *Tạo mới*: SD tưởng tượng lại hoàn toàn phần bị che / mất.
   - *Xóa vật thể* (LaMa + kết cấu) · *Nhanh* (LaMa) · *Content-Aware* (PatchMatch).
   - **↻ Phương án khác**: vẽ lại theo phương án mới.
   - Bước khử “bóng mờ” chỉ chạy khi xung quanh là nền phẳng; cạnh vật nhiều màu (vd. hoa đỏ sát tường) app giữ nguyên kết quả AI để không loang màu.
-  - Mô hình SD (~2,1 GB) tự tải lần đầu dùng (lưu ở `~/Library/Application Support/Mira Studio/models`).
+  - Mô hình OSOR (~2 GB) và SD (~2,1 GB, chỉ khi dùng *Tạo mới*) tự tải lần đầu dùng (lưu ở `~/Library/Application Support/Mira Studio/models`).
 - **MODNet** (Apache-2.0): tách người khỏi nền tới sợi tóc (thẻ Phông nền), xuất PNG tách nền độ phân giải gốc.
 - **magic_touch** (Google MediaPipe 0.10.21, Apache-2.0): công cụ *AI chọn vật thể* (A) — bấm: thêm · ⌥ bấm: bỏ · ⇧ bấm: chỉ giữ vật thể đó.
 - Chạy bằng onnxruntime (Microsoft, MIT) ngay trên máy, không cần mạng, không gửi ảnh đi đâu.
@@ -63,6 +63,7 @@ npm run pack     # đóng gói lại thành .app
 - `src/ai-worker.js`, `src/ai.js` — AI chạy ở luồng riêng.
 - `src/sam.js` + `ai-native.js` — Segment Anything (nhận diện vật thể).
 - `native/mira-raw.swift` + `raw-native.js` — bộ rửa RAW chạy thường trực (giữ tệp đang mở → chỉnh lại chỉ ~0,3 giây).
+- `native/mira-erase.swift` + `erase-native.js` — AI xóa vật OSOR qua Core ML.
 - `native/mira-gen.swift` + `gen-native.js` — Stable Diffusion Inpainting qua Core ML (`npm run build:gen` để biên dịch).
 - `src/fill-worker.js` — tổng hợp kết cấu (PatchMatch nhiều tầng) cho Generative Fill.
 - `src/app.js` — giao diện. `main.js` — cửa sổ, đọc HEIC, lưu tệp.

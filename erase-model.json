@@ -1,0 +1,98 @@
+{
+ "Enc.mlmodelc/model.mil": {
+  "sha": "3ecb7f6d78893b28b2721ef82125e10583b3aec4c86de60faab0b22d364a7aac",
+  "size": 120081
+ },
+ "Enc.mlmodelc/coremldata.bin": {
+  "sha": "89141429649d3675d820cfb126f513e3ab94602237690dc9867ad040fffcb638",
+  "size": 365
+ },
+ "Enc.mlmodelc/weights/weight.bin": {
+  "sha": "0f4725ce8b4c687fa957170fa50951aaa068b752f08184df1d46e32420b2a3b2",
+  "size": 136668992
+ },
+ "Enc.mlmodelc/analytics/coremldata.bin": {
+  "sha": "57bae867d08702285603043b9472ad579c6dfd1f866d80be9275a0b0b9e09f56",
+  "size": 243
+ },
+ "Unet1.mlmodelc/model.mil": {
+  "sha": "f7659941b0a853b7254b9461449485e7efa9a385b70f8bfb7aa4cc94c0c76c6d",
+  "size": 439529
+ },
+ "Unet1.mlmodelc/coremldata.bin": {
+  "sha": "8f396efa70fd2c0890fd154a2dfa9b8bcf3c116df7b189f8b0a36518ef90cd0a",
+  "size": 554
+ },
+ "Unet1.mlmodelc/weights/weight.bin": {
+  "sha": "a3d519870503476c7aeaf438247466a11792391c7fe7c5b78597ccbee60125fd",
+  "size": 421933952
+ },
+ "Unet1.mlmodelc/analytics/coremldata.bin": {
+  "sha": "c3f397fad1e09a70fc69b790753bd7205697bf61635f4c6a4655ec4d19f4bc40",
+  "size": 243
+ },
+ "Dec.mlmodelc/model.mil": {
+  "sha": "5a5f6f71769d7d31446f493699be0342bcf079c34d82ad5a90ed6a5d2f6a3aa5",
+  "size": 156266
+ },
+ "Dec.mlmodelc/coremldata.bin": {
+  "sha": "327d5db79fa6a5ddc02cfa5c8d4ab85307e8a19a2a421afb6e44a6c29aa4f322",
+  "size": 365
+ },
+ "Dec.mlmodelc/weights/weight.bin": {
+  "sha": "b4970a8d07aacc9579344b16c0d0fed5a1e07711a582ab9a7d270f31367e2d9c",
+  "size": 197977216
+ },
+ "Dec.mlmodelc/analytics/coremldata.bin": {
+  "sha": "977e2abd208f7d0261e4b309d83cfbde1b668820f3246923d3f7cfff885c1a11",
+  "size": 243
+ },
+ "Unet4.mlmodelc/model.mil": {
+  "sha": "d55528c2a6303e3678be782af11b3489bca3a8a6215703180f053731b9cccac6",
+  "size": 475469
+ },
+ "Unet4.mlmodelc/coremldata.bin": {
+  "sha": "a524ac59c7d639cc2f147ae88d52fb57cb976ff92c63d9c656ac68fddd350ba7",
+  "size": 501
+ },
+ "Unet4.mlmodelc/weights/weight.bin": {
+  "sha": "b808ec7c03308e468647138a8494f79e577c1c31f12acf678b834ce54b375b9b",
+  "size": 417492288
+ },
+ "Unet4.mlmodelc/analytics/coremldata.bin": {
+  "sha": "04dd05aa6c154f09e69cd3f2e8869a5ec0429adcfaab269f1046fedffbd55c1e",
+  "size": 243
+ },
+ "Unet3.mlmodelc/model.mil": {
+  "sha": "7f55e04023cb759d43654576c82e39499b32b3f57542d70e0264b09b22df11dd",
+  "size": 321698
+ },
+ "Unet3.mlmodelc/coremldata.bin": {
+  "sha": "07b46aeb79ae3311f92b43ad7c48089f7089e40712412d33ae31616620459ced",
+  "size": 604
+ },
+ "Unet3.mlmodelc/weights/weight.bin": {
+  "sha": "8a1e7404b198ddd7dc54dca1b8d5585edd33035bbb3d6cb419bcec2012bc86c1",
+  "size": 417477696
+ },
+ "Unet3.mlmodelc/analytics/coremldata.bin": {
+  "sha": "2633447e24dba2c75d42c1b9df1ef2a1e9a7a836b6001de2e70f34724b0cd44f",
+  "size": 243
+ },
+ "Unet2.mlmodelc/model.mil": {
+  "sha": "b9aea3fafb88314a1963a261cffe659fbfe23678b5fa7b75f9cea063419d5076",
+  "size": 309878
+ },
+ "Unet2.mlmodelc/coremldata.bin": {
+  "sha": "eed972b265b4fc027d6668452cb3d684456b31a665a903e3aeff9f4d883b8079",
+  "size": 922
+ },
+ "Unet2.mlmodelc/weights/weight.bin": {
+  "sha": "f1d7960b313a3aec87dbc6a4e3b297d1c11baa618f68ef978af084d1bc3ca5d4",
+  "size": 419576320
+ },
+ "Unet2.mlmodelc/analytics/coremldata.bin": {
+  "sha": "8d1bdf67e35f5c006858030712cbfbd0f81c5395ec0d96d2cbcca162a82f2115",
+  "size": 243
+ }
+}
