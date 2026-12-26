@@ -150,9 +150,45 @@ function detail(rgba, guide, w, h, hole, sig = 2.5) {
   return out;
 }
 
+// VÂN THẬT cỡ lớn: chỗ bề mặt phẳng (mái, tường, đất, cỏ) AI hay vẽ mịn trơn. Lấy nguyên mảng vân lớn từ ảnh thật cùng màu,
+// cùng độ gồ ghề, ghép mép mềm lên. Chỗ có mép / gân rõ thì giữ nét AI đã vẽ để không lệch cấu trúc.
+const QT = 650, GM = 1.8, DW = 12, FT = 2; // ngưỡng khớp · độ dốc tối đa của mảng nguồn · ưu tiên nguồn gần · ngưỡng "phẳng"
+function quilt(rgba, base, w, h, hole, sig = 10, B = 72) {
+  const n = w * h, O = new Float32Array(n * 3), G = new Float32Array(n * 3);
+  for (let k = 0; k < n; k++) for (let c = 0; c < 3; c++) { O[k * 3 + c] = rgba[k * 4 + c]; G[k * 3 + c] = base[k * 4 + c]; }
+  const LO = blur3(O, w, h, sig), LG = blur3(G, w, h, sig), lum = (a, k) => a[k * 3] * .3 + a[k * 3 + 1] * .59 + a[k * 3 + 2] * .11;
+  const Q = 8, W = Math.floor(w / Q), H = Math.floor(h / Q), grad = (L, x, y) => { const X = Math.min(w - 5, Math.max(4, x)), Y = Math.min(h - 5, Math.max(4, y)); return Math.hypot(lum(L, Y * w + X + 4) - lum(L, Y * w + X - 4), lum(L, (Y + 4) * w + X) - lum(L, (Y - 4) * w + X)) / 8; };
+  const at = (cx, cy) => Math.min(h - 1, cy * Q + 4) * w + Math.min(w - 1, cx * Q + 4);
+  // ô nguồn dùng được: cách xa vùng xóa (kẻo dính viền vật cũ)
+  const bad = new Int32Array((W + 1) * (H + 1)), gS = new Float32Array(W * H), hs = new Float32Array(W * H), hd = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let b = 0; for (let j = 0; j < Q; j += 2) for (let i = 0; i < Q; i += 2) if (hole[(y * Q + j) * w + x * Q + i]) b = 1; hd[y * W + x] = b; gS[y * W + x] = grad(LO, x * Q + 4, y * Q + 4); let e = 0; for (let j = 0; j < Q; j += 2) for (let i = 0; i < Q; i += 2) { const k = (y * Q + j) * w + x * Q + i; e += Math.abs(lum(O, k) - lum(LO, k)); } hs[y * W + x] = e / 16; }
+  const hd2 = dilate(hd, W, H, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) bad[(y + 1) * (W + 1) + x + 1] = hd2[y * W + x] + bad[y * (W + 1) + x + 1] + bad[(y + 1) * (W + 1) + x] - bad[y * (W + 1) + x];
+  const b = Math.round(B / Q), src = []; for (let y = 0; y + b < H; y++) for (let x = 0; x + b < W; x++) if (!(bad[(y + b) * (W + 1) + x + b] - bad[y * (W + 1) + x + b] - bad[(y + b) * (W + 1) + x] + bad[y * (W + 1) + x])) {
+    // chỉ nhận mảng "bề mặt đều": không có mép lớn, hạt rải đều (không dính dây, cành, mép vật)
+    let gm = 0, hm = 0, sm = 0, sc = 0; for (let j = 0; j < b; j++) for (let i = 0; i < b; i++) { const q = (y + j) * W + x + i; gm += gS[q] > GM; hm = Math.max(hm, hs[q]); sm += hs[q]; const k = at(x + i, y + j) * 3, cc = Math.abs(O[k] - LO[k] - O[k + 2] + LO[k + 2]); sc = Math.max(sc, cc); }
+    if (gm <= b * b * .04 && hm < (sm / (b * b)) * 2.6 + 1 && sc < 40) src.push(y * W + x); }
+  const out = new Uint8ClampedArray(base); if (src.length < 20) return out;
+  const acc = new Float32Array(n * 3), ws = new Float32Array(n), w2 = new Float32Array(n), qa = new Float32Array(n), step = b - 3, used = new Map(), S = [0, (b - 1) / 3 | 0, ((b - 1) * 2 / 3) | 0, b - 1];
+  for (let by = -1; by < H; by += step) for (let bx = -1; bx < W; bx += step) {
+    let any = 0; for (let y = Math.max(0, by); y < Math.min(H, by + b + 1); y++) for (let x = Math.max(0, bx); x < Math.min(W, bx + b + 1); x++) any |= hd[y * W + x]; if (!any) continue;
+    const P = []; for (const j of S) for (const i of S) { const X = Math.min(W - 1, Math.max(0, bx + i)), Y = Math.min(H - 1, Math.max(0, by + j)); if (!hd[Y * W + X]) continue; P.push([i, j, at(X, Y) * 3, grad(LG, X * Q + 4, Y * Q + 4)]); } if (!P.length) continue;
+    let bs = -1, bd = 1e18; for (const s of src) { const sx = s % W, sy = (s / W) | 0; let d = (used.get(s) || 0) * 120 + (Math.hypot(sx - bx, sy - by) * Q / 100) * DW;
+      for (const [i, j, k, g] of P) { const q = at(sx + i, sy + j) * 3, e0 = LG[k] - LO[q], e1 = LG[k + 1] - LO[q + 1], e2 = LG[k + 2] - LO[q + 2], dg = gS[(sy + j) * W + sx + i] - g; d += (e0 * e0 + e1 * e1 + e2 * e2 + 4 * ((e0 - e1) ** 2 + (e2 - e1) ** 2) + (dg > 0 ? 300 * dg * dg : 0)) / P.length; if (d > bd) break; } if (d < bd) { bd = d; bs = s; } }
+    const sx = bs % W, sy = (bs / W) | 0; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) used.set(bs + j * W + i, (used.get(bs + j * W + i) || 0) + 1);
+    const q = Math.min(1, Math.max(0, (QT - bd) / (QT * .7))), bw = b * Q, ov = 3 * Q; if (!q) continue;
+    for (let j = 0; j < bw; j++) { const y = by * Q + j; if (y < 0 || y >= h) continue; const wy = Math.min(1, (j + .5) / ov, (bw - j - .5) / ov); for (let i = 0; i < bw; i++) { const x = bx * Q + i; if (x < 0 || x >= w) continue; const k = y * w + x; if (!hole[k]) continue; const sk = (sy * Q + j) * w + sx * Q + i, wt = wy * Math.min(1, (i + .5) / ov, (bw - i - .5) / ov); for (let c = 0; c < 3; c++) acc[k * 3 + c] += wt * (O[sk * 3 + c] - LO[sk * 3 + c]); ws[k] += wt; w2[k] += wt * wt; qa[k] += wt * q; } }
+  }
+  // mức "phẳng" của chỗ cần đắp: phẳng → vân thật, có mép rõ → giữ nét AI
+  const fl = new Float32Array(W * H * 3); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let g = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) g = Math.max(g, grad(LG, (x + i) * Q + 4, (y + j) * Q + 4)); fl[(y * W + x) * 3] = Math.min(1, Math.max(0, (FT - g) / 1)); } const fb = blur3(fl, W, H, 1);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (!hole[k] || !ws[k]) continue; const fx = Math.min(W - 1.001, Math.max(0, (x + .5) / Q - .5)), fy = Math.min(H - 1.001, Math.max(0, (y + .5) / Q - .5)), x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0, F = (a, b) => fb[(b * W + a) * 3];
+    const f = ((F(x0, y0) * (1 - tx) + F(x0 + 1, y0) * tx) * (1 - ty) + (F(x0, y0 + 1) * (1 - tx) + F(x0 + 1, y0 + 1) * tx) * ty) * qa[k] / ws[k], nz = 1 / Math.sqrt(w2[k]);
+    for (let c = 0; c < 3; c++) out[k * 4 + c] = LG[k * 3 + c] + (G[k * 3 + c] - LG[k * 3 + c]) * (1 - f) + acc[k * 3 + c] * nz * f; }
+  return out;
+}
+
 self.onmessage = ({ data: m }) => {
   try {
-    if (m.guide) { const t0 = performance.now(), out = detail(new Uint8ClampedArray(m.rgba), new Uint8ClampedArray(m.guide), m.w, m.h, new Uint8Array(m.mask), m.sig || 2.5); self.postMessage({ id: m.id, ok: true, rgba: out.buffer, ms: performance.now() - t0 }, [out.buffer]); return; }
+    if (m.guide) { const t0 = performance.now(), src = new Uint8ClampedArray(m.rgba), hole = new Uint8Array(m.mask), g = new Uint8ClampedArray(m.guide), out = m.quilt ? quilt(src, g, m.w, m.h, hole) : detail(src, g, m.w, m.h, hole, m.sig || 2.5); self.postMessage({ id: m.id, ok: true, rgba: out.buffer, ms: performance.now() - t0 }, [out.buffer]); return; }
     const t0 = performance.now(), out = fill(new Uint8ClampedArray(m.rgba), m.w, m.h, new Uint8Array(m.mask), m.init ? new Uint8ClampedArray(m.init) : null, m.quality || 1);
     self.postMessage({ id: m.id, ok: true, rgba: out.buffer, ms: performance.now() - t0 }, [out.buffer]);
   } catch (err) { self.postMessage({ id: m.id, ok: false, error: String(err?.message || err) }); }
