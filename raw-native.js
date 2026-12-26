@@ -29,4 +29,10 @@ async function develop(file, p = {}, max = 0) {
   try { const b = await fsp.readFile(out); return { info, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
   finally { fsp.unlink(out).catch(() => {}); }
 }
-module.exports = { available, develop, stop: () => proc?.kill() };
+// Chép thông tin chụp từ ảnh gốc sang ảnh xuất (không nén lại, bỏ GPS). Lỗi thì thôi — ảnh vẫn nguyên.
+async function copyMeta(from, file) {
+  if (!available()) return 0; const id = ++seq;
+  try { const r = await Promise.race([new Promise((res, rej) => { wait.set(id, { res, rej }); start().stdin.write(JSON.stringify({ id, meta: from, file }) + '\n'); }), new Promise((_, rej) => setTimeout(() => rej(new Error('quá lâu')), 15000))]); return r.n; }
+  catch (e) { wait.delete(id); console.error('meta', e.message); return 0; }
+}
+module.exports = { available, develop, copyMeta, stop: () => proc?.kill() };

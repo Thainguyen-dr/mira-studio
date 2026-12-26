@@ -323,7 +323,7 @@ async function sesSave() {
     for (const x of images) {
       const ops = [];
       for (const op of x.ops) { if (op.t !== 'patch') { ops.push(op); continue; } const { bmp, ib, gl, ...o } = op; o.bmp = await cvBlob(bmp, blobs);
-        if (gl) { const vars = []; for (const v of gl.vars) vars.push(await cvBlob(v, blobs)); o.gl = { id: gl.id, name: gl.name, copy: gl.copy, n: gl.n, sc: gl.sc, best: gl.best, userPicked: gl.userPicked, vars }; } ops.push(o); }
+        if (gl) { const vars = []; for (const v of gl.vars) vars.push(await cvBlob(v, blobs)); o.gl = { id: gl.id, name: gl.name, copy: gl.copy, n: gl.n, sc: gl.sc, best: gl.best, userPicked: gl.userPicked, vars }; if (gl.job?.m) { const { X0, Y0, cw, ch, mode, m } = gl.job; o.gl.job = { X0, Y0, cw, ch, mode, m: await cvBlob(m, blobs) }; } } ops.push(o); }
       const lmask = {}; for (const [k, c] of Object.entries(x.lmask || {})) lmask[k] = await cvBlob(c, blobs);
       const obj = {}; for (const [k, c] of Object.entries(x.ai?.obj || x.objR || {})) obj[k] = await cvBlob(c, blobs);
       items.push({ src: x.src, file: x.src ? null : await cvBlob(x.file, blobs), name: x.name, type: x.file?.type, layerOf: x.layerOf, params: x.params, rating: x.rating || 0, label: x.label || 0, sel: !!x.sel, glN: x.glN, lyN: x.lyN, ops, lmask, obj });
@@ -337,7 +337,7 @@ async function sesApply(x, r) {
   x.params = { ...x.params, ...r.params }; x.rating = r.rating; x.label = r.label; x.sel = r.sel; x.glN = r.glN; x.lyN = r.lyN; if (r.layerOf) x.layerOf = r.layerOf;
   const ops = [];
   for (const o of r.ops || []) { if (o.t !== 'patch') { ops.push(o); continue; } const bmp = await blobCanvas(o.bmp); if (!bmp) continue; const op = { ...o, bmp };
-    if (o.gl) { const vars = []; for (const v of o.gl.vars || []) { const c = v === o.bmp ? bmp : await blobCanvas(v); if (c) vars.push(c); } op.gl = { ...o.gl, vars: vars.length ? vars : [bmp] }; if (op.sel >= op.gl.vars.length) op.sel = 0; } ops.push(op); }
+    if (o.gl) { const vars = []; for (const v of o.gl.vars || []) { const c = v === o.bmp ? bmp : await blobCanvas(v); if (c) vars.push(c); } op.gl = { ...o.gl, vars: vars.length ? vars : [bmp] }; if (o.gl.job) { const m = await blobCanvas(o.gl.job.m); if (m) op.gl.job = { ...o.gl.job, m }; else delete op.gl.job; } if (op.sel >= op.gl.vars.length) op.sel = 0; } ops.push(op); }
   x.ops = ops; x.opsVer = 1;
   const lm = {}; for (const [k, v] of Object.entries(r.lmask || {})) { const c = await blobCanvas(v); if (c) lm[k] = c; } if (Object.keys(lm).length) x.lmask = lm;
   const ob = {}; for (const [k, v] of Object.entries(r.obj || {})) { const c = await blobCanvas(v); if (c) ob[k] = c; } if (Object.keys(ob).length) x.objR = ob;
@@ -917,7 +917,7 @@ $('e-go').onclick = async () => {
       const png = ex.fmt !== 'jpg' || pp.bgmode === 'transparent', job = await workerJob(x);
       const r = await rw.call({ ...job, type: 'export', p: pp, max: +ex.size || FULLMAX, mime: png ? 'image/png' : 'image/jpeg', quality: +$('eq').value / 100 });
       const name = x.name.replace(/\.[^.]+$/, '') + suf + (png ? '.png' : '.jpg');
-      if (window.native) lastPath = await window.native.writeFile(dir, name, r.buf);
+      if (window.native) lastPath = await window.native.writeFile(dir, name, r.buf, x.src || images.find(y => y.name === x.layerOf)?.src);
       else { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([r.buf])), download: name }); a.click(); }
       ok++;
     } catch (err) { console.error(err); toast('Lỗi khi xuất ' + x.name + ': ' + err.message); }

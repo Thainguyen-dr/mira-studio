@@ -334,12 +334,13 @@ app.whenReady().then(() => {
   });
 
   // Ghi một ảnh vào thư mục đã chọn, không ghi đè: tự thêm số nếu trùng tên
-  ipcMain.handle('write-file', async (_e, dir, name, buf) => {
+  ipcMain.handle('write-file', async (_e, dir, name, buf, src) => {
     const safe = path.basename(name).replace(/[\\/:*?"<>|]/g, '_');
     const ext = path.extname(safe), stem = safe.slice(0, safe.length - ext.length);
     let target = path.join(dir, safe), n = 1;
     while (true) { try { await fs.access(target); target = path.join(dir, `${stem}-${n++}${ext}`); } catch { break; } }
     await fs.writeFile(target, Buffer.from(buf));
+    if (typeof src === 'string' && path.isAbsolute(src) && IMG_EXT.includes(path.extname(src).slice(1).toLowerCase())) await RAW.copyMeta(src, target); // giữ máy ảnh, ống kính, ngày chụp
     return target;
   });
 

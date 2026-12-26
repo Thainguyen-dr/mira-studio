@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('native', {
   pickDir: (def) => ipcRenderer.invoke('pick-dir', def),
-  writeFile: (dir, name, buf) => ipcRenderer.invoke('write-file', dir, name, buf),
+  writeFile: (dir, name, buf, src) => ipcRenderer.invoke('write-file', dir, name, buf, src),
   reveal: (p) => ipcRenderer.invoke('reveal', p),
   openImages: () => ipcRenderer.invoke('open-images'),
   readImage: (p) => ipcRenderer.invoke('read-image', p),

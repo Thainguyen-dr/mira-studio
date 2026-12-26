@@ -77,13 +77,36 @@ func develop(_ R: [String: Any]) throws -> [String: Any] {
   return ["ok": true, "w": W, "h": H, "fw": Int(f.nativeSize.width), "fh": Int(f.nativeSize.height), "temp": defT, "tint": defTint, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
 }
 
+// Chép thông tin chụp (máy, ống kính, ngày giờ, thông số, tác giả) từ ảnh gốc sang ảnh vừa xuất, KHÔNG nén lại điểm ảnh.
+// Vị trí GPS không chép (riêng tư khi giao ảnh cho khách). Hướng xoay đã áp vào điểm ảnh nên không chép.
+//   vào: {"id":1,"meta":"/…/goc.arw","file":"/…/xuat.jpg"}
+func copyMeta(_ from: String, _ file: String) throws -> [String: Any] {
+  guard let s0 = CGImageSourceCreateWithURL(URL(fileURLWithPath: from) as CFURL, nil), let P = CGImageSourceCopyPropertiesAtIndex(s0, 0, nil) as? [CFString: Any],
+        let s1 = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil), let ty = CGImageSourceGetType(s1) else { throw NSError(domain: "meta-read", code: 1) }
+  let m = CGImageMetadataCreateMutable(); var n = 0
+  let skip: Set<String> = ["PixelXDimension", "PixelYDimension", "Orientation", "MakerNote", "UserComment", "ColorSpace", "ComponentsConfiguration", "FlashPixVersion", "ExifVersion", "Compression", "PhotometricInterpretation", "TileWidth", "TileLength", "Software"]
+  for d in [kCGImagePropertyExifDictionary, kCGImagePropertyTIFFDictionary] {
+    guard let D = P[d] as? [String: Any] else { continue }
+    for (k, v) in D where !skip.contains(k) { if CGImageMetadataSetValueMatchingImageProperty(m, d, k as CFString, v as CFTypeRef) { n += 1 } }
+  }
+  if let A = P[kCGImagePropertyExifAuxDictionary] as? [String: Any], (P[kCGImagePropertyExifDictionary] as? [String: Any])?["LensModel"] == nil, let l = A["LensModel"] { if CGImageMetadataSetValueMatchingImageProperty(m, kCGImagePropertyExifDictionary, "LensModel" as CFString, l as CFTypeRef) { n += 1 } }
+  if n == 0 { return ["ok": true, "n": 0] }
+  _ = CGImageMetadataSetValueMatchingImageProperty(m, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFSoftware, "Mira Studio" as CFString)
+  let tmp = file + ".meta.tmp"; defer { try? FileManager.default.removeItem(atPath: tmp) }
+  guard let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: tmp) as CFURL, ty, 1, nil) else { throw NSError(domain: "meta-write", code: 2) }
+  var err: Unmanaged<CFError>?
+  guard CGImageDestinationCopyImageSource(dst, s1, [kCGImageDestinationMetadata: m, kCGImageDestinationMergeMetadata: true] as CFDictionary, &err) else { throw NSError(domain: "meta-copy", code: 3) }
+  _ = try FileManager.default.replaceItemAt(URL(fileURLWithPath: file), withItemAt: URL(fileURLWithPath: tmp))
+  return ["ok": true, "n": n]
+}
+
 say(["ready": true])
 while let line = readLine() {
   guard let R = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
   let id = R["id"] ?? 0
   if R["forget"] as? String != nil { let p = R["forget"] as! String; for k in cache.keys where k.hasPrefix(p + "|") { cache[k] = nil }; order.removeAll { $0.hasPrefix(p + "|") }; continue }
   autoreleasepool {
-    do { var r = try develop(R); r["id"] = id; say(r) }
+    do { var r = R["meta"] as? String != nil ? try copyMeta(R["meta"] as! String, R["file"] as? String ?? "") : try develop(R); r["id"] = id; say(r) }
     catch { say(["id": id, "ok": false, "error": (error as NSError).domain]) }
   }
 }
