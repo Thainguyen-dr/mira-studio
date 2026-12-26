@@ -163,10 +163,11 @@ function quilt(rgba, base, w, h, hole, sig = 10, B = 72) {
   const bad = new Int32Array((W + 1) * (H + 1)), gS = new Float32Array(W * H), hs = new Float32Array(W * H), hd = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let b = 0; for (let j = 0; j < Q; j += 2) for (let i = 0; i < Q; i += 2) if (hole[(y * Q + j) * w + x * Q + i]) b = 1; hd[y * W + x] = b; gS[y * W + x] = grad(LO, x * Q + 4, y * Q + 4); let e = 0; for (let j = 0; j < Q; j += 2) for (let i = 0; i < Q; i += 2) { const k = (y * Q + j) * w + x * Q + i; e += Math.abs(lum(O, k) - lum(LO, k)); } hs[y * W + x] = e / 16; }
   const hd2 = dilate(hd, W, H, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) bad[(y + 1) * (W + 1) + x + 1] = hd2[y * W + x] + bad[y * (W + 1) + x + 1] + bad[(y + 1) * (W + 1) + x] - bad[y * (W + 1) + x];
-  const b = Math.round(B / Q), src = []; for (let y = 0; y + b < H; y++) for (let x = 0; x + b < W; x++) if (!(bad[(y + b) * (W + 1) + x + b] - bad[y * (W + 1) + x + b] - bad[(y + b) * (W + 1) + x] + bad[y * (W + 1) + x])) {
+  const b = Math.round(B / Q), src = [], gr = new Float32Array(W * H); for (let y = 0; y + b < H; y++) for (let x = 0; x + b < W; x++) if (!(bad[(y + b) * (W + 1) + x + b] - bad[y * (W + 1) + x + b] - bad[(y + b) * (W + 1) + x] + bad[y * (W + 1) + x])) {
     // chỉ nhận mảng "bề mặt đều": không có mép lớn, hạt rải đều (không dính dây, cành, mép vật)
     let gm = 0, hm = 0, sm = 0, sc = 0; for (let j = 0; j < b; j++) for (let i = 0; i < b; i++) { const q = (y + j) * W + x + i; gm += gS[q] > GM; hm = Math.max(hm, hs[q]); sm += hs[q]; const k = at(x + i, y + j) * 3, cc = Math.abs(O[k] - LO[k] - O[k + 2] + LO[k + 2]); sc = Math.max(sc, cc); }
-    if (gm <= b * b * .04 && hm < (sm / (b * b)) * 2.6 + 1 && sc < 40) src.push(y * W + x); }
+    if (gm <= b * b * .04 && hm < (sm / (b * b)) * 2.6 + 1 && sc < 40) { // chỉ bề mặt NHIỀU HẠT (mái ngói, sỏi, đất, cỏ) mới cần vân thật; tường / gỗ mịn thì nét AI đã đẹp, chép vào chỉ thêm cành cây, vết lạ
+      const mh = sm / (b * b), k = at(x + (b >> 1), y + (b >> 1)), gq = Math.min(1, Math.max(0, (mh - 4.2) / 1.8)); if (mh < .11 * (lum(LO, k) + 10)) { src.push(y * W + x); gr[y * W + x] = gq; } } }
   const out = new Uint8ClampedArray(base); if (src.length < 20) return out;
   const acc = new Float32Array(n * 3), ws = new Float32Array(n), w2 = new Float32Array(n), qa = new Float32Array(n), step = b - 3, used = new Map(), S = [0, (b - 1) / 3 | 0, ((b - 1) * 2 / 3) | 0, b - 1];
   for (let by = -1; by < H; by += step) for (let bx = -1; bx < W; bx += step) {
@@ -175,7 +176,7 @@ function quilt(rgba, base, w, h, hole, sig = 10, B = 72) {
     let bs = -1, bd = 1e18; for (const s of src) { const sx = s % W, sy = (s / W) | 0; let d = (used.get(s) || 0) * 120 + (Math.hypot(sx - bx, sy - by) * Q / 100) * DW;
       for (const [i, j, k, g] of P) { const q = at(sx + i, sy + j) * 3, e0 = LG[k] - LO[q], e1 = LG[k + 1] - LO[q + 1], e2 = LG[k + 2] - LO[q + 2], dg = gS[(sy + j) * W + sx + i] - g; d += (e0 * e0 + e1 * e1 + e2 * e2 + 4 * ((e0 - e1) ** 2 + (e2 - e1) ** 2) + (dg > 0 ? 300 * dg * dg : 0)) / P.length; if (d > bd) break; } if (d < bd) { bd = d; bs = s; } }
     const sx = bs % W, sy = (bs / W) | 0; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) used.set(bs + j * W + i, (used.get(bs + j * W + i) || 0) + 1);
-    const q = Math.min(1, Math.max(0, (QT - bd) / (QT * .7))), bw = b * Q, ov = 3 * Q; if (!q) continue;
+    const q = Math.min(1, Math.max(0, (QT - bd) / (QT * .7))) * gr[bs], bw = b * Q, ov = 3 * Q; if (!q) continue;
     for (let j = 0; j < bw; j++) { const y = by * Q + j; if (y < 0 || y >= h) continue; const wy = Math.min(1, (j + .5) / ov, (bw - j - .5) / ov); for (let i = 0; i < bw; i++) { const x = bx * Q + i; if (x < 0 || x >= w) continue; const k = y * w + x; if (!hole[k]) continue; const sk = (sy * Q + j) * w + sx * Q + i, wt = wy * Math.min(1, (i + .5) / ov, (bw - i - .5) / ov); for (let c = 0; c < 3; c++) acc[k * 3 + c] += wt * (O[sk * 3 + c] - LO[sk * 3 + c]); ws[k] += wt; w2[k] += wt * wt; qa[k] += wt * q; } }
   }
   // mức "phẳng" của chỗ cần đắp: phẳng → vân thật, có mép rõ → giữ nét AI

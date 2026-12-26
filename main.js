@@ -77,7 +77,7 @@ function createWindow() {
     width: 1560, height: 960, minWidth: 1180, minHeight: 720,
     backgroundColor: '#0e0e11', title: 'Mira Studio',
     titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 },
-    webPreferences: { preload: path.join(ROOT, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+    webPreferences: { preload: path.join(ROOT, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !!process.env.BS_THROTTLE /* tắt hãm tốc độ khi cửa sổ bị che / thu nhỏ: đang tạo sinh mà mở app khác vẫn chạy nhanh */ }
   });
   win.loadURL('app://local/src/index.html');
   // Chế độ tự kiểm tra: BS_SELFTEST=1 npm start → tải AI, in kết quả rồi thoát
@@ -220,6 +220,7 @@ function createWindow() {
       }
       // BS_BENCH=<tệp .js> BS_TESTOUT=<thư mục>: chạy bộ đo hàng loạt (thân hàm async, trả về chuỗi kết quả)
       if (process.env.BS_BENCH) {
+        if (process.env.BS_MIN) win.minimize();
         // nhiều tệp cách nhau bằng dấu phẩy: chạy lần lượt, chụp màn hình sau mỗi tệp (bench-shot-<k>.png)
         for (const [k, f] of process.env.BS_BENCH.split(',').entries()) {
           const code = require('fs').readFileSync(f, 'utf8');
