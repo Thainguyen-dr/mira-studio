@@ -1313,6 +1313,12 @@ function grainMatch(tg, full, X0, Y0, cw, ch, maskC) {
   for (let i = 0; i < D.length; i += 4) if (D[i + 3]) { const f = Math.min(5, Math.max(0, D[i + 1] / 43 - .5)), k = f | 0, w = f - k, g = add[k] * (1 - w) + add[Math.min(5, k + 1)] * w; if (g < .2) continue; const z = Z[(rnd() * T) | 0] * g; D[i] += z + Z[(rnd() * T) | 0] * g * .35; D[i + 1] += z; D[i + 2] += z + Z[(rnd() * T) | 0] * g * .35; }
   tg.putImageData(P, 0, 0);
 }
+// Vùng khoanh thô (khung chữ nhật, elip) thường trùm cả người đứng trước cần giữ → không được ép xóa sạch bên trong
+function looseMask(m) {
+  const s = Math.min(1, 200 / Math.max(m.width, m.height)), w = Math.max(4, Math.round(m.width * s)), h = Math.max(4, Math.round(m.height * s)), t = mkC(w, h), g = t.getContext('2d', { willReadFrequently: true }); g.drawImage(m, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0; const on = (x, y) => d[(y * w + x) * 4 + 3] > 127; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) { n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } if (!n) return false;
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1; if (n / (bw * bh) > .92) return true; let diff = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const e = ((x + .5 - x0) / bw * 2 - 1) ** 2 + ((y + .5 - y0) / bh * 2 - 1) ** 2 <= 1; if (e !== on(x, y)) diff++; } return diff / (bw * bh) < .05;
+}
 // Độ thô của nền quanh vùng xóa (trung vị nét nhỏ): vải, da, trời ≈ 1–3 · cỏ, mái tôn, đất đá > 5
 function roughOf(full, X0, Y0, cw, ch, maskC) {
   const c = mkC(cw, ch), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(full, X0, Y0, cw, ch, 0, 0, cw, ch); const O = g.getImageData(0, 0, cw, ch).data, M = maskC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cw, ch).data, v = [], st = Math.max(3, Math.round(Math.sqrt(cw * ch / 20000)));
@@ -1377,7 +1383,7 @@ async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Mat
       const how = [{}, { lay: true }, { ctx: 4 }, { ctx: 1.7 }, { lay: true, ctx: 1.7 }][alt % 5], m0 = maskC, sh = C.rshadow ? 7 : 0;
       const go = async (w, sd) => { const p = mkC(cw, ch); p.getContext('2d').drawImage(org, 0, 0); const o = { init: w.lay || C.rinit ? await lay() : null, ctx: w.ctx, shadow: sh }; const u = await rmFill(p, full, X0, Y0, cw, ch, m0, sd, o); return { p, u, m: o.ext || m0, g: ghostOf(p, org, m0) }; };
       let r = await go(how, seed);
-      if (!alt && C.rretry && r.g.part < .3 && r.g.g > .75 && how.lay !== true) { const q = await go({ lay: true }, seed + 7); window.__tm?.push(['rm-lai', r.g.part]); if (q.g.part > r.g.part * 1.5) r = q; } // AI giữ nguyên gần hết vùng chọn = chưa xóa → lót nền trước rồi vẽ lại
+      if (!alt && C.rretry && !looseMask(m00) && r.g.part < .3 && r.g.g > .75 && how.lay !== true) { const q = await go({ lay: true }, seed + 7); window.__tm?.push(['rm-lai', r.g.part]); if (q.g.part > r.g.part * 1.5) r = q; } // AI giữ nguyên gần hết vùng chọn = chưa xóa → lót nền trước rồi vẽ lại
       out.getContext('2d').drawImage(r.p, 0, 0); up = r.u; maskC = r.m;
       window.__gh = ghostOf(out, org, maskC);
     } catch (e) { // AI mới gặp lỗi (thiếu bộ nhớ…) → làm bằng cách cũ, không để anh mất công tô lại
