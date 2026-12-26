@@ -1,13 +1,13 @@
 {
   "name": "mira-studio",
   "productName": "Mira Studio",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "description": "Mira Studio — chỉnh ảnh chân dung làm đẹp bằng AI chạy trên máy",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "pack": "electron-packager . \"Mira Studio\" --platform=darwin --arch=arm64 --out=dist --overwrite --icon=build/icon.icns --app-bundle-id=local.mirastudio.app --ignore=^/dist --ignore=^/build --ignore=\"onnxruntime-node/bin/napi-v[0-9]+/(linux|win32)\" --ignore=\"onnxruntime-node/bin/napi-v[0-9]+/darwin/x64\" --app-copyright=\"© 2026 Đỗ Quốc Thái Nguyên. All rights reserved.\" --app-version=1.4.7 --build-version=1.4.7 --asar.unpack=\"**/{*.node,*.dylib,mira-gen,mira-raw}\"",
+    "pack": "electron-packager . \"Mira Studio\" --platform=darwin --arch=arm64 --out=dist --overwrite --icon=build/icon.icns --app-bundle-id=local.mirastudio.app --ignore=^/dist --ignore=^/build --ignore=\"onnxruntime-node/bin/napi-v[0-9]+/(linux|win32)\" --ignore=\"onnxruntime-node/bin/napi-v[0-9]+/darwin/x64\" --app-copyright=\"© 2026 Đỗ Quốc Thái Nguyên. All rights reserved.\" --app-version=1.4.8 --build-version=1.4.8 --asar.unpack=\"**/{*.node,*.dylib,mira-gen,mira-raw}\"",
     "models": "sh scripts/get-models.sh",
     "build:gen": "swiftc -O -o bin/mira-gen native/mira-gen.swift && swiftc -O -o bin/mira-raw native/mira-raw.swift"
   },

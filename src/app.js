@@ -1436,14 +1436,17 @@ async function genFirst(x, full, X0, Y0, cw, ch, m, tok, tag = '') {
   const op = await aiFill(x, full, X0, Y0, cw, ch, m, mode); op.g = ++group;
   if (tok !== genTok || x !== im()) return null;
   x.glN = (x.glN || 0) + 1;
-  const job = { X0, Y0, cw, ch, m, mode };
+  const job = { X0, Y0, cw, ch, m, mode, under: x.ops.slice(), file: x.file };
   op.gl = { id: 'g' + Date.now().toString(36), name: 'Tạo sinh ' + x.glN, best: 0, vars: [op.bmp], sc: [scoreVar(full, job, op.bmp)], n, job }; op.sel = 0;
   lastErase = null; addOp(op); commit(x, 'Generative Fill'); glUI();
   if (!tag) toast(n > 1 ? 'Xong phương án 1 — đang tạo thêm 2 phương án (Esc để dừng)' : 'Đã xong Generative Fill');
   return op.gl;
 }
 async function moreVars(x, gl, full, k, tok, auto) {
-  const { X0, Y0, cw, ch, m, mode } = gl.job; let want = gl.vars.length + k, extra = 0;
+  const { X0, Y0, cw, ch, m, mode } = gl.job;
+  // nền bên dưới không đổi → dùng lại bản nháp LaMa đã tính (đỡ 2–5 giây mỗi lần bấm ↻)
+  { const J = gl.job, U = x.ops.filter(o => o.gl !== gl), i = J.under; if (m.__base?.p && i && J.file === x.file && U.length === i.length && U.every((o, k) => o === i[k])) m.__base.full = full; }
+  let want = gl.vars.length + k, extra = 0;
   const best = () => { const od = oddScores(gl.vars, m), r = gl.sc.map((s, i) => s.score * (mode === 'sd' ? .3 : 1) + od[i]); return r.indexOf(Math.min(...r)); };
   while (gl.vars.length < want) {
     if (tok !== genTok) return; gl.pending = want - gl.vars.length; glUI(); status(`Generative Fill: phương án ${gl.vars.length + 1}/${want}${extra ? ' (AI tự vẽ lại vì chưa đạt)' : ''}…`);

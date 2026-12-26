@@ -11,12 +11,33 @@ const MODELS = path.join(__dirname, 'models');
 const opts = () => ({ executionProviders: ['cpu'], intraOpNumThreads: Math.max(2, os.cpus().length - 1), graphOptimizationLevel: 'all',
   // tắt vùng nhớ gộp (arena) của onnxruntime: nó xin thêm bộ nhớ theo cấp số nhân, lần chạy thứ hai của SAM xin khối quá lớn làm Electron văng
   enableCpuMemArena: false });
+// Chip đồ họa (WebGPU/Metal): nhanh hơn CPU 4–5 lần, kết quả giống hệt. Chỉ dùng cho các mô hình đã đo khớp (MODNet chạy GPU ra sai → giữ CPU).
+// An toàn: lỗi hoặc kết quả bất thường → tự chuyển hẳn về CPU; lần trước app văng giữa lúc thử GPU (còn tệp đánh dấu) → không thử lại.
+const GPU = new Set(['lama_fp32.onnx', 'sam21_bplus_encoder.onnx']);
+const markFile = () => path.join(require('electron').app.getPath('userData'), 'gpu-ai.try'), fss = require('fs');
+let gpuOK = null, gpuProved = new Set();
+function gpuOn() {
+  if (gpuOK !== null) return gpuOK;
+  if (process.env.BS_CPU || process.platform !== 'darwin' || process.arch !== 'arm64') return gpuOK = false;
+  try { return gpuOK = !(fss.existsSync(markFile()) && fss.readFileSync(markFile(), 'utf8') === require('electron').app.getVersion()); } catch { return gpuOK = false; } // bản mới → được thử lại
+}
+const mark = on => { try { on ? fss.writeFileSync(markFile(), require('electron').app.getVersion()) : fss.rmSync(markFile(), { force: true }); } catch {} };
+function gpuDrop(e) { console.error('AI trên chip đồ họa không dùng được, chuyển về CPU:', e?.message || e); gpuOK = false; for (const n of GPU) delete sessions[n]; } // giữ tệp đánh dấu → lần sau dùng CPU luôn
 // đọc mô hình thành bộ nhớ (chạy được cả khi app đã đóng gói trong app.asar)
 const sessions = {};
 async function session(name) {
   if (!ort) throw new Error('Bộ chạy AI chưa sẵn sàng');
-  return sessions[name] ??= (async () => ort.InferenceSession.create(await fs.readFile(path.join(MODELS, name)), opts()))()
+  return sessions[name] ??= (async () => { const b = await fs.readFile(path.join(MODELS, name));
+    if (GPU.has(name) && gpuOn()) { mark(true); try { const s = await ort.InferenceSession.create(b, { ...opts(), executionProviders: ['webgpu', 'cpu'] }); mark(false); return s; } catch (e) { gpuDrop(e); } }
+    return ort.InferenceSession.create(b, opts()); })()
     .catch(e => { delete sessions[name]; throw e; });
+}
+// chạy mô hình có thể nằm trên GPU: ok(kết quả) = false hoặc lỗi → chạy lại bằng CPU
+async function runGPU(name, feeds, fetches, ok) {
+  const go = async () => { const s = await session(name), f = fetches?.(); const r = f ? (await s.run(feeds(), f), f) : await s.run(feeds()); return r; };
+  if (!gpuOn()) return go();
+  try { if (!gpuProved.has(name)) { await session(name); mark(true); } const r = await go(); if (gpuOK && !ok(r)) throw new Error('kết quả bất thường'); if (gpuOK && !gpuProved.has(name)) { gpuProved.add(name); mark(false); } return r; }
+  catch (e) { if (!gpuOK) throw e; gpuDrop(e); return go(); }
 }
 
 // Có thể nạp trước cho nhanh lần dùng đầu
@@ -24,13 +45,14 @@ function warm() { if (ort) { session('modnet.onnx').catch(() => {}); setTimeout(
 
 // rgba: Uint8Array 512×512×4 (ảnh), mask: Uint8Array 512×512 (>127 = vùng cần vẽ lại) → Uint8Array RGBA 512×512
 async function inpaint(rgba, mask) {
-  const s = await session('lama_fp32.onnx'), N = 512, P = N * N;
+  const N = 512, P = N * N;
   const img = new Float32Array(3 * P), m = new Float32Array(P);
   for (let i = 0; i < P; i++) {
     const on = mask[i] > 127 ? 1 : 0; m[i] = on;
     img[i] = on ? 0 : rgba[i * 4] / 255; img[P + i] = on ? 0 : rgba[i * 4 + 1] / 255; img[2 * P + i] = on ? 0 : rgba[i * 4 + 2] / 255;
   }
-  const r = await s.run({ image: new ort.Tensor('float32', img, [1, 3, N, N]), mask: new ort.Tensor('float32', m, [1, 1, N, N]) });
+  const r = await runGPU('lama_fp32.onnx', () => ({ image: new ort.Tensor('float32', img, [1, 3, N, N]), mask: new ort.Tensor('float32', m, [1, 1, N, N]) }), null,
+    r => { const o = r.output.data; let d = 0, n = 0; for (let i = 0; i < P; i += 11) if (!m[i]) { d += Math.abs(o[i] - img[i] * 255); n++; } return !n || d / n < 12; }); // ngoài vùng xóa phải giống ảnh vào
   const o = r.output.data, out = new Uint8Array(P * 4);
   for (let i = 0; i < P; i++) { out[i * 4] = o[i]; out[i * 4 + 1] = o[P + i]; out[i * 4 + 2] = o[2 * P + i]; out[i * 4 + 3] = 255; }
   return out;
@@ -52,13 +74,14 @@ const samCache = new Map(); // key → đặc trưng ảnh (giữ 3 ảnh gần 
 // rgba: ảnh đã co về 1024×1024
 async function samEncode(key, rgba) {
   if (samCache.has(key)) return true;
-  const s = await session('sam21_bplus_encoder.onnx'), P = 1024 * 1024, x = new Float32Array(3 * P);
+  const P = 1024 * 1024, x = new Float32Array(3 * P);
   const M = [0.485, 0.456, 0.406], S = [0.229, 0.224, 0.225];
   for (let i = 0; i < P; i++) for (let c = 0; c < 3; c++) x[c * P + i] = (rgba[i * 4 + c] / 255 - M[c]) / S[c];
   // đặt sẵn bộ nhớ cho kết quả (để onnxruntime ghi thẳng vào) — tránh lỗi Electron văng ở lần chạy thứ hai
-  const own = { high_res_feats_0: new ort.Tensor('float32', new Float32Array(32 * 256 * 256), [1, 32, 256, 256]), high_res_feats_1: new ort.Tensor('float32', new Float32Array(64 * 128 * 128), [1, 64, 128, 128]), image_embed: new ort.Tensor('float32', new Float32Array(256 * 64 * 64), [1, 256, 64, 64]) };
-  await s.run({ image: new ort.Tensor('float32', x, [1, 3, 1024, 1024]) }, own);
-  samCache.set(key, own); while (samCache.size > 6) samCache.delete(samCache.keys().next().value);
+  const own = () => ({ high_res_feats_0: new ort.Tensor('float32', new Float32Array(32 * 256 * 256), [1, 32, 256, 256]), high_res_feats_1: new ort.Tensor('float32', new Float32Array(64 * 128 * 128), [1, 64, 128, 128]), image_embed: new ort.Tensor('float32', new Float32Array(256 * 64 * 64), [1, 256, 64, 64]) });
+  const feats = await runGPU('sam21_bplus_encoder.onnx', () => ({ image: new ort.Tensor('float32', x, [1, 3, 1024, 1024]) }), own,
+    r => { const e = r.image_embed.data; let s = 0; for (let i = 0; i < e.length; i += 17) s += Math.abs(e[i]); return Number.isFinite(s) && s > 0; });
+  samCache.set(key, feats); while (samCache.size > 6) samCache.delete(samCache.keys().next().value);
   return true;
 }
 // pts: [[x, y, nhãn]] tọa độ 0..1 (nhãn 1 = thuộc vật thể, 0 = không thuộc); box: [x0, y0, x1, y1] 0..1 hoặc null
