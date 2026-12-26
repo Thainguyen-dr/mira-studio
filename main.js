@@ -362,7 +362,7 @@ app.whenReady().then(() => {
   ipcMain.handle('ai-matte', async (_e, rgba, w, h) => AI.matte(new Uint8Array(rgba), w, h));
   // AI nhận diện vật thể (Segment Anything 2.1)
   ipcMain.handle('sam-encode', async (_e, key, rgba) => AI.samEncode(key, new Uint8Array(rgba)));
-  ipcMain.handle('sam-decode', async (_e, key, pts, box) => AI.samDecode(key, pts, box));
+  ipcMain.handle('sam-decode', async (_e, key, pts, box, tight) => AI.samDecode(key, pts, box, tight));
   // AI tạo sinh giống ảnh thật (Stable Diffusion Inpainting, Core ML)
   ipcMain.handle('gen-status', () => ({ available: GEN.available(), ready: GEN.ready() }));
   ipcMain.handle('gen-download', async (e) => GEN.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'download', p }); }));

@@ -1155,7 +1155,7 @@ function deghost(out, full, X0, Y0, cw, ch, maskC) {
   for (let i = 0; i < D.length; i += 4) { const w = mm[i + 3] / 255; if (w > .001) for (let c = 0; c < 3; c++) D[i + c] += (dd[i + c] - 128) * w; }
   g.putImageData(A, 0, 0);
 }
-const SDC = { ctx: 1.6, smax: Infinity, det: true, /* đắp chi tiết thật */ tile: 0, tscale: 1.6, tctx: 1.25, tstr: .7, tlc: true, tlcb: 14, dsig: 2.5, d1: false, /* lượt đắp nét nhỏ: TẮT — làm gãy mép mái, gân tường */ /* vẽ lại theo ô: TẮT — làm mất hạt bề mặt + chậm; vân thật (quilt) cho kết quả tốt hơn */ K: 3, lctx: 2.8, /* vùng nhỏ: LaMa nhìn rộng hơn để nối đúng gân / mép */ dlo: 1.2, dhi: 2.4, /* đắp chi tiết theo mức phóng to: ≤1,2 lần thì thôi, ≥2,4 lần thì đắp đủ */ dsteps: 8, tsteps: 8, mblur: 3, steps: 14, guidance: 5, strength: .62, kind: 'remove', /* xóa vật: lời dặn riêng "chỉ vẽ tiếp nền" + bớt sáng tác → không bịa que gỗ, chai lọ, bóng mờ */ cm: true, lc: true, tex: true, dg: true, grain: true };
+const SDC = { ctx: 1.6, smax: Infinity, det: true, /* đắp chi tiết thật */ tile: 0, tscale: 1.6, tctx: 1.25, tstr: .7, tlc: true, tlcb: 14, dsig: 2.5, d1: false, /* lượt đắp nét nhỏ: TẮT — làm gãy mép mái, gân tường */ /* vẽ lại theo ô: TẮT — làm mất hạt bề mặt + chậm; vân thật (quilt) cho kết quả tốt hơn */ K: 3, heal: 5, lctx: 2.8, /* vùng nhỏ: LaMa nhìn rộng hơn để nối đúng gân / mép */ dlo: 1.2, dhi: 2.4, /* đắp chi tiết theo mức phóng to: ≤1,2 lần thì thôi, ≥2,4 lần thì đắp đủ */ dsteps: 8, tsteps: 8, mblur: 3, steps: 14, guidance: 5, strength: .62, kind: 'remove', /* xóa vật: lời dặn riêng "chỉ vẽ tiếp nền" + bớt sáng tác → không bịa que gỗ, chai lọ, bóng mờ */ cm: true, lc: true, tex: true, dg: true, grain: true };
 const sdc = () => ({ ...SDC, ...(window.__sdCfg || {}) }); // window.__sdCfg: chỉ dùng khi đo thử
 // AI có bịa vật lạ không: so các bản phác VỚI NHAU. Nền thật thì bản nào cũng vẽ gần giống nhau; vật bịa (lưới, que, bóng xám…)
 // chỉ hiện ở một bản. Đo ở phần 10% tệ nhất của vùng xóa: nét dày hơn hẳn các bản khác + màu lệch với MỌI bản khác. Thấp = đáng tin.
@@ -1165,8 +1165,23 @@ function oddScores(cs, m) {
   const M = rd(m), ix = []; for (let i = 0; i < n; i++) if (M[i * 4 + 3] > 127 && M[i * 4] > 127) ix.push(i); if (!ix.length || N < 2) return cs.map(() => 0);
   const F = cs.map(c => { const d = rd(c), ch = [0, 1, 2].map(k => Float32Array.from({ length: n }, (_, i) => d[i * 4 + k])), l = ch[0].map((v, i) => v * .3 + ch[1][i] * .59 + ch[2][i] * .11), b = blurF(l, w, h, 2.5); return { e: blurF(l.map((v, i) => Math.abs(v - b[i])), w, h, 4), c: ch.map(v => blurF(v, w, h, 4)) }; });
   const top = v => { v.sort((a, b) => b - a); const k = Math.max(3, v.length / 10 | 0); let t = 0; for (let i = 0; i < k; i++) t += v[i] || 0; return t / k; };
-  return F.map((f, j) => top(ix.map(i => { const q = F.map(p => p.e[i]).sort((a, b) => a - b); return Math.max(0, f.e[i] - (q[(N - 1) >> 1] + q[N >> 1]) / 2); }))
-    + .5 * top(ix.map(i => { let mn = 1e9; F.forEach((p, k) => { if (k !== j) mn = Math.min(mn, Math.hypot(f.c[0][i] - p.c[0][i], f.c[1][i] - p.c[1][i], f.c[2][i] - p.c[2][i]) / 1.732); }); return mn; })));
+  const ex = (f, i) => { const q = F.map(p => p.e[i]).sort((a, b) => a - b); return Math.max(0, f.e[i] - (q[(N - 1) >> 1] + q[N >> 1]) / 2); };
+  const cd = (f, j, i) => { let mn = 1e9; F.forEach((p, k) => { if (k !== j) mn = Math.min(mn, Math.hypot(f.c[0][i] - p.c[0][i], f.c[1][i] - p.c[1][i], f.c[2][i] - p.c[2][i]) / 1.732); }); return mn; };
+  const out = F.map((f, j) => top(ix.map(i => ex(f, i))) + .5 * top(ix.map(i => cd(f, j, i))));
+  out.map = j => { const v = new Float32Array(n); for (const i of ix) v[i] = ex(F[j], i) + .5 * cd(F[j], j, i); return { v, w, h, ix }; }; // bản đồ "chỗ đáng ngờ"
+  return out;
+}
+// Vá riêng chỗ đáng ngờ của bản được chọn bằng bản phác khác không có vật lạ ở đó (mép mềm). D đã xếp tốt → xấu.
+function healOdd(D, m, cw, ch, T) {
+  const od = oddScores(D.map(d => d.o), m); if (!od.map) return 0; const A = od.map(0), O = D.slice(1).map((_, k) => od.map(k + 1)), { w, h, ix } = A, n = w * h; let sum = 0;
+  const seed = new Uint8Array(n), lab = new Int32Array(n); for (const i of ix) if (A.v[i] > T * .55) seed[i] = 1; const g = D[0].o.getContext('2d');
+  for (let s = 0; s < n; s++) if (seed[s] && !lab[s]) { const Q = [s]; lab[s] = 1; let pk = 0; for (let a = 0; a < Q.length; a++) { const i = Q[a], x = i % w; pk = Math.max(pk, A.v[i]); for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && seed[j] && !lab[j]) { lab[j] = 1; Q.push(j); } }
+    if (pk < T || Q.length < 12 || Q.length > ix.length * .3) continue; // quá lớn = khác bố cục, không vá
+    const av = v => Q.reduce((t, i) => t + v[i], 0) / Q.length, sc = O.map(o => av(o.v)), k = sc.indexOf(Math.min(...sc)); if (sc[k] > av(A.v) * .5) continue;
+    const t = mkC(w, h), tg = t.getContext('2d'), id = tg.createImageData(w, h); for (const i of Q) id.data[i * 4 + 3] = 255; tg.putImageData(id, 0, 0);
+    const t2 = mkC(w, h), g2 = t2.getContext('2d'); for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (x * x + y * y < 18) g2.drawImage(t, x, y); // nới rộng 4 ô
+    const pc = mkC(cw, ch), pg = pc.getContext('2d'); pg.imageSmoothingQuality = 'high'; pg.filter = `blur(${2 * cw / w}px)`; pg.drawImage(t2, 0, 0, cw, ch); pg.filter = 'none'; pg.globalCompositeOperation = 'source-in'; pg.drawImage(D[k + 1].o, 0, 0); g.drawImage(pc, 0, 0); sum += Q.length; }
+  return sum / Math.max(1, ix.length);
 }
 async function sdFill(out, full, X0, Y0, cw, ch, maskC, seed, strength = .5, initCrop = null, ov = null) {
   const C = { ...sdc(), ...ov };
@@ -1261,6 +1276,7 @@ async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Mat
         up = await sdFill(o, full, X0, Y0, cw, ch, maskC, seed + i * 101, C.strength, ini, { steps: C.dsteps }) || 1; D.push({ o });
       }
       if (nb > 1) { const od = oddScores(D.map(d => d.o), maskC); D.forEach((d, i) => { d.s = od[i] + .3 * scoreVar(full, { X0, Y0, cw, ch, m: maskC }, d.o).score; }); D.sort((p, q) => p.s - q.s); }
+      if (nb > 2 && C.heal) { if (window.__drafts) { const c = mkC(cw, ch); c.getContext('2d').drawImage(D[0].o, 0, 0); window.__pre = c; } window.__heal = healOdd(D, maskC, cw, ch, C.heal); }
       window.__drafts?.push(...D.map(d => ({ ...d, ini }))); out.getContext('2d').drawImage(D[0].o, 0, 0);
     } else await sdFill(out, full, X0, Y0, cw, ch, maskC, seed, 1, null, { kind: '', guidance: 7 });
     if (mode === 'sd' && C.tile) await refineTiles(out, full, X0, Y0, cw, ch, maskC, seed, C);
@@ -2153,6 +2169,28 @@ function drawPen() {
 let picking = false;
 // Đè chuột quét: hỏi AI cả nét quét, rồi hỏi riêng từng đoạn chưa được phủ → gộp mọi vật mà nét quét đi qua.
 // Nét khép vòng (điểm cuối gần điểm đầu) = khoanh quanh vật → AI tìm vật nằm trong vòng.
+// Chỉ giữ những phần mà nét quét thật sự đi qua: AI hay gom các mảng cùng màu (quét cánh tay → dính cả mặt).
+// Làm mỏng mặt nạ để cắt các chỗ nối nhỏ → tách thành từng mảng → bỏ mảng lớn không có điểm quét nào.
+function sweptOnly(m, S) {
+  const k = Math.max(1, Math.round(Math.max(m.w, m.h) / 320)), w = Math.ceil(m.w / k), h = Math.ceil(m.h / k), n = w * h, B = new Uint8Array(n); let tot = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m.prob[Math.min(m.h - 1, y * k + (k >> 1)) * m.w + Math.min(m.w - 1, x * k + (k >> 1))] >= .5) { B[y * w + x] = 1; tot++; }
+  const lab = new Int32Array(n), R = Math.max(1, Math.min(4, Math.round(Math.sqrt(tot) * .03))); // khoảng cách tới mép > R mới là "lõi"
+  const d = new Uint8Array(n); for (let i = 0; i < n; i++) d[i] = B[i] ? 255 : 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (d[i]) d[i] = Math.min(d[i], (x ? d[i - 1] : 254) + 1, (y ? d[i - w] : 254) + 1); }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const i = y * w + x; if (d[i]) d[i] = Math.min(d[i], (x < w - 1 ? d[i + 1] : 254) + 1, (y < h - 1 ? d[i + w] : 254) + 1); }
+  const Q = new Int32Array(n), area = [0]; let L = 0;
+  for (let s = 0; s < n; s++) if (d[s] > R && !lab[s]) { let a = 0, b = 0; lab[s] = ++L; Q[b++] = s; while (a < b) { const i = Q[a++], x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && d[j] > R && !lab[j]) { lab[j] = L; Q[b++] = j; } } area.push(b); }
+  if (!L) return m;
+  { let a = 0, b = 0; for (let i = 0; i < n; i++) if (lab[i]) Q[b++] = i; while (a < b) { const i = Q[a++], x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && B[j] && !lab[j]) { lab[j] = lab[i]; Q[b++] = j; } } }
+  const on = new Set(); for (const p of S) { const cx = Math.min(w - 1, (p[0] * w) | 0), cy = Math.min(h - 1, (p[1] * h) | 0), l = lab[cy * w + cx]; if (l) on.add(l); }
+  if (!on.size) return m; // mảnh vụn rời hẳn (lab = 0 hoặc không chạm mảng đã quét) cũng bỏ
+  const near = new Uint8Array(L + 1); for (let i = 0; i < n; i++) if (lab[i]) for (const j of [i % w < w - 1 ? i + 1 : i, i + w < n ? i + w : i]) if (lab[j] && lab[j] !== lab[i]) { if (on.has(lab[i])) near[lab[j]] = 1; if (on.has(lab[j])) near[lab[i]] = 1; }
+  const drop = new Uint8Array(L + 1); drop[0] = 1; for (let l = 1; l <= L; l++) if (!on.has(l) && (area[l] > tot * .03 || !near[l])) drop[l] = 1;
+  const prob = Float32Array.from(m.prob); for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (drop[lab[Math.min(h - 1, (y / k) | 0) * w + Math.min(w - 1, (x / k) | 0)]]) prob[y * m.w + x] = 0;
+  return { ...m, prob };
+}
+// khử lấm tấm: AI lưỡng lự ở vật nhỏ, nhiều màu → trung bình mức chắc chắn với xung quanh rồi mới lấy ngưỡng
+const calm = m => m.iou > .9 ? m : { ...m, prob: blurF(m.prob, m.w, m.h, Math.max(m.w, m.h) / 300) };
 async function samSweep(x, pts, max = 10, long = 1024) {
   const W = x.orig.width, H = x.orig.height, D = (p, q) => Math.hypot((p[0] - q[0]) * W, (p[1] - q[1]) * H);
   let len = 0; const at = [0]; for (let i = 1; i < pts.length; i++) at.push(len += D(pts[i - 1], pts[i]));
@@ -2164,14 +2202,23 @@ async function samSweep(x, pts, max = 10, long = 1024) {
   let u = null; const add = m => { if (!u) { u = { ...m, prob: Float32Array.from(m.prob) }; return; } for (let i = 0; i < u.prob.length; i++) if (m.prob[i] > u.prob[i]) u.prob[i] = m.prob[i]; };
   // mảng quá lớn (phông, tường…) mà nét quét chỉ lướt qua mép → lỡ tay kéo ra ngoài vật, bỏ qua
   const stray = m => N(m) > m.prob.length * .25 && S.filter(p => hit(m, p)).length < n * .5; let left = null;
-  const all = await samAsk(x, S, null, long); if (all.iou > .6 && S.filter(p => hit(all, p)).length >= n * .6 && N(all) < all.prob.length * .5) add(all);
+  const all = await samAsk(x, S, null, long, true); if (all.iou > .6 && S.filter(p => hit(all, p)).length >= n * .6 && N(all) < all.prob.length * .5) add(all);
   for (const p of S.slice().sort((p, q) => Math.abs(S.indexOf(p) - (n - 1) / 2) - Math.abs(S.indexOf(q) - (n - 1) / 2))) { if (u && hit(u, p)) continue; const m = await samAsk(x, [p], null, long); if (stray(m)) { left ||= m; continue; } if (m.iou > .6 || !u) add(m); }
   if (!u) return left;
+  // vật nhỏ hơn nằm gọn quanh nét quét? (cánh tay so với cả mảng da) → hỏi lại trong khung quanh nét; chỉ nhận khi vật kết thúc tự nhiên bên trong khung
+  { const r = len * .35, bx = [Math.max(0, a - r / W), Math.max(0, b - r / H), Math.min(1, c + r / W), Math.min(1, d + r / H)], m = sweptOnly(await samAsk(x, S, bx, long), S);
+    let cnt = 0, out = 0, rim = 0; const X0 = bx[0] * m.w, X1 = bx[2] * m.w, Y0 = bx[1] * m.h, Y1 = bx[3] * m.h, e = Math.max(2, len / Math.max(W, H) * m.w * .03);
+    for (let y = 0; y < m.h; y++) for (let q = 0; q < m.w; q++) if (m.prob[y * m.w + q] >= .5) { cnt++; if (q < X0 || q > X1 || y < Y0 || y > Y1) out++; else if ((q - X0 < e && bx[0] > 0) || (X1 - q < e && bx[2] < 1) || (y - Y0 < e && bx[1] > 0) || (Y1 - y < e && bx[3] < 1)) rim++; }
+    window.__sw?.push([m.iou, cnt / N(u), out / cnt, rim / e / (X1 - X0 + Y1 - Y0)].map(v => +v.toFixed(2)));
+    if (m.iou > .85 && cnt && cnt < N(u) * .8 && out < cnt * .03 && rim / e < (X1 - X0 + Y1 - Y0) * .11 && S.filter(p => hit(m, p)).length >= n * .7) return m; }
   // làm sạch: hỏi lại AI bằng khung bao quanh vùng vừa gộp → lấp lỗ rỗ ở tóc, nếp áo; chỉ nhận khi đúng là vật đó
-  { const { w, h, prob } = u; let x0 = w, y0 = h, x1 = -1, y1 = -1; const rows = new Uint32Array(h), cols = new Uint32Array(w); for (let i = 0; i < prob.length; i++) if (prob[i] >= .5) { rows[(i / w) | 0]++; cols[i % w]++; }
+  const boxed = async v => { const { w, h, prob } = v; let x0 = w, y0 = h, x1 = -1, y1 = -1; const rows = new Uint32Array(h), cols = new Uint32Array(w); for (let i = 0; i < prob.length; i++) if (prob[i] >= .5) { rows[(i / w) | 0]++; cols[i % w]++; }
     const T = Math.max(2, Math.min(w, h) * .008); for (let i = 0; i < w; i++) if (cols[i] > T) { x0 = Math.min(x0, i); x1 = i; } for (let i = 0; i < h; i++) if (rows[i] > T) { y0 = Math.min(y0, i); y1 = i; }
-    if (x1 > x0 && y1 > y0) { const m = await samAsk(x, [], [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h], long); let both = 0; if (m.w === w && m.h === h) for (let i = 0; i < prob.length; i++) both += m.prob[i] >= .5 && prob[i] >= .5; const nu = N(u); if (m.iou > .8 && both > nu * .92 && N(m) < nu * 1.35) return m; } }
-  return u;
+    if (x1 <= x0 || y1 <= y0) return null; const m = await samAsk(x, [], [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h], long); let both = 0; for (let i = 0; i < prob.length; i++) both += m.prob[i] >= .5 && prob[i] >= .5;
+    const nu = N(v); return m.iou > .8 && both > nu * .92 && N(m) < nu * 1.35 ? sweptOnly(m, S) : null; };
+  const q = sweptOnly(calm(u), S), r = await boxed(u), r2 = N(q) < N(u) * .97 ? await boxed(q) : null;
+  if (r2 && (!r || N(r2) < N(r) * .7)) return r2; // khung rộng kéo theo vật khác (quét mặt → dính tay) → lấy khung hẹp
+  return r || q;
 }
 async function aiPick(e, nx, ny, sweep = null) {
   const x = im(); if (!x || picking) return;

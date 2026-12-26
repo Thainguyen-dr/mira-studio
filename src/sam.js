@@ -16,9 +16,9 @@ export function samPrep(x) {
 }
 
 // Hỏi AI: pts [[x, y, 1|0]] (0..1), box [x0, y0, x1, y1] (0..1) → { prob: Float32Array w×h (0..1), w, h, iou }
-export async function samAsk(x, pts, box, long = 1024) {
+export async function samAsk(x, pts, box, long = 1024, tight = false) {
   await samPrep(x);
-  const r = await N.samDecode(x.samKey, pts, box), S = r.size, L = r.logits;
+  const r = await N.samDecode(x.samKey, pts, box, tight), S = r.size, L = r.logits;
   const k = long / Math.max(x.orig.width, x.orig.height), w = Math.max(8, Math.round(x.orig.width * k)), h = Math.max(8, Math.round(x.orig.height * k));
   // phóng logits 256×256 lên cỡ ảnh (nội suy song tuyến) rồi đổi sang xác suất → viền mượt, bám mép
   const prob = new Float32Array(w * h);

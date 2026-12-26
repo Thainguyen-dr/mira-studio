@@ -63,7 +63,7 @@ async function samEncode(key, rgba) {
 }
 // pts: [[x, y, nhãn]] tọa độ 0..1 (nhãn 1 = thuộc vật thể, 0 = không thuộc); box: [x0, y0, x1, y1] 0..1 hoặc null
 // → { logits: Float32Array 256×256 của mặt nạ tốt nhất, iou }
-async function samDecode(key, pts, box) {
+async function samDecode(key, pts, box, tight) {
   const e = samCache.get(key); if (!e) throw new Error('Ảnh chưa được AI nhận diện vật thể');
   const s = await session('sam21_bplus_decoder.onnx'), P = [...(pts || [])].map(p => [p[0] * 1024, p[1] * 1024, p[2]]);
   if (box) { P.push([box[0] * 1024, box[1] * 1024, 2], [box[2] * 1024, box[3] * 1024, 3]); }
@@ -76,6 +76,10 @@ async function samDecode(key, pts, box) {
   const iou = [...r.iou_predictions.data], k = r.masks.dims[1], HW = r.masks.dims[2] * r.masks.dims[3];
   // một điểm đơn thì mơ hồ (áo hay cả người?) → ưu tiên mặt nạ lớn hơn khi điểm số gần nhau
   let best = 0; for (let i = 1; i < k; i++) if (iou[i] > iou[best] + (box ? 0 : .04)) best = i;
+  // tight (đè chuột quét): vật NHỎ NHẤT chứa trọn nét quét — quét cánh tay ra cánh tay, quét cả người ra cả người
+  if (tight && pts?.length) { const S = r.masks.dims[2], M = r.masks.data; let sm = -1, sa = Infinity;
+    for (let i = 0; i < k; i++) { if (iou[i] < Math.max(.72, iou[best] - .2)) continue; if (!pts.every(p => M[i * HW + Math.min(S - 1, (p[1] * S) | 0) * S + Math.min(S - 1, (p[0] * S) | 0)] > 0)) continue; let a = 0; for (let j = 0; j < HW; j++) a += M[i * HW + j] > 0; if (a < sa) { sa = a; sm = i; } }
+    if (sm >= 0) best = sm; }
   return { logits: r.masks.data.slice(best * HW, (best + 1) * HW), size: r.masks.dims[2], iou: iou[best] };
 }
 

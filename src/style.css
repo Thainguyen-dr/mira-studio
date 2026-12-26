@@ -326,7 +326,7 @@ dialog.fb textarea,dialog.fb input[type=text]{width:100%;box-sizing:border-box;b
 
 #ltask{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:10px;padding:7px 8px 7px 14px;background:#17191fee;border:1px solid #ffffff22;border-radius:12px;box-shadow:0 8px 28px #0008;font-size:12.5px;white-space:nowrap}#ltask[hidden]{display:none}#ltask .gth{opacity:.55}#ltask button,#gtask .sec{height:28px}#gtask .sec{background:#ffffff1a;border:1px solid #ffffff33;font-weight:600}#gtask #gtstop{display:none}#gtask.run #gtstop{display:inline-flex}#gtask.run #gtgo,#gtask.run #gtlay,#gtask.run #gtclr,#gtask.run .gth{display:none}#ltask:not([hidden])~#gtask{bottom:64px}
 
-#rail{overflow-y:auto;position:relative;gap:2px;padding:6px 5px}#rail button{padding:6px 0 5px;font-size:9.5px;position:relative}#rail button svg{width:18px;height:18px}
+#rail{overflow-y:auto;overflow-x:hidden;scrollbar-width:none;position:relative;gap:2px;padding:6px 5px}#rail button{padding:6px 0 5px;font-size:9.5px;position:relative;min-width:0;width:100%}#rail button span{max-width:100%;overflow-wrap:break-word;letter-spacing:-.02em}#rail::-webkit-scrollbar{display:none}#rail button svg{width:18px;height:18px}
 #rail button.multi::after{content:'';position:absolute;right:4px;bottom:4px;border:3px solid transparent;border-right-color:currentColor;border-bottom-color:currentColor;opacity:.55}
 #flyout{position:fixed;z-index:60;min-width:220px;padding:5px;background:#1b1d23f5;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px #000a}#flyout[hidden]{display:none}
 #flyout button{display:flex;flex-direction:row;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;font-size:12.5px;color:var(--ink);justify-content:flex-start}#flyout button.on{background:color-mix(in srgb,var(--acc) 22%,transparent)}#flyout kbd{margin-left:auto;opacity:.5;font-size:11px}
@@ -351,3 +351,5 @@ body.nopanel #lpanel{display:none}
 body.lpoff #lptog{display:flex}body.lpoff .lphead,body.lpoff #p-layers{display:none}
 #lpanel.flash{box-shadow:inset 0 0 0 2px var(--acc);transition:box-shadow .2s}
 #lpanel .lbtns.l3{grid-template-columns:1fr 1fr}#lpanel .lbtns.l3 button{font-size:11.5px}
+
+#p-bg .chk{white-space:normal;align-items:flex-start;max-width:100%}#p-bg .srow{align-items:center}

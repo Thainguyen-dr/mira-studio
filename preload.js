@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('native', {
   inpaint: (rgba, mask) => ipcRenderer.invoke('ai-inpaint', rgba, mask),
   matte: (rgba, w, h) => ipcRenderer.invoke('ai-matte', rgba, w, h),
   samEncode: (key, rgba) => ipcRenderer.invoke('sam-encode', key, rgba),
-  samDecode: (key, pts, box) => ipcRenderer.invoke('sam-decode', key, pts, box),
+  samDecode: (key, pts, box, tight) => ipcRenderer.invoke('sam-decode', key, pts, box, tight),
   genStatus: () => ipcRenderer.invoke('gen-status'),
   genDownload: () => ipcRenderer.invoke('gen-download'),
   genCancel: () => ipcRenderer.invoke('gen-cancel'),
