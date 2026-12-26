@@ -20,7 +20,7 @@ const FBK = require('./feedback');
 const SES = require('./session');
 // tự kiểm thử: dùng thư mục dữ liệu riêng (không đụng phiên làm việc thật của người dùng); BS_USERDATA để thử khôi phục phiên
 if (process.env.BS_SELFTEST) app.setPath('userData', process.env.BS_USERDATA || require('path').join(require('os').tmpdir(), 'mira-selftest-' + process.pid));
-const rawOK = new Set(); // chỉ rửa lại những tệp RAW người dùng đã tự mở
+const rawOK = new Set(), srcOK = new Set(); // chỉ rửa lại những tệp RAW người dùng đã tự mở
 const os = require('os');
 const { execFile } = require('child_process');
 // Ảnh RAW của các hãng máy ảnh (Sony ARW, Canon CR2/CR3, Nikon NEF, Fujifilm RAF, Adobe DNG…)
@@ -49,6 +49,7 @@ let rawLook = 1; // màu RAW mặc định cho ảnh mới mở: 0 trung tính �
 async function readImage(p) {
   const ext = path.extname(p).toLowerCase();
   if (!IMG_EXT.includes(ext.slice(1))) throw new Error('Không phải tệp ảnh');
+  if (['.png', '.tif', '.tiff', '.heic', '.heif', '.avif'].includes(ext)) srcOK.add(p);
   if (!NEED_CONVERT.has(ext)) {
     const buf = await fs.readFile(p);
     return { name: path.basename(p), type: ext === '.png' ? 'image/png' : 'image/' + ext.slice(1).replace('jpg', 'jpeg'), data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
@@ -335,15 +336,20 @@ app.whenReady().then(() => {
   });
 
   // Ghi một ảnh vào thư mục đã chọn, không ghi đè: tự thêm số nếu trùng tên
-  ipcMain.handle('write-file', async (_e, dir, name, buf, src) => {
+  const okSrc = src => typeof src === 'string' && path.isAbsolute(src) && IMG_EXT.includes(path.extname(src).slice(1).toLowerCase());
+  const saveTo = async (dir, name, src, write) => {
     const safe = path.basename(name).replace(/[\\/:*?"<>|]/g, '_');
     const ext = path.extname(safe), stem = safe.slice(0, safe.length - ext.length);
     let target = path.join(dir, safe), n = 1;
     while (true) { try { await fs.access(target); target = path.join(dir, `${stem}-${n++}${ext}`); } catch { break; } }
-    await fs.writeFile(target, Buffer.from(buf));
-    if (typeof src === 'string' && path.isAbsolute(src) && IMG_EXT.includes(path.extname(src).slice(1).toLowerCase())) await RAW.copyMeta(src, target); // giữ máy ảnh, ống kính, ngày chụp
+    await write(target);
+    if (okSrc(src)) await RAW.copyMeta(src, target); // giữ máy ảnh, ống kính, ngày chụp
     return target;
-  });
+  };
+  ipcMain.handle('write-file', (_e, dir, name, buf, src) => saveTo(dir, name, src, t => fs.writeFile(t, Buffer.from(buf))));
+  ipcMain.handle('write-image16', (_e, dir, name, buf, { w, h, ch, fmt }, src) => saveTo(dir, name, null, t => RAW.encode16(t, buf, w, h, ch, fmt === 'png' ? 'png' : 'tif', okSrc(src) ? src : null)));
+  // điểm ảnh 16-bit của ảnh đã mở (RAW, TIFF, PNG, HEIC) — chỉ dùng lúc xuất
+  ipcMain.handle('px16', (_e, p, params) => rawOK.has(p) ? RAW.deep(p, params || {}, true) : srcOK.has(p) ? RAW.deep(p, null, false) : null);
 
   ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
 

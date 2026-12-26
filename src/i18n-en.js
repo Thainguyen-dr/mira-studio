@@ -293,5 +293,8 @@ export const EN2 = {
  "Tệp .cube không hợp lệ": "Invalid .cube file",
  "Luồng AI gặp lỗi": "The AI thread had a problem",
  "AI chọn vật thể": "AI Object Selection", "Quét khung": "Marquee", "Quét tự do (Lasso)": "Lasso", "Hút màu": "Color Picker", "Tô mask lớp": "Paint Layer Mask", "Đặt gradient": "Place Gradient",
+ "TIFF 16-bit — giữ trọn độ sâu màu để chỉnh tiếp trong Photoshop, Capture One": "16-bit TIFF — keeps full color depth for further editing in Photoshop or Capture One",
+ "TIFF 16-bit: giữ trọn độ sâu màu để chỉnh tiếp trong Photoshop, Capture One. Tệp nặng (ảnh 33 triệu điểm khoảng 150–200 MB). Ảnh RAW và TIFF 16-bit được tính bằng dữ liệu gốc, ảnh JPG vẫn chỉ có 8-bit ban đầu.": "16-bit TIFF: keeps full color depth for further editing in Photoshop or Capture One. Large files (about 150–200 MB for a 33-megapixel photo). RAW and 16-bit TIFF photos are processed from the original data; JPG photos still only have their original 8 bits.",
+ "AI đang dựng chất liệu": "AI is building the texture",
  "Độ sáng trung tính": "Midtone Lightness", "ĐỖ QUỐC THÁI NGUYÊN": "DO QUOC THAI NGUYEN"
 };

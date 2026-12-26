@@ -18,6 +18,22 @@ async function fullImage(m) {
   return e.c;
 }
 
+// Xuất 16-bit: ảnh nền lấy từ RAW / TIFF 16-bit nếu có (m.px16), mọi bước tính bằng số thực, chỉ làm tròn đúng 1 lần ở cuối
+async function exportDeep(m) {
+  let w, h, base; const opt = { willReadFrequently: true, colorType: 'float16' }, P = m.px16;
+  if (P) { const s = new Uint16Array(P.data), n = P.w * P.h, k = Math.min(1, m.max / Math.max(P.w, P.h)); w = Math.round(P.w * k); h = Math.round(P.h * k);
+    const d = new Float16Array(n * 4), f = k < 1 ? 1 / 65535 : 1 / 257, a = k < 1 ? 1 : 255; for (let i = 0, j = 0; j < n * 4; i += 3, j += 4) { d[j] = s[i] * f; d[j + 1] = s[i + 1] * f; d[j + 2] = s[i + 2] * f; d[j + 3] = a; }
+    if (k < 1) { const a0 = new OffscreenCanvas(P.w, P.h); a0.getContext('2d', opt).putImageData(new ImageData(d, P.w, P.h, { pixelFormat: 'rgba-float16' }), 0, 0); const c = new OffscreenCanvas(w, h), g = c.getContext('2d', opt); g.imageSmoothingQuality = 'high'; g.drawImage(a0, 0, 0, w, h); base = { width: w, height: h, data: E.getDeep(g, w, h) }; }
+    else base = { width: w, height: h, data: d }; m.px16 = null; }
+  else { const bmp = await createImageBitmap(m.file, { imageOrientation: 'from-image' }), k = Math.min(1, m.max / Math.max(bmp.width, bmp.height)); w = Math.round(bmp.width * k); h = Math.round(bmp.height * k); const c = new OffscreenCanvas(w, h), g = c.getContext('2d', opt); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close(); base = { width: w, height: h, data: E.getDeep(g, w, h) }; }
+  for (const op of m.ops || []) E.applyOp(base, op);
+  const o = E.render(base, m.ai, m.p, m.env, null).data, cr = m.p?.crop, X0 = cr ? Math.round(cr.x0 * w) : 0, Y0 = cr ? Math.round(cr.y0 * h) : 0, cw = cr ? Math.max(1, Math.round(cr.x1 * w) - X0) : w, ch = cr ? Math.max(1, Math.round(cr.y1 * h) - Y0) : h;
+  if (m.bits === 16) { const n = m.p.bgmode === 'transparent' ? 4 : 3, q = new Uint16Array(cw * ch * n); for (let y = 0, k = 0; y < ch; y++) for (let x = 0, i = ((Y0 + y) * w + X0) * 4; x < cw; x++, i += 4) for (let c = 0; c < n; c++) q[k++] = o[i + c] * 257 + .5; return { buf: q.buffer, w: cw, h: ch, ch: n }; }
+  const id = new ImageData(cw, ch), D = id.data; let sd = 1; // 8-bit: rải làm tròn ngẫu nhiên → bầu trời, phông trơn không lộ vệt bậc thang
+  for (let y = 0, k = 0; y < ch; y++) for (let x = 0, i = ((Y0 + y) * w + X0) * 4; x < cw; x++, i += 4, k += 4) { sd ^= sd << 13; sd ^= sd >>> 17; sd ^= sd << 5; const z = (sd & 1023) / 1024; D[k] = Math.floor(o[i] + z); D[k + 1] = Math.floor(o[i + 1] + z); D[k + 2] = Math.floor(o[i + 2] + z); D[k + 3] = o[i + 3]; }
+  const c = new OffscreenCanvas(cw, ch); c.getContext('2d').putImageData(id, 0, 0); return { buf: await (await c.convertToBlob({ type: m.mime, quality: m.quality })).arrayBuffer(), w: cw, h: ch };
+}
+
 self.onmessage = async ({ data: m }) => {
   try {
     if (m.type === 'hi') {
@@ -31,6 +47,7 @@ self.onmessage = async ({ data: m }) => {
       g.putImageData(E.render(g.getImageData(0, 0, cw, ch), m.ai, m.p, m.env, null, { W, H, ox, oy }), 0, 0);
       const bmp = t.transferToImageBitmap();
       self.postMessage({ id: m.id, ok: true, bmp, rect: [ox / W, oy / H, (ox + cw) / W, (oy + ch) / H] }, [bmp]);
+    } else if (m.type === 'export' && (m.px16 || m.bits === 16)) { cache.delete(m.iid); const r = await exportDeep(m); self.postMessage({ id: m.id, ok: true, ...r }, [r.buf]);
     } else if (m.type === 'export') {
       const full = await fullImage(m), w = full.width, h = full.height, g = full.getContext('2d', { willReadFrequently: true });
       const out = new OffscreenCanvas(w, h), og = out.getContext('2d');

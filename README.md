@@ -37,7 +37,7 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
   - *Marquee / Lasso / Pen / cọ chọn nhanh*: vùng khoanh chỉ là gợi ý — AI tự tìm đúng mép vật thể bên trong (tắt được bằng ô "AI nhận diện vật thể trong vùng khoanh").
   - Ảnh đồ vật (không có người): AI quét cả ảnh, chọn chủ thể chính, bỏ mảnh vụn / nền sót.
 - **Generative Fill (không cần gõ lệnh)** — tô bằng cọ Gen Fill (E) hoặc chọn *✦ Generative Fill* rồi khoanh vùng; AI tự tìm vật trong vùng và vẽ lại:
-  - *Tự động (mặc định)*: AI xóa vật **OSOR** (một bước, trên nền SDXL Inpainting, Core ML, GPU chip Apple) xóa cả vật lẫn bóng đổ và vẽ tiếp nền phía sau trong khoảng 2–4 giây; người, vật đứng trước được giữ nguyên điểm ảnh gốc. Máy dưới 16 GB bộ nhớ hoặc macOS cũ hơn 15 dùng cách cũ (LaMa + Stable Diffusion 1.5).
+  - *Tự động (mặc định)*: AI xóa vật **OSOR** (một bước, trên nền SDXL Inpainting, Core ML, GPU chip Apple) xóa cả vật lẫn bóng đổ và vẽ tiếp nền phía sau ; trước khi vẽ, AI tách từng vật dưới nét cọ để xóa trọn vật chính cùng đồ dính liền và giữ nguyên vật chỉ bị quẹt trúng; vật lớn được dọn phần sót và vẽ lại chất liệu gần độ phân giải thật (khoảng 7–23 giây, vật nhỏ nhanh hơn); người, vật đứng trước được giữ nguyên điểm ảnh gốc. Máy dưới 16 GB bộ nhớ hoặc macOS cũ hơn 15 dùng cách cũ (LaMa + Stable Diffusion 1.5).
   - *Tạo mới*: SD tưởng tượng lại hoàn toàn phần bị che / mất.
   - *Xóa vật thể* (LaMa + kết cấu) · *Nhanh* (LaMa) · *Content-Aware* (PatchMatch).
   - **↻ Phương án khác**: vẽ lại theo phương án mới.
@@ -47,7 +47,8 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
   - *Studio* (mặc định): công thức chung, hệ số tự khớp từ phép đo trên 321 ảnh RAW Sony A7 V của tác giả so với ảnh xem trước mặc định trong Capture One. Không chứa bảng màu hay tệp nào của Capture One; không liên kết với Capture One.
   - *Theo máy ảnh*: so với ảnh JPEG máy tự tạo nằm trong chính tệp RAW để suy ra màu của máy, nên không cần bảng màu riêng cho từng hãng.
   - *Trung tính*: màu gốc của macOS.
-  - Bản xuất / phóng to dùng tệp trung gian giữ trọn độ phân giải màu (4:4:4). Đã kiểm thử với Sony ARW; các hãng khác dùng cùng đường xử lý nhưng chưa đo.
+  - Bản xuất / phóng to dùng tệp trung gian giữ trọn độ phân giải màu (4:4:4). Đã đo với Sony ARW và 12 máy Canon, Nikon, Fujifilm, Panasonic.
+  - Xuất **TIFF 16-bit**: ảnh RAW / TIFF 16-bit được tính bằng số thực từ dữ liệu gốc tới lúc ghi tệp, giữ thông tin chụp.
 - **MODNet** (Apache-2.0): tách người khỏi nền tới sợi tóc (thẻ Phông nền), xuất PNG tách nền độ phân giải gốc.
 - **magic_touch** (Google MediaPipe 0.10.21, Apache-2.0): công cụ *AI chọn vật thể* (A) — bấm: thêm · ⌥ bấm: bỏ · ⇧ bấm: chỉ giữ vật thể đó.
 - Chạy bằng onnxruntime (Microsoft, MIT) ngay trên máy, không cần mạng, không gửi ảnh đi đâu.

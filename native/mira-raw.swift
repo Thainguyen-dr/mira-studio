@@ -146,6 +146,23 @@ func develop(_ R: [String: Any]) throws -> [String: Any] {
   let k = Float(1 - hl * 0.35), span = Float(1) - k, useHL = hl > 0
   // look: 0 trung tính (macOS) · 1 Studio · 2 theo máy ảnh (không suy ra được thì dùng Studio) ; amt: độ đậm 0–100
   let lk = Int(num("look", 0)), cam = lk > 0 ? Float(max(0, min(1, num("amt", 100) / 100))) : 0, look = cam > 0 && lk == 2 ? learn(path) : nil, LT = cam > 0 ? look?.cam ?? STUDIO : []
+  if (P["deep"] as? NSNumber)?.boolValue == true { // 16-bit: ghi thẳng RGB 16-bit (sRGB) ra tệp tạm, không nén, không làm tròn về 8-bit
+    let n = W * H * 3, op = UnsafeMutablePointer<UInt16>.allocate(capacity: n)
+    LT.withUnsafeBufferPointer { lp in let T = lp.baseAddress, on = !LT.isEmpty
+    DispatchQueue.concurrentPerform(iterations: H) { y in
+      var i = y * W * 4, o = y * W * 3
+      for _ in 0..<W {
+        var r = fb[i], g = fb[i + 1], b = fb[i + 2]
+        if useHL { let m = max(r, max(g, b)); if m > k { let mm = k + span * (1 - expf(-(m - k) / max(1e-4, span))); let s = mm / m; r *= s; g *= s; b *= s } }
+        r = g1(r); g = g1(g); b = g1(b)
+        if on, let T = T { let q = lut3(T, r, g, b); r += (q.0 - r) * cam; g += (q.1 - g) * cam; b += (q.2 - b) * cam }
+        op[o] = UInt16(max(0, min(1, r)) * 65535 + 0.5); op[o + 1] = UInt16(max(0, min(1, g)) * 65535 + 0.5); op[o + 2] = UInt16(max(0, min(1, b)) * 65535 + 0.5)
+        i += 4; o += 3
+      }
+    } }
+    try Data(bytesNoCopy: op, count: n * 2, deallocator: .custom { p, _ in p.deallocate() }).write(to: URL(fileURLWithPath: outP))
+    return ["ok": true, "w": W, "h": H, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+  }
   let ob = UnsafeMutablePointer<UInt8>.allocate(capacity: W * H * 4)
   LT.withUnsafeBufferPointer { lp in let T = lp.baseAddress, on = !LT.isEmpty
   DispatchQueue.concurrentPerform(iterations: H) { y in
@@ -174,18 +191,21 @@ func develop(_ R: [String: Any]) throws -> [String: Any] {
 // Chép thông tin chụp (máy, ống kính, ngày giờ, thông số, tác giả) từ ảnh gốc sang ảnh vừa xuất, KHÔNG nén lại điểm ảnh.
 // Vị trí GPS không chép (riêng tư khi giao ảnh cho khách). Hướng xoay đã áp vào điểm ảnh nên không chép.
 //   vào: {"id":1,"meta":"/…/goc.arw","file":"/…/xuat.jpg"}
-func copyMeta(_ from: String, _ file: String) throws -> [String: Any] {
-  guard let s0 = CGImageSourceCreateWithURL(URL(fileURLWithPath: from) as CFURL, nil), let P = CGImageSourceCopyPropertiesAtIndex(s0, 0, nil) as? [CFString: Any],
-        let s1 = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil), let ty = CGImageSourceGetType(s1) else { throw NSError(domain: "meta-read", code: 1) }
+func shotMeta(_ from: String) -> (CGMutableImageMetadata, Int) {
   let m = CGImageMetadataCreateMutable(); var n = 0
+  guard let s0 = CGImageSourceCreateWithURL(URL(fileURLWithPath: from) as CFURL, nil), let P = CGImageSourceCopyPropertiesAtIndex(s0, 0, nil) as? [CFString: Any] else { return (m, 0) }
   let skip: Set<String> = ["PixelXDimension", "PixelYDimension", "Orientation", "MakerNote", "UserComment", "ColorSpace", "ComponentsConfiguration", "FlashPixVersion", "ExifVersion", "Compression", "PhotometricInterpretation", "TileWidth", "TileLength", "Software"]
   for d in [kCGImagePropertyExifDictionary, kCGImagePropertyTIFFDictionary] {
     guard let D = P[d] as? [String: Any] else { continue }
     for (k, v) in D where !skip.contains(k) { if CGImageMetadataSetValueMatchingImageProperty(m, d, k as CFString, v as CFTypeRef) { n += 1 } }
   }
   if let A = P[kCGImagePropertyExifAuxDictionary] as? [String: Any], (P[kCGImagePropertyExifDictionary] as? [String: Any])?["LensModel"] == nil, let l = A["LensModel"] { if CGImageMetadataSetValueMatchingImageProperty(m, kCGImagePropertyExifDictionary, "LensModel" as CFString, l as CFTypeRef) { n += 1 } }
-  if n == 0 { return ["ok": true, "n": 0] }
-  _ = CGImageMetadataSetValueMatchingImageProperty(m, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFSoftware, "Mira Studio" as CFString)
+  if n > 0 { _ = CGImageMetadataSetValueMatchingImageProperty(m, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFSoftware, "Mira Studio" as CFString) }
+  return (m, n)
+}
+func copyMeta(_ from: String, _ file: String) throws -> [String: Any] {
+  guard let s1 = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil), let ty = CGImageSourceGetType(s1) else { throw NSError(domain: "meta-read", code: 1) }
+  let (m, n) = shotMeta(from); if n == 0 { return ["ok": true, "n": 0] }
   let tmp = file + ".meta.tmp"; defer { try? FileManager.default.removeItem(atPath: tmp) }
   guard let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: tmp) as CFURL, ty, 1, nil) else { throw NSError(domain: "meta-write", code: 2) }
   var err: Unmanaged<CFError>?
@@ -194,13 +214,33 @@ func copyMeta(_ from: String, _ file: String) throws -> [String: Any] {
   return ["ok": true, "n": n]
 }
 
+// Ảnh TIFF / PNG / HEIC nhiều hơn 8-bit → RGB 16-bit (sRGB). vào: {"id":1,"px16":"/…/a.tif","out":"/…/o.bin"}
+func open16(_ p: String, _ out: String) throws -> [String: Any] {
+  let u = URL(fileURLWithPath: p); guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let q = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any], (q[kCGImagePropertyDepth] as? Int ?? 8) > 8, let img = CIImage(contentsOf: u, options: [.applyOrientationProperty: true]) else { return ["ok": true, "w": 0, "h": 0] }
+  let W = Int(img.extent.width), H = Int(img.extent.height); var b = [UInt16](repeating: 0, count: W * H * 4)
+  ctx.render(img, toBitmap: &b, rowBytes: W * 8, bounds: img.extent, format: .RGBA16, colorSpace: srgb)
+  var o = [UInt16](repeating: 0, count: W * H * 3); for i in 0..<W * H { o[i*3] = b[i*4]; o[i*3+1] = b[i*4+1]; o[i*3+2] = b[i*4+2] }
+  try o.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: out)); return ["ok": true, "w": W, "h": H]
+}
+// Ghi TIFF / PNG 16-bit. vào: {"id":1,"enc":"/…/px.bin","w":…,"h":…,"ch":3|4,"fmt":"tif"|"png","out":"/…/o.tif"}
+func encode16(_ R: [String: Any]) throws -> [String: Any] {
+  guard let p = R["enc"] as? String, let out = R["out"] as? String, let w = R["w"] as? Int, let h = R["h"] as? Int, let ch = R["ch"] as? Int, w > 0, h > 0, ch == 3 || ch == 4 else { throw NSError(domain: "args", code: 1) }
+  let d = try Data(contentsOf: URL(fileURLWithPath: p), options: .mappedIfSafe); guard d.count == w * h * ch * 2 else { throw NSError(domain: "size", code: 2) }
+  let info = CGBitmapInfo(rawValue: (ch == 4 ? CGImageAlphaInfo.last : CGImageAlphaInfo.none).rawValue | CGBitmapInfo.byteOrder16Little.rawValue), png = R["fmt"] as? String == "png"
+  guard let prov = CGDataProvider(data: d as CFData), let cg = CGImage(width: w, height: h, bitsPerComponent: 16, bitsPerPixel: 16 * ch, bytesPerRow: w * ch * 2, space: srgb, bitmapInfo: info, provider: prov, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+        let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: out) as CFURL, (png ? UTType.png : UTType.tiff).identifier as CFString, 1, nil) else { throw NSError(domain: "encode", code: 3) }
+  CGImageDestinationAddImageAndMetadata(dst, cg, (R["from"] as? String).map { shotMeta($0).0 }, (png ? [:] : [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFCompression: 5]]) as CFDictionary) // 5 = LZW, không mất chi tiết
+  guard CGImageDestinationFinalize(dst) else { throw NSError(domain: "write", code: 4) }
+  return ["ok": true]
+}
+
 say(["ready": true])
 while let line = readLine() {
   guard let R = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
   let id = R["id"] ?? 0
   if R["forget"] as? String != nil { let p = R["forget"] as! String; for k in cache.keys where k.hasPrefix(p + "|") { cache[k] = nil }; order.removeAll { $0.hasPrefix(p + "|") }; continue }
   autoreleasepool {
-    do { var r = R["meta"] as? String != nil ? try copyMeta(R["meta"] as! String, R["file"] as? String ?? "") : try develop(R); r["id"] = id; say(r) }
+    do { var r = R["enc"] as? String != nil ? try encode16(R) : R["px16"] as? String != nil ? try open16(R["px16"] as! String, R["out"] as? String ?? "") : R["meta"] as? String != nil ? try copyMeta(R["meta"] as! String, R["file"] as? String ?? "") : try develop(R); r["id"] = id; say(r) }
     catch { say(["id": id, "ok": false, "error": (error as NSError).domain]) }
   }
 }

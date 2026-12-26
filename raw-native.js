@@ -29,10 +29,24 @@ async function develop(file, p = {}, max = 0) {
   try { const b = await fsp.readFile(out); return { info, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
   finally { fsp.unlink(out).catch(() => {}); }
 }
+const send = o => new Promise((res, rej) => { const id = ++seq; wait.set(id, { res, rej }); start().stdin.write(JSON.stringify({ ...o, id }) + '\n'); });
+const tmpBin = () => path.join(os.tmpdir(), `mira-px-${process.pid}-${++seq}.bin`);
+const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+// Điểm ảnh RGB 16-bit: từ RAW (raw = true) hoặc từ TIFF / PNG / HEIC nhiều hơn 8-bit. Ảnh 8-bit → null
+async function deep(file, p, raw) {
+  if (!available()) return null; const out = tmpBin();
+  try { const r = await send(raw ? { path: file, out, max: 0, p: { ...p, deep: true } } : { px16: file, out }); return r.w ? { w: r.w, h: r.h, data: ab(await fsp.readFile(out)) } : null; }
+  finally { fsp.unlink(out).catch(() => {}); }
+}
+// Ghi TIFF / PNG 16-bit từ điểm ảnh thô
+async function encode16(target, buf, w, h, ch, fmt, from) {
+  const px = tmpBin(); await fsp.writeFile(px, Buffer.from(buf));
+  try { await send({ enc: px, w, h, ch, fmt, out: target, ...(from ? { from } : {}) }); } finally { fsp.unlink(px).catch(() => {}); }
+}
 // Chép thông tin chụp từ ảnh gốc sang ảnh xuất (không nén lại, bỏ GPS). Lỗi thì thôi — ảnh vẫn nguyên.
 async function copyMeta(from, file) {
   if (!available()) return 0; const id = ++seq;
   try { const r = await Promise.race([new Promise((res, rej) => { wait.set(id, { res, rej }); start().stdin.write(JSON.stringify({ id, meta: from, file }) + '\n'); }), new Promise((_, rej) => setTimeout(() => rej(new Error('quá lâu')), 15000))]); return r.n; }
   catch (e) { wait.delete(id); console.error('meta', e.message); return 0; }
 }
-module.exports = { available, develop, copyMeta, stop: () => proc?.kill() };
+module.exports = { available, develop, deep, encode16, copyMeta, stop: () => proc?.kill() };
