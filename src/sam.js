@@ -33,6 +33,13 @@ export async function samAsk(x, pts, box, long = 1024, tight = false) {
   return { prob, w, h, iou: r.iou };
 }
 
+// Vật nhỏ: cắt riêng một ô vuông quanh chỗ cần chọn, AI nhìn ô đó ở độ nét đầy đủ (thay vì cả ảnh đã co nhỏ)
+export function samCrop(x, X0, Y0, S) {
+  const id = new ImageData(S, S), O = x.orig.data, W = x.orig.width;
+  for (let y = 0; y < S; y++) id.data.set(O.subarray(((Y0 + y) * W + X0) * 4, ((Y0 + y) * W + X0 + S) * 4), y * S * 4);
+  return { orig: id };
+}
+
 // mặt nạ (xác suất) → canvas dùng cho hệ thống "vật thể" của app (kênh R = mức chắc chắn)
 export function probCanvas(m, clip) {
   const c = document.createElement('canvas'); c.width = m.w; c.height = m.h; const g = c.getContext('2d', { willReadFrequently: true });

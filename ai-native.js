@@ -58,7 +58,7 @@ async function samEncode(key, rgba) {
   // đặt sẵn bộ nhớ cho kết quả (để onnxruntime ghi thẳng vào) — tránh lỗi Electron văng ở lần chạy thứ hai
   const own = { high_res_feats_0: new ort.Tensor('float32', new Float32Array(32 * 256 * 256), [1, 32, 256, 256]), high_res_feats_1: new ort.Tensor('float32', new Float32Array(64 * 128 * 128), [1, 64, 128, 128]), image_embed: new ort.Tensor('float32', new Float32Array(256 * 64 * 64), [1, 256, 64, 64]) };
   await s.run({ image: new ort.Tensor('float32', x, [1, 3, 1024, 1024]) }, own);
-  samCache.set(key, own); while (samCache.size > 3) samCache.delete(samCache.keys().next().value);
+  samCache.set(key, own); while (samCache.size > 6) samCache.delete(samCache.keys().next().value);
   return true;
 }
 // pts: [[x, y, nhãn]] tọa độ 0..1 (nhãn 1 = thuộc vật thể, 0 = không thuộc); box: [x0, y0, x1, y1] 0..1 hoặc null
