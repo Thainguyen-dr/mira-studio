@@ -70,15 +70,17 @@ function start() {
 // img, mask: PNG 512×512 → PNG 512×512 đã tạo lại vùng mặt nạ
 async function fill(imgPng, maskPng, seed, onProgress, initPng, strength = 1, opts = {}) {
   if (!ready()) throw new Error('need-model');
-  await start();
+  touch(); await start(); touch();
   const id = ++seq, T = path.join(os.tmpdir(), `mira-gen-${process.pid}-${id}`);
   await fsp.writeFile(T + '-in.png', Buffer.from(imgPng)); await fsp.writeFile(T + '-mask.png', Buffer.from(maskPng)); if (initPng) await fsp.writeFile(T + '-init.png', Buffer.from(initPng));
   try {
     await new Promise((res, rej) => { wait.set(id, { res, rej, onProgress }); proc.stdin.write(JSON.stringify({ id, img: T + '-in.png', mask: T + '-mask.png', out: T + '-out.png', steps: Math.round(+opts?.steps || 20), seed: seed >>> 0, guidance: +(opts?.guidance ?? 7), ...(opts?.kind ? { kind: String(opts.kind) } : {}), ...(initPng ? { init: T + '-init.png', strength } : {}) }) + '\n'); });
-    return await fsp.readFile(T + '-out.png');
+    touch(); return await fsp.readFile(T + '-out.png');
   } finally { for (const f of ['-in.png', '-mask.png', '-out.png', '-init.png']) fsp.unlink(T + f).catch(() => {}); }
 }
+// Không dùng một lúc thì tắt để trả bộ nhớ; lần sau tự nạp lại
+let idleT = 0; const touch = () => { clearTimeout(idleT); idleT = setTimeout(() => { if (wait.size) return touch(); proc?.kill(); }, +process.env.BS_IDLE || (os.totalmem() < 24e9 ? 5 : 20) * 60e3); idleT.unref?.(); };
 const available = () => process.platform === 'darwin' && process.arch === 'arm64' && fs.existsSync(bin());
 // Hủy: dừng chương trình tạo sinh đang chạy (lần sau tự khởi động lại), nạp sẵn lại mô hình cho lần dùng kế tiếp
 function cancel() { if (!wait.size || !proc) return false; proc.kill(); setTimeout(() => { if (available() && ready()) start().catch(() => {}); }, 300); return true; }
-module.exports = { available, ready, download, fill, cancel, warm: () => { if (available() && ready()) start().catch(() => {}); }, stop: () => proc?.kill() };
+module.exports = { available, ready, download, fill, cancel, warm: () => { touch(); if (available() && ready()) start().catch(() => {}); }, stop: () => proc?.kill() };

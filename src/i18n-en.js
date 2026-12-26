@@ -1,5 +1,6 @@
 // Bản dịch tiếng Anh bổ sung (bảng Lớp, Style, LUT, thông báo…) — gộp vào bảng chính trong i18n.js
 export const EN2 = {
+  'Màu RAW': 'RAW color', 'Độ đậm của màu RAW': 'RAW color strength', 'Studio: trong, da ấm, đậm vừa': 'Studio: clean, warm skin, moderate color', 'Theo máy ảnh (giống màn hình máy)': 'Match camera (as on the camera screen)', 'Trung tính (macOS)': 'Neutral (macOS)', 'RAW: đổi màu': 'RAW: change color', 'Cách pha màu khi rửa ảnh RAW. App nhớ lựa chọn này cho ảnh RAW mở sau': 'How color is rendered when developing RAW photos. The app remembers this for RAW photos opened later',
  "Xem nhiều ảnh cạnh nhau để so sánh và chấm điểm (phím C)": "View several photos side by side to compare and rate (C)",
  "Nhóm công cụ": "Tool group",
  "Chấm điểm ảnh đang xem / các ảnh đã tick (phím 1–5, bấm lại để bỏ)": "Rate the current / ticked photos (keys 1–5, press again to clear)",

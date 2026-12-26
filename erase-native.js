@@ -54,14 +54,17 @@ function start() {
 }
 // img, mask, init: PNG 768×768 → PNG 768×768 đã xóa vật
 async function erase(img, mask, seed, init) {
-  if (!ready()) throw new Error('need-model'); await start();
+  if (!ready()) throw new Error('need-model'); touch(); await start(); touch();
   const id = ++seq, T = path.join(os.tmpdir(), `mira-erase-${process.pid}-${id}`), W = (s, b) => fsp.writeFile(T + s, Buffer.from(b));
   try {
     await Promise.all([W('-in.png', img), W('-mask.png', mask), init && W('-init.png', init)]);
     await new Promise((res, rej) => { if (!proc) return rej(new Error('AI xóa vật dừng')); wait.set(id, { res, rej }); proc.stdin.write(JSON.stringify({ id, img: T + '-in.png', mask: T + '-mask.png', out: T + '-out.png', seed: seed >>> 0, ...(init ? { init: T + '-init.png' } : {}) }) + '\n'); });
-    return await fsp.readFile(T + '-out.png');
+    touch(); return await fsp.readFile(T + '-out.png');
   } finally { for (const f of ['-in.png', '-mask.png', '-out.png', '-init.png']) fsp.unlink(T + f).catch(() => {}); }
 }
-const warm = () => { if (available() && ready()) start().then(() => proc?.stdin.write('{"warm":1}\n')).catch(() => {}); };
+// Không dùng một lúc thì tắt hẳn để trả ~5 GB bộ nhớ; lần sau tự nạp lại (~6 giây)
+const IDLE = +process.env.BS_IDLE || (os.totalmem() < 24e9 ? 5 : 20) * 60e3; let idleT = 0;
+const touch = () => { clearTimeout(idleT); idleT = setTimeout(() => { if (wait.size) return touch(); if (proc) { proc.huy = true; proc.kill(); } }, IDLE); idleT.unref?.(); };
+const warm = () => { touch(); if (proc) return; if (available() && ready()) start().then(() => proc?.stdin.write('{"warm":1}\n')).catch(() => {}); };
 function cancel() { if (!wait.size || !proc) return false; const p = proc; p.huy = true; p.kill(); setTimeout(warm, 300); return true; }
 module.exports = { N, available, ready, download, erase, cancel, warm, stop: () => proc?.kill() };

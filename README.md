@@ -43,6 +43,11 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
   - **↻ Phương án khác**: vẽ lại theo phương án mới.
   - Bước khử “bóng mờ” chỉ chạy khi xung quanh là nền phẳng; cạnh vật nhiều màu (vd. hoa đỏ sát tường) app giữ nguyên kết quả AI để không loang màu.
   - Mô hình OSOR (~2 GB) và SD (~2,1 GB, chỉ khi dùng *Tạo mới*) tự tải lần đầu dùng (lưu ở `~/Library/Application Support/Mira Studio/models`).
+- **Màu RAW** (`native/mira-raw.swift`): giải mã bằng bộ RAW của macOS (tính số thực trên dữ liệu cảm biến), rồi pha màu theo một trong ba cách:
+  - *Studio* (mặc định): công thức chung, hệ số tự khớp từ phép đo trên 321 ảnh RAW Sony A7 V của tác giả so với ảnh xem trước mặc định trong Capture One. Không chứa bảng màu hay tệp nào của Capture One; không liên kết với Capture One.
+  - *Theo máy ảnh*: so với ảnh JPEG máy tự tạo nằm trong chính tệp RAW để suy ra màu của máy, nên không cần bảng màu riêng cho từng hãng.
+  - *Trung tính*: màu gốc của macOS.
+  - Bản xuất / phóng to dùng tệp trung gian giữ trọn độ phân giải màu (4:4:4). Đã kiểm thử với Sony ARW; các hãng khác dùng cùng đường xử lý nhưng chưa đo.
 - **MODNet** (Apache-2.0): tách người khỏi nền tới sợi tóc (thẻ Phông nền), xuất PNG tách nền độ phân giải gốc.
 - **magic_touch** (Google MediaPipe 0.10.21, Apache-2.0): công cụ *AI chọn vật thể* (A) — bấm: thêm · ⌥ bấm: bỏ · ⇧ bấm: chỉ giữ vật thể đó.
 - Chạy bằng onnxruntime (Microsoft, MIT) ngay trên máy, không cần mạng, không gửi ảnh đi đâu.

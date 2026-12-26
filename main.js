@@ -45,6 +45,7 @@ function embeddedJpeg(buf) {
 }
 
 // Trả về { name, type, data } — HEIC/TIFF được chuyển sang JPEG bằng công cụ sips có sẵn trên macOS
+let rawLook = 1; // màu RAW mặc định cho ảnh mới mở: 0 trung tính · 1 Studio · 2 theo máy ảnh
 async function readImage(p) {
   const ext = path.extname(p).toLowerCase();
   if (!IMG_EXT.includes(ext.slice(1))) throw new Error('Không phải tệp ảnh');
@@ -55,7 +56,7 @@ async function readImage(p) {
   const raw = RAW_EXT.includes(ext.slice(1));
   // RAW: rửa bằng bộ xử lý RAW riêng của Mira (số thực, giữ được vùng cháy / vùng tối) — chỉnh lại được ở mục RAW
   if (raw && RAW.available()) {
-    try { const r = await RAW.develop(p, {}, 0); rawOK.add(p); return { name: path.basename(p), type: 'image/jpeg', data: r.data, raw: { path: p, temp: r.info.temp, tint: r.info.tint, fw: r.info.fw, fh: r.info.fh } }; }
+    try { const lk = rawLook, r = await RAW.develop(p, { look: lk }, 0); rawOK.add(p); return { name: path.basename(p), type: 'image/jpeg', data: r.data, raw: { path: p, temp: r.info.temp, tint: r.info.tint, fw: r.info.fw, fh: r.info.fh, lk } }; }
     catch (err) { console.error('mira-raw', err.message); }
   }
   const tmp = path.join(os.tmpdir(), `mira-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
@@ -64,9 +65,9 @@ async function readImage(p) {
   if (!ok || !(await fs.stat(tmp).then(s => s.size > 1000).catch(() => false))) {
     if (raw) { // macOS chưa đọc được RAW này → dùng ảnh xem trước nhúng sẵn
       const buf = await fs.readFile(p), j = embeddedJpeg(buf);
-      if (j) { const b = buf.subarray(j.s, j.e); return { name: path.basename(p), type: 'image/jpeg', note: `RAW này macOS chưa hỗ trợ — đang dùng ảnh xem trước ${j.w}×${j.h} có sẵn trong tệp`, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
+      if (j) { const b = buf.subarray(j.s, j.e); return { name: path.basename(p), type: 'image/jpeg', note: `Không rửa được ${path.basename(p)} (tệp chép dở, bị hỏng, hoặc máy ảnh quá mới với macOS). Đang tạm dùng ảnh xem trước ${j.w}×${j.h} nằm sẵn trong tệp`, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
     }
-    throw new Error('Không chuyển được ảnh ' + path.basename(p) + (raw ? ' (macOS chưa hỗ trợ RAW của máy ảnh này — hãy cập nhật macOS)' : ''));
+    throw new Error('Không đọc được ảnh ' + path.basename(p) + (raw ? ' (tệp bị hỏng, chép dở, hoặc macOS chưa hỗ trợ máy ảnh này)' : ''));
   }
   try { const buf = await fs.readFile(tmp); return { name: path.basename(p), type: 'image/jpeg', data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }; }
   finally { fs.unlink(tmp).catch(() => {}); }
@@ -373,7 +374,7 @@ app.whenReady().then(() => {
   ipcMain.handle('erase-fill', async (e, img, mask, seed, init) => ERASE.erase(img, mask, seed, init));
   ipcMain.handle('gen-fill', async (e, img, mask, seed, init, strength, opts) => GEN.fill(img, mask, seed, p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'fill', p }); }, init, strength, opts));
   app.on('will-quit', () => { GEN.stop(); ERASE.stop(); });
-  AI.warm(); setTimeout(() => ERASE.warm(), 2500); setTimeout(() => { if (!ERASE.ready()) GEN.warm(); }, 8000);
+  AI.warm(); // AI tạo sinh chiếm ~5 GB bộ nhớ → chỉ nạp khi người dùng chọn công cụ cần tới (erase-warm)
 
   // Đọc một ảnh theo đường dẫn (dùng khi kéo thả ảnh HEIC / TIFF mà trình duyệt không tự đọc được)
   ipcMain.handle('read-image', async (_e, p) => ({ ...(await readImage(p)), path: p }));
@@ -382,6 +383,8 @@ app.whenReady().then(() => {
   ipcMain.handle('session-blob', (_e, id) => SES.blob(id));
   ipcMain.handle('session-has', (_e, ids) => (ids || []).filter(SES.has));
   // Rửa lại ảnh RAW với thông số mới (phơi sáng, cân bằng trắng, kéo vùng sáng / tối, giảm nhiễu…)
+  ipcMain.handle('erase-warm', () => { if (ERASE.ready()) ERASE.warm(); else GEN.warm(); });
+  ipcMain.handle('raw-look', (_e, v) => { rawLook = [0, 1, 2].includes(v) ? v : 1; });
   ipcMain.handle('raw-develop', async (_e, p, params, max) => { if (!rawOK.has(p)) throw new Error('Tệp RAW chưa được mở'); const r = await RAW.develop(p, params || {}, Math.max(0, +max || 0)); return { data: r.data, info: r.info }; });
   app.on('will-quit', () => RAW.stop());
 

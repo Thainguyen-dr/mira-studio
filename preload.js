@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('native', {
   sessionLoad: () => ipcRenderer.invoke('session-load'),
   sessionBlob: (id) => ipcRenderer.invoke('session-blob', id),
   sessionHas: (ids) => ipcRenderer.invoke('session-has', ids),
+  eraseWarm: () => ipcRenderer.invoke('erase-warm'),
+  rawLook: (v) => ipcRenderer.invoke('raw-look', v),
   rawDevelop: (p, params, max) => ipcRenderer.invoke('raw-develop', p, params, max),
   aiAvailable: () => ipcRenderer.invoke('ai-available'),
   inpaint: (rgba, mask) => ipcRenderer.invoke('ai-inpaint', rgba, mask),
