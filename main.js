@@ -11,7 +11,7 @@ protocol.registerSchemesAsPrivileged([
 
 const ROOT = __dirname;
 const AI = require('./ai-native');
-const GEN = require('./gen-native'); const ERASE = require('./erase-native');
+const GEN = require('./gen-native'); const ERASE = require('./erase-native'), HQ = require('./hq-native');
 const LEGAL = require('./legal');
 const RAW = require('./raw-native');
 const UPD = require('./updater');
@@ -379,7 +379,12 @@ app.whenReady().then(() => {
   ipcMain.handle('erase-download', async (e) => ERASE.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'download', p }); }));
   ipcMain.handle('erase-fill', async (e, img, mask, seed, init) => ERASE.erase(img, mask, seed, init));
   ipcMain.handle('gen-fill', async (e, img, mask, seed, init, strength, opts) => GEN.fill(img, mask, seed, p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'fill', p }); }, init, strength, opts));
-  app.on('will-quit', () => { GEN.stop(); ERASE.stop(); });
+  // AI vẽ thật hơn (FLUX.2 klein): chạy nền sau khi xóa vật
+  ipcMain.handle('hq-status', () => ({ available: HQ.available(), ready: HQ.ready() }));
+  ipcMain.handle('hq-download', async (e) => HQ.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'hq-dl', p }); }));
+  ipcMain.handle('hq-fill', async (e, img, seed) => HQ.fill(img, seed, p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'hq', p }); }));
+  ipcMain.handle('hq-stop', () => HQ.stop());
+  app.on('will-quit', () => { GEN.stop(); ERASE.stop(); HQ.stop(); });
   AI.warm(); // AI tạo sinh chiếm ~5 GB bộ nhớ → chỉ nạp khi người dùng chọn công cụ cần tới (erase-warm)
 
   // Đọc một ảnh theo đường dẫn (dùng khi kéo thả ảnh HEIC / TIFF mà trình duyệt không tự đọc được)

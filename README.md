@@ -38,6 +38,7 @@ Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.co
   - Ảnh đồ vật (không có người): AI quét cả ảnh, chọn chủ thể chính, bỏ mảnh vụn / nền sót.
 - **Generative Fill (không cần gõ lệnh)** — tô bằng cọ Gen Fill (E) hoặc chọn *✦ Generative Fill* rồi khoanh vùng; AI tự tìm vật trong vùng và vẽ lại:
   - *Tự động (mặc định)*: AI xóa vật **OSOR** (một bước, trên nền SDXL Inpainting, Core ML, GPU chip Apple) xóa cả vật lẫn bóng đổ và vẽ tiếp nền phía sau ; trước khi vẽ, AI tách từng vật dưới nét cọ để xóa trọn vật chính cùng đồ dính liền và giữ nguyên vật chỉ bị quẹt trúng; vật lớn được dọn phần sót và vẽ lại chất liệu gần độ phân giải thật (khoảng 7–23 giây, vật nhỏ nhanh hơn); người, vật đứng trước được giữ nguyên điểm ảnh gốc. Máy dưới 16 GB bộ nhớ hoặc macOS cũ hơn 15 dùng cách cũ (LaMa + Stable Diffusion 1.5).
+  - **Vẽ thật hơn** (tùy chọn, máy từ 32 GB bộ nhớ): sau khi xóa xong, AI lớn **FLUX.2 [klein] 4B + erase_v1** vẽ lại phần nền cho giống ảnh chụp, chạy nền khoảng 40 giây mỗi vùng trên M1 Max trong lúc bạn làm việc khác; xong thì tự thay vào, bản nhanh vẫn giữ trong hàng ảnh nhỏ. Mô hình 4,2 GB chỉ tải khi bạn bật.
   - *Tạo mới*: SD tưởng tượng lại hoàn toàn phần bị che / mất.
   - *Xóa vật thể* (LaMa + kết cấu) · *Nhanh* (LaMa) · *Content-Aware* (PatchMatch).
   - **↻ Phương án khác**: vẽ lại theo phương án mới.
@@ -70,6 +71,7 @@ npm run pack     # đóng gói lại thành .app
 - `src/sam.js` + `ai-native.js` — Segment Anything (nhận diện vật thể).
 - `native/mira-raw.swift` + `raw-native.js` — bộ rửa RAW chạy thường trực (giữ tệp đang mở → chỉnh lại chỉ ~0,3 giây).
 - `native/mira-erase.swift` + `erase-native.js` — AI xóa vật OSOR qua Core ML.
+- `native/mira-hq.swift` + `hq-native.js` + `hq-model/` — AI vẽ thật hơn (FLUX.2 klein) qua Core ML.
 - `native/mira-gen.swift` + `gen-native.js` — Stable Diffusion Inpainting qua Core ML (`npm run build:gen` để biên dịch).
 - `src/fill-worker.js` — tổng hợp kết cấu (PatchMatch nhiều tầng) cho Generative Fill.
 - `src/app.js` — giao diện. `main.js` — cửa sổ, đọc HEIC, lưu tệp.

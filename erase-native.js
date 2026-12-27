@@ -12,31 +12,33 @@ const ready = () => fs.existsSync(path.join(dir(), '.complete'));
 const available = () => process.platform === 'darwin' && process.arch === 'arm64' && +os.release().split('.')[0] >= 24 && os.totalmem() > 12e9 && fs.existsSync(bin()); // cần macOS 15 và từ 16 GB bộ nhớ
 const sha256 = f => new Promise((res, rej) => { const h = crypto.createHash('sha256'); fs.createReadStream(f).on('data', d => h.update(d)).on('end', () => res(h.digest('hex'))).on('error', rej); });
 let dl = null;
+// tải một bộ tệp (có mã kiểm tra, tải tiếp khi đứt mạng). files: [{ f: đường dẫn trong D, url, sha, size }]
+async function fetchFiles(D, files, onProgress) {
+  const total = files.reduce((s, v) => s + v.size, 0); let done = 0; await fsp.mkdir(D, { recursive: true });
+  const sf = await fsp.statfs(D).catch(() => null); if (sf && sf.bavail * sf.bsize < total * 1.3) throw new Error(`Ổ đĩa không đủ chỗ (cần khoảng ${(total * 1.3 / 1e9).toFixed(1).replace('.', ',')} GB trống)`);
+  for (const v of files) {
+    const f = v.f, out = path.join(D, f), tmp = out + '.part'; await fsp.mkdir(path.dirname(out), { recursive: true });
+    if (fs.existsSync(out) && fs.statSync(out).size === v.size && await sha256(out) === v.sha) { done += v.size; continue; }
+    for (let k = 0; ; k++) {
+      try {
+        const have = fs.existsSync(tmp) ? fs.statSync(tmp).size : 0;
+        if (have < v.size) {
+          const r = await fetch(v.url, { redirect: 'follow', headers: have ? { Range: `bytes=${have}-` } : {} }); if (!r.ok) throw new Error('HTTP ' + r.status);
+          const add = r.status === 206, ws = fs.createWriteStream(tmp, { flags: add ? 'a' : 'w' }); let got = add ? have : 0, bad = null; ws.on('error', e => { bad = e; });
+          for await (const c of r.body) { if (bad) throw bad; if (!ws.write(c)) await new Promise(q => { const f = () => { ws.off('drain', f); ws.off('error', f); q(); }; ws.on('drain', f); ws.on('error', f); }); got += c.length; onProgress?.((done + got) / total); }
+          await new Promise(q => ws.end(q)); if (bad) throw bad;
+        }
+        if (await sha256(tmp) !== v.sha) { await fsp.unlink(tmp).catch(() => {}); throw new Error('Tệp mô hình tải về không khớp mã kiểm tra (' + f + ')'); }
+        await fsp.rename(tmp, out); break;
+      } catch (e) { if (k >= 5) throw e; await new Promise(q => setTimeout(q, 2000 * (k + 1))); }
+    }
+    done += v.size;
+  }
+  fs.writeFileSync(path.join(D, '.complete'), String(Date.now())); return true;
+}
 function download(onProgress) {
   if (ready()) return Promise.resolve(true);
-  return dl ??= (async () => {
-    const D = dir(), files = Object.entries(SHA), total = files.reduce((s, [, v]) => s + v.size, 0); let done = 0; await fsp.mkdir(D, { recursive: true });
-    const sf = await fsp.statfs(D).catch(() => null); if (sf && sf.bavail * sf.bsize < total * 1.3) throw new Error('Ổ đĩa không đủ chỗ (cần khoảng 2,5 GB trống)');
-    for (const [f, v] of files) {
-      const out = path.join(D, f), tmp = out + '.part'; await fsp.mkdir(path.dirname(out), { recursive: true });
-      if (fs.existsSync(out) && fs.statSync(out).size === v.size && await sha256(out) === v.sha) { done += v.size; continue; }
-      for (let k = 0; ; k++) {
-        try {
-          const have = fs.existsSync(tmp) ? fs.statSync(tmp).size : 0;
-          if (have < v.size) {
-            const r = await fetch(REPO + f.replaceAll('/', '--'), { redirect: 'follow', headers: have ? { Range: `bytes=${have}-` } : {} }); if (!r.ok) throw new Error('HTTP ' + r.status);
-            const add = r.status === 206, ws = fs.createWriteStream(tmp, { flags: add ? 'a' : 'w' }); let got = add ? have : 0, bad = null; ws.on('error', e => { bad = e; });
-            for await (const c of r.body) { if (bad) throw bad; if (!ws.write(c)) await new Promise(q => { const f = () => { ws.off('drain', f); ws.off('error', f); q(); }; ws.on('drain', f); ws.on('error', f); }); got += c.length; onProgress?.((done + got) / total); }
-            await new Promise(q => ws.end(q)); if (bad) throw bad;
-          }
-          if (await sha256(tmp) !== v.sha) { await fsp.unlink(tmp).catch(() => {}); throw new Error('Tệp mô hình tải về không khớp mã kiểm tra (' + f + ')'); }
-          await fsp.rename(tmp, out); break;
-        } catch (e) { if (k >= 5) throw e; await new Promise(q => setTimeout(q, 2000 * (k + 1))); }
-      }
-      done += v.size;
-    }
-    fs.writeFileSync(path.join(D, '.complete'), String(Date.now())); return true;
-  })().finally(() => { dl = null; });
+  return dl ??= fetchFiles(dir(), Object.entries(SHA).map(([f, v]) => ({ f, ...v, url: REPO + f.replaceAll('/', '--') })), onProgress).finally(() => { dl = null; });
 }
 let proc = null, wait = new Map(), seq = 0, readyP = null;
 function start() {
@@ -67,4 +69,4 @@ const IDLE = +process.env.BS_IDLE || (os.totalmem() < 24e9 ? 5 : 20) * 60e3; let
 const touch = () => { clearTimeout(idleT); idleT = setTimeout(() => { if (wait.size) return touch(); if (proc) { proc.huy = true; proc.kill(); } }, IDLE); idleT.unref?.(); };
 const warm = () => { touch(); if (proc) return; if (available() && ready()) start().then(() => proc?.stdin.write('{"warm":1}\n')).catch(() => {}); };
 function cancel() { if (!wait.size || !proc) return false; const p = proc; p.huy = true; p.kill(); setTimeout(warm, 300); return true; }
-module.exports = { N, available, ready, download, erase, cancel, warm, stop: () => proc?.kill() };
+module.exports = { fetchFiles, N, available, ready, download, erase, cancel, warm, stop: () => proc?.kill() };

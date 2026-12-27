@@ -13,6 +13,7 @@ Mira Studio uses the following open-source components. Each keeps its own licens
 | [Segment Anything 2.1](https://github.com/facebookresearch/sam2) Hiera-B+ (ONNX export by [vietanhdev](https://huggingface.co/vietanhdev/segment-anything-2.1-onnx-models)) | AI object detection for all selection tools | Apache-2.0 |
 | [Stable Diffusion v1.5 Inpainting](https://huggingface.co/runwayml/stable-diffusion-inpainting) (Core ML conversion by [jc-builds](https://huggingface.co/jc-builds/sd-v1-5-inpainting-coreml)) | Photoreal Generative Fill (downloaded on first use, not redistributed in this repo) | CreativeML Open RAIL-M |
 | [OSOR](https://github.com/Zhouqm-Git/osor) object removal (ECCV 2026, © OSOR Authors) on [SDXL Inpainting 0.1](https://huggingface.co/diffusers/stable-diffusion-xl-1.0-inpainting-0.1) | One-step object removal in Generative Fill. **Modified**: LoRA merged, prompt fixed, converted to Core ML, 6-bit weights, split in 4 parts. Downloaded on first use from this project's release `ai-xoa-vat-1` | Weights: CreativeML Open RAIL++-M · Code: MIT |
+| [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (© Black Forest Labs) with the [erase_v1](https://huggingface.co/slopshop/erase-v1) LoRA merged, Core ML conversion by [heypatkay](https://huggingface.co/heypatkay/solume-flux2-erase-coreml) | "Vẽ thật hơn": realistic background repaint after object removal. **Modified**: the model descriptions in `hq-model/` were re-shaped to take 2 × 2304 image tokens (768 px target + photo reference, no mask reference). Weights are unmodified and downloaded from Hugging Face only when the user turns the feature on | Apache-2.0 |
 | [MODNet](https://github.com/ZHKKKe/MODNet) (`modnet.onnx`) | Hair-level background removal | Apache-2.0 |
 
 The PatchMatch texture synthesis in `src/fill-worker.js` is original code of this
@@ -23,6 +24,10 @@ endorsed by any camera maker. Brand names belong to their owners.
 
 The model files are not stored in the git repository (size limits). They are
 attached to each GitHub Release and fetched by `scripts/get-models.sh`.
+
+## Apache-2.0 (FLUX.2 [klein] 4B, erase_v1, Core ML conversion)
+Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0. The files in `hq-model/` are
+modified versions of the converted model descriptions (token counts and tensor shapes changed by Mira Studio).
 
 ## CreativeML Open RAIL-M (Stable Diffusion)
 The Stable Diffusion model is downloaded by the app directly from Hugging Face on first use. By using
