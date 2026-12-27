@@ -12,7 +12,7 @@
     "build:gen": "swiftc -O -o bin/mira-gen native/mira-gen.swift && swiftc -O -o bin/mira-raw native/mira-raw.swift && swiftc -O -o bin/mira-erase native/mira-erase.swift && swiftc -O -o bin/mira-hq native/mira-hq.swift"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "^1.8.0",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "mediapipe-old": "npm:@mediapipe/tasks-vision@^0.10.21",
     "onnxruntime-node": "^1.31.1"
   },
