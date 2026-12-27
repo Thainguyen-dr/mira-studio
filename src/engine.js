@@ -660,10 +660,12 @@ export function process(src, C, M, p, dst, grid, V, BL) {
     if (sh > 0) { const a = sh * (1 - .75 * k); r += (s[i] - Sm[i]) * a; g += (s[i + 1] - Sm[i + 1]) * a; b += (s[i + 2] - Sm[i + 2]) * a; }
     if (tw > 0 && T) { const q = T[j] * tw; if (q > 0) { const l = .299 * r + .587 * g + .114 * b, m = q * clamp((l - 60) / 50, 0, 1); r += (l - r) * .75 * m; g += (l - g) * .75 * m; b += (l - b) * .75 * m + 4 * m; r += (255 - r) * .25 * m; g += (255 - g) * .25 * m; b += (255 - b) * .27 * m; } }
     if (eb > 0 && E) { const q = E[j] * eb; if (q > 0) { r += ((r - 110) * .35 + 12) * q; g += ((g - 110) * .35 + 12) * q; b += ((b - 110) * .35 + 12) * q; } }
-    if (lc > 0 && Lp) { const q = Lp[j] * lc; if (q > 0) { const l = .299 * r + .587 * g + .114 * b, f = 1 + .7 * q; r = l + (r - l) * f + 12 * q; g = l + (g - l) * f - 4 * q; b = l + (b - l) * f; } }
+    // độ phủ môi: mốc khuôn mặt hay lệch khi cười → chỗ kém đỏ hẳn so với da quanh miệng là răng, không tô son lên đó
+    let lpv = 0; if (Lp && Lp[j] > 0 && (lc > 0 || mk)) { lpv = Lp[j]; const lb = .299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2] + 1, rb = (B[i] - B[i + 1]) / lb; if (rb > .05) { const l0 = .299 * Sm[i] + .587 * Sm[i + 1] + .114 * Sm[i + 2] + 1, t = clamp(((Sm[i] - Sm[i + 1]) / l0 / rb - .6) / .35, 0, 1); lpv *= t * t * (3 - 2 * t); } }
+    if (lc > 0 && Lp) { const q = lpv * lc; if (q > 0) { const l = .299 * r + .587 * g + .114 * b, f = 1 + .7 * q; r = l + (r - l) * f + 12 * q; g = l + (g - l) * f - 4 * q; b = l + (b - l) * f; } }
     // Da trong (透亮): bớt ngả vàng, nâng sáng nhẹ vùng trung tính, giảm bão hòa da một chút
     if (clr > 0 && k > 0) { const q = clr * k; if (b < g) b += (g - b) * .35 * q; const l = .299 * r + .587 * g + .114 * b; r = l + (r - l) * (1 - .18 * q); g = l + (g - l) * (1 - .18 * q); b = l + (b - l) * (1 - .18 * q); const lift = Math.max(0, 1 - Math.abs(l - 150) / 110) * 14 * q; r += lift; g += lift; b += lift * 1.15; }
-    if (ws > 0) { const a = ws * .38 * (.3 + .7 * k); r += (255 - r) * a; g += (255 - g) * a; b += (255 - b) * a * 1.08; }
+    if (ws > 0) { const a = ws * .38 * k; if (a > 0) { r += (255 - r) * a; g += (255 - g) * a; b += (255 - b) * a * 1.08; } }
     if (ro > 0) { const a = ro * k; r += a * 16; g -= a * 4; b += a * 4; }
     // hạt da tự nhiên: thêm lại vi kết cấu cho da đã làm mịn (theo vị trí trong cả ảnh nên không nhấp nháy)
     // hạt da tự nhiên: vi kết cấu cỡ lỗ chân lông (theo cỡ khuôn mặt, không phải nhiễu điện tử), nhẹ ở vùng quá sáng / quá tối,
@@ -673,8 +675,11 @@ export function process(src, C, M, p, dst, grid, V, BL) {
     // TRANG ĐIỂM — tô màu giữ độ sáng điểm ảnh (giữ nguyên vân môi, lỗ chân lông), chỉ đổi sắc màu
     if (mk) {
       const tint = (C, q, ls) => { if (q <= 0) return; const l = .299 * r + .587 * g + .114 * b, lc = .299 * C[0] + .587 * C[1] + .114 * C[2] + 1, s = l * ls / lc; r += (C[0] * s - r) * q; g += (C[1] * s - g) * q; b += (C[2] * s - b) * q; };
-      if (mk.lip && Lp) { const q = Lp[j] * mk.lip; tint(mk.L, q * .9, .92); if (mk.gl && q > 0) { const l = .299 * r + .587 * g + .114 * b, sp = Math.max(0, (l - 120) / 90) ** 2 * q * mk.gl; r += (255 - r) * sp * .6; g += (255 - g) * sp * .6; b += (255 - b) * sp * .6; } }
-      if (mk.om && Lp) tint(mk.L, Lp[j] * MK.lipin[j] * mk.om * .9, .78);
+      if (mk.lip && Lp) { const q = lpv * mk.lip; tint(mk.L, q * .9, .92); }
+      const gq = lpv * mk.gl;
+      if (mk.om && Lp) tint(mk.L, lpv * MK.lipin[j] * mk.om * .9, .78);
+      // bóng môi: vệt sáng ướt mọc từ chỗ môi vốn bắt sáng (so với vùng môi quanh nó, không theo ngưỡng cứng) → môi sẫm hay sáng đều có
+      if (gq > 0) { const l0 = .299 * Sm[i] + .587 * Sm[i + 1] + .114 * Sm[i + 2], lb = .299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2], l1 = .299 * s[i] + .587 * s[i + 1] + .114 * s[i + 2], t = clamp((l0 * .6 + l1 * .4 - lb * .86) / (lb * .36 + 1), 0, 1), sp = t * t * gq * .5, dp = (1 - t) * gq * .06; r += (255 - r) * sp - r * dp; g += (255 - g) * sp - g * dp; b += (255 - b) * sp - b * dp; }
       if (mk.ll) { const q = MK.lipline[j] * mk.ll * .7; tint(mk.L, q, .62); }
       if (mk.bl) tint(mk.Bc, MK.blush[j] * mk.bl * .42, 1);
       if (mk.la) { const q = MK.lash[j] * mk.la; r *= 1 - q * .7; g *= 1 - q * .72; b *= 1 - q * .7; }
@@ -1040,7 +1045,7 @@ export function render(base, ai, p, env = {}, cache, V) {
     if (c.base !== base || c.ai !== ai || !c.M || c.vk !== vk) { c.M = buildMasks(base, c.C, ai?.faces, ai?.seg, V); c.key = null; c.cc = {}; }
     c.base = base; c.ai = ai; c.dirty = false; c.vk = vk;
   }
-  const mkOn = p.mkLip || p.mkBlush || p.mkShadow || p.mkLiner || p.mkBrow || p.mkContour || p.mkHigh || p.mkOmbre || p.mkLipLine || p.mkLash || p.mkAegyo;
+  const mkOn = p.mkLip || p.mkGloss || p.mkBlush || p.mkShadow || p.mkLiner || p.mkBrow || p.mkContour || p.mkHigh || p.mkOmbre || p.mkLipLine || p.mkLash || p.mkAegyo;
   if (mkOn && ai?.faces?.length && !c.M.mk) c.M.mk = buildMakeup(w, h, ai.faces, V);
   if (p.db > 0 && !c.C.BB) c.C.BB = blur(base.data, w, h, fw ? clamp(Math.round(fw * .06), 4, 120) : Math.max(4, Math.round(ref(V) / 50)));
   if ((p.acne > 0 || p.body > 0) && !c.BL) c.BL = blemishData(base, c.C, w, h, V, fw, c.M.skin, c.M.naso);

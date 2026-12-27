@@ -203,7 +203,7 @@ function autoLabel(a, x) {
 }
 function commit(x = im(), label) { if (!x) return; sesSoon(); const prev = x.hist[x.hi]; x.hist.length = x.hi + 1; x.hist.push(snap(x, label || autoLabel(prev, x))); if (x.hist.length > 100) x.hist.shift(); x.hi = x.hist.length - 1; histUI(); }
 function jumpHist(i) { const x = im(); if (!x || i < 0 || i >= x.hist.length || i === x.hi) return; x.hi = i; restore(x, x.hist[i]); histUI(); }
-function restore(x, s) { queueMicrotask(() => x.raw && rawSoon(x)); const opsChanged = s.ops.length !== x.ops.length || s.ops.some((o, i) => o !== x.ops[i]); x.params = clone(s.p); x.ops = s.ops.slice(); if (opsChanged) { rebuildPrev(x); x.hiCanvas = null; x.opsVer = (x.opsVer || 0) + 1; } loadParams(); invalidateHi(); req(); }
+function restore(x, s) { sesSoon(); queueMicrotask(() => x.raw && rawSoon(x)); const opsChanged = s.ops.length !== x.ops.length || s.ops.some((o, i) => o !== x.ops[i]); x.params = clone(s.p); x.ops = s.ops.slice(); if (opsChanged) { rebuildPrev(x); x.hiCanvas = null; x.opsVer = (x.opsVer || 0) + 1; } loadParams(); invalidateHi(); req(); }
 function gselUndo(x) { const G = x.gsel, h = G.hist.pop(); if (h.n <= 0) x.gsel = null; else { G.c = h.c; G.n = h.n; G.brush = G.brush0 = h.brush; G.tint = G.ants = null; } gtaskUI(); req(); }
 function undo() { const x = im(); if (!x || aiBusy && gselBusy) return; const gh = x.gsel?.hist?.at(-1); if (gh?.hi === x.hi) return gselUndo(x); // ⌘Z: bỏ bước chọn vùng vừa rồi trước
   if (x.hi <= 0) return; if (gh?.hi === x.hi - 1) gselUndo(x); x.hi--; restore(x, x.hist[x.hi]); histUI(); }
@@ -238,8 +238,9 @@ async function importFiles(files, opt = {}) {
       const item = { src: f0.src || window.native?.pathFor?.(f0) || null, file: f, name: f0.name, fw: bmp.width, fh: bmp.height, orig: x.getImageData(0, 0, w, h), prev: null, ops: [], ai: null, aiState: 'wait', params: newParams(), cache: {}, thumb: t.toDataURL('image/jpeg', .8), sel: false, hist: [], hi: 0 };
       if (opt.layerOf) { item.layerOf = opt.layerOf; item.params.bgmode = 'transparent'; }
       if (raw) { item.raw = raw; item.rawPK = rawKey(item); item.rawFK = ''; /* bản lúc mở là bản nhẹ để xem; phóng to / xuất sẽ rửa bản đủ màu */ }
-      if (opt.restore) await sesApply(item, opt.restore);
-      item.hist = [snap(item, opt.restore ? 'Khôi phục phiên làm việc' : 'Mở ảnh')]; images.push(item); bmp.close();
+      let rs = opt.restore; if (!rs && item.src) { const k = sesMiss.findIndex(m => m.src === item.src); if (k >= 0) { rs = sesMiss.splice(k, 1)[0]; delete rs.missAt; toast(`Đã lấy lại phần chỉnh sửa trước đây của “${item.name}”`); } }
+      if (rs) await sesApply(item, rs);
+      item.hist = [snap(item, rs ? 'Khôi phục phiên làm việc' : 'Mở ảnh')]; images.push(item); bmp.close();
     } catch (err) { console.error(err); toast('Không đọc được ' + f0.name); }
     await new Promise(r => setTimeout(r, 0));
   }
@@ -308,18 +309,20 @@ function removeImg(i) {
   const k = cur; cur = -1; select(k); sesSoon(); toast(`Đã bỏ “${x.name}” khỏi danh sách`);
 }
 // ===== Tự lưu phiên làm việc theo thời gian thực (đóng app mở lại vẫn còn nguyên) =====
+// ảnh chưa đọc được lúc mở app (ổ cứng rời chưa cắm…): giữ nguyên phần chỉnh sửa trong phiên, cắm ổ / nạp lại ảnh là có lại
+let sesMiss = [], sesCv = new Map();
 let sesT = 0, sesBusy = false, sesAgain = false, sesReady = false;
 const sesId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 function sesSoon() { if (!sesReady || !window.native?.sessionSave) return; clearTimeout(sesT); sesT = setTimeout(sesSave, 1200); }
 async function cvBlob(c, blobs) { // canvas / ảnh → id tệp lưu trên máy (mỗi ảnh chỉ ghi 1 lần)
-  if (!c) return null; if (c._sid) return 'b:' + c._sid; const id = sesId(); let buf;
+  if (!c) return null; if (c._sid) { sesCv.set(c._sid, c); return 'b:' + c._sid; } const id = sesId(); let buf;
   if (c instanceof Blob) buf = await c.arrayBuffer(); else { const cc = c.toBlob ? c : (() => { const t = mkC(c.width, c.height); t.getContext('2d').drawImage(c, 0, 0); return t; })(); buf = await (await new Promise(r => cc.toBlob(r, 'image/png'))).arrayBuffer(); }
-  blobs.push({ id, buf }); c._sid = id; return 'b:' + id;
+  blobs.push({ id, buf }); c._sid = id; sesCv.set(id, c); return 'b:' + id;
 }
 async function sesSave() {
   if (sesBusy) { sesAgain = true; return; } sesBusy = true;
   try {
-    const blobs = [], items = [];
+    const blobs = [], items = []; sesCv.clear();
     for (const x of images) {
       const ops = [];
       for (const op of x.ops) { if (op.t !== 'patch') { ops.push(op); continue; } const { bmp, ib, gl, ...o } = op; o.bmp = await cvBlob(bmp, blobs);
@@ -328,7 +331,8 @@ async function sesSave() {
       const obj = {}; for (const [k, c] of Object.entries(x.ai?.obj || x.objR || {})) obj[k] = await cvBlob(c, blobs);
       items.push({ src: x.src, file: x.src ? null : await cvBlob(x.file, blobs), name: x.name, type: x.file?.type, layerOf: x.layerOf, params: x.params, rating: x.rating || 0, label: x.label || 0, rawlk: x.raw?.lk, sel: !!x.sel, glN: x.glN, lyN: x.lyN, ops, lmask, obj });
     }
-    await window.native.sessionSave(JSON.stringify({ v: 1, at: Date.now(), cur, items }), blobs);
+    const lost = await window.native.sessionSave(JSON.stringify({ v: 1, at: Date.now(), cur, items: [...items, ...sesMiss] }), blobs);
+    if (Array.isArray(lost)) for (const id of lost) { const c = sesCv.get(id); if (c) { c._sid = null; sesAgain = true; } } // tệp đã bị dọn khi hoàn tác, nay làm lại → ghi lại
   } catch (err) { console.warn('session', err); }
   sesBusy = false; if (sesAgain) { sesAgain = false; sesSoon(); }
 }
@@ -348,16 +352,17 @@ async function sesRestore() {
     const raw = window.native?.sessionLoad && await window.native.sessionLoad(); const S = raw && JSON.parse(raw); if (!S?.items?.length) return;
     status('Đang mở lại phiên làm việc…'); let miss = 0;
     for (const r of S.items) {
+      const keep = () => { miss++; if (r.src && Date.now() - (r.missAt ||= Date.now()) < 90 * 864e5) sesMiss.push(r); };
       try {
         let f = null;
         if (r.src) { const d = await window.native.readImage(r.src); f = Object.assign(new File([d.data], (r.name || d.name).replace(/\.(heic|heif|tiff?)$/i, '.jpg'), { type: d.type }), { raw: d.raw, src: r.src }); }
         else if (r.file) { const buf = await window.native.sessionBlob(String(r.file).slice(2)); if (buf) f = new File([buf], r.name, { type: r.type || 'image/png' }); f && (f._sid = String(r.file).slice(2)); }
-        if (!f) { miss++; continue; }
-        await importFiles([f], { restore: r, noSelect: true, layerOf: r.layerOf });
-      } catch (e) { miss++; console.warn('restore', r.name, e); }
+        if (!f) { keep(); continue; }
+        const n0 = images.length; await importFiles([f], { restore: r, noSelect: true, layerOf: r.layerOf }); if (images.length === n0) keep(); else delete r.missAt;
+      } catch (e) { keep(); console.warn('restore', r.name, e); }
     }
     status(''); if (images.length) select(Math.min(Math.max(0, S.cur || 0), images.length - 1));
-    toast(`Đã mở lại phiên làm việc: ${images.length} ảnh${miss ? ` · ${miss} ảnh không còn ở chỗ cũ nên bỏ qua` : ''}`);
+    toast(`Đã mở lại phiên làm việc: ${images.length} ảnh${miss ? ` · ${miss} ảnh chưa đọc được (ổ cứng chưa cắm?), phần chỉnh vẫn được giữ` : ''}`);
   } catch (err) { console.warn('restore', err); status(''); }
 }
 function select(i) {
@@ -781,7 +786,7 @@ const rel = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.
 const brushR = () => .002 * Math.pow(125, +$('bsize').value / 100) * (tool === 'heal' ? .6 : 1);
 const strength = () => +$('bstr').value / 100;
 let drag = null, spaceDown = false;
-function addOp(op, live) { const x = im(); x.ops.push(op); x.opsVer = (x.opsVer || 0) + 1; applyOp(x.prev, op); x.draft = null; x.hiCanvas = null; invalidateHi(); if (!live) x.cache.dirty = true; req(); }
+function addOp(op, live, x = im()) { x.ops.push(op); x.opsVer = (x.opsVer || 0) + 1; if (x.prev) applyOp(x.prev, op); x.draft = null; x.hiCanvas = null; invalidateHi(); if (!live) x.cache.dirty = true; req(); }
 vp.addEventListener('pointerdown', e => {
   if (!im() || e.target === $('handle')) return; vp.setPointerCapture(e.pointerId);
   if (tool === 'zoom' || (spaceDown && (e.metaKey || e.altKey))) { const b = vp.getBoundingClientRect(); zoomAt(zoom * (e.altKey ? 1 / 1.6 : 1.6), e.clientX - b.left, e.clientY - b.top); return; }
@@ -1167,7 +1172,7 @@ function deghost(out, full, X0, Y0, cw, ch, maskC) {
   for (let i = 0; i < D.length; i += 4) { const w = mm[i + 3] / 255; if (w > .001) for (let c = 0; c < 3; c++) D[i + c] += (dd[i + c] - 128) * w; }
   g.putImageData(A, 0, 0);
 }
-const SDC = { rm: true, smart: true, ghost: .33, sgrow: .009, sleft: true, sdil: .025, score: .02, tx: true, txmin: 1.5, txscale: 2.4, txmax: 9, txlock: 40, rctx: 2.5, rgrow: .035, rshadow: true, rkeep: 1, rgrain: 1, rretry: true, rrough: 2.5, ctx: 1.6, smax: Infinity, det: true, /* đắp chi tiết thật */ tile: 0, tscale: 1.6, tctx: 1.25, tstr: .7, tlc: true, tlcb: 14, dsig: 2.5, lcb: 14, d1: false, /* lượt đắp nét nhỏ: TẮT — làm gãy mép mái, gân tường */ /* vẽ lại theo ô: TẮT — làm mất hạt bề mặt + chậm; vân thật (quilt) cho kết quả tốt hơn */ K: 3, thin: { tscale: 2.6, tctx: 1.25, tlcb: 14, tstr: .45, tK: 2, tsteps: 6 }, /* vật dài mảnh: chia đoạn, mỗi đoạn 2 bản nhanh, giữ bản sạch hơn */ heal: 5, wctx: 2.6, wmax: 1200, /* vật nhỏ, vừa: AI nhìn rộng hơn để hiểu đây là mái / vách gì mà vẽ tiếp cho đúng */ lctx: 2.8, /* vùng nhỏ: LaMa nhìn rộng hơn để nối đúng gân / mép */ dlo: 1.2, dhi: 2.4, /* đắp chi tiết theo mức phóng to: ≤1,2 lần thì thôi, ≥2,4 lần thì đắp đủ */ dsteps: 6, tsteps: 8, mblur: 3, steps: 14, guidance: 5, strength: .62, kind: 'remove', /* xóa vật: lời dặn riêng "chỉ vẽ tiếp nền" + bớt sáng tác → không bịa que gỗ, chai lọ, bóng mờ */ cm: true, lc: true, tex: true, dg: true, grain: true };
+const SDC = { rm: true, hs: true, hse: .65, smart: true, ghost: .33, sgrow: .009, sleft: true, sdil: .025, score: .02, tx: true, txmin: 1.5, txscale: 2.4, txmax: 9, txlock: 40, rctx: 2.5, rgrow: .035, rshadow: true, rkeep: 1, rgrain: 1, rretry: true, rrough: 2.5, ctx: 1.6, smax: Infinity, det: true, /* đắp chi tiết thật */ tile: 0, tscale: 1.6, tctx: 1.25, tstr: .7, tlc: true, tlcb: 14, dsig: 2.5, lcb: 14, d1: false, /* lượt đắp nét nhỏ: TẮT — làm gãy mép mái, gân tường */ /* vẽ lại theo ô: TẮT — làm mất hạt bề mặt + chậm; vân thật (quilt) cho kết quả tốt hơn */ K: 3, thin: { tscale: 2.6, tctx: 1.25, tlcb: 14, tstr: .45, tK: 2, tsteps: 6 }, /* vật dài mảnh: chia đoạn, mỗi đoạn 2 bản nhanh, giữ bản sạch hơn */ heal: 5, wctx: 2.6, wmax: 1200, /* vật nhỏ, vừa: AI nhìn rộng hơn để hiểu đây là mái / vách gì mà vẽ tiếp cho đúng */ lctx: 2.8, /* vùng nhỏ: LaMa nhìn rộng hơn để nối đúng gân / mép */ dlo: 1.2, dhi: 2.4, /* đắp chi tiết theo mức phóng to: ≤1,2 lần thì thôi, ≥2,4 lần thì đắp đủ */ dsteps: 6, tsteps: 8, mblur: 3, steps: 14, guidance: 5, strength: .62, kind: 'remove', /* xóa vật: lời dặn riêng "chỉ vẽ tiếp nền" + bớt sáng tác → không bịa que gỗ, chai lọ, bóng mờ */ cm: true, lc: true, tex: true, dg: true, grain: true };
 const sdc = () => ({ ...SDC, ...(window.__sdCfg || {}) }); // window.__sdCfg: chỉ dùng khi đo thử
 // AI có bịa vật lạ không: so các bản phác VỚI NHAU. Nền thật thì bản nào cũng vẽ gần giống nhau; vật bịa (lưới, que, bóng xám…)
 // chỉ hiện ở một bản. Đo ở phần 10% tệ nhất của vùng xóa: nét dày hơn hẳn các bản khác + màu lệch với MỌI bản khác. Thấp = đáng tin.
@@ -1411,6 +1416,31 @@ async function rmTexture(p, full, X0, Y0, cw, ch, maskC, seed, up, C) {
     const e = blurF(v, w, h, 1.5), kc = mkC(w, h), kg = kc.getContext('2d'), id = kg.createImageData(w, h); for (let q = 0; q < e.length; q++) id.data[q * 4 + 3] = Math.max(0, Math.min(1, (e[q] - 1.5) / 3)) * 255; kg.putImageData(id, 0, 0); ag.imageSmoothingQuality = 'high'; ag.drawImage(kc, 0, 0, cw, ch); }
   p.getContext('2d').drawImage(acc, 0, 0); return T / N;
 }
+// CỌ CHỮA LÀNH cho nét nhỏ (nguyên lý phím J của Photoshop): tìm một mảng ảnh thật gần đó có viền khớp nhất với viền chỗ cần xóa,
+// chép nguyên mảng (giữ trọn vân, hạt) rồi hòa màu theo viền. Trả về { c: canvas vá, e: sai số viền } — e lớn = chỗ khó, để AI lo.
+function healSpot(full, X0, Y0, cw, ch, maskC, lim = Infinity) {
+  const md = maskC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cw, ch).data; let a = cw, b = ch, c = -1, d = -1; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (md[(y * cw + x) * 4 + 3] > 20) { if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > d) d = y; } if (c < 0) return null;
+  const rg = Math.max(6, Math.round(Math.max(c - a, d - b) * .22)), g0 = 3, bx = X0 + a - rg - g0, by = Y0 + b - rg - g0, bw = c - a + 1 + 2 * (rg + g0), bh = d - b + 1 + 2 * (rg + g0), D = Math.max(bw, bh), W = full.width, H = full.height; if (D > lim) return null;
+  const R = Math.round(Math.max(D * 3, 160)), wx = Math.max(0, bx - R), wy = Math.max(0, by - R), ww = Math.min(W, bx + bw + R) - wx, wh = Math.min(H, by + bh + R) - wy, t = mkC(ww, wh), tg = t.getContext('2d', { willReadFrequently: true }); tg.drawImage(full, wx, wy, ww, wh, 0, 0, ww, wh); const S = tg.getImageData(0, 0, ww, wh).data;
+  // m: 1 = cần vá (nới 3 điểm), 2 = viền dùng để so khớp
+  const n = bw * bh, h0 = new Float32Array(n); for (let y = b; y <= d; y++) for (let x = a; x <= c; x++) if (md[(y * cw + x) * 4 + 3] > 20) h0[(y + rg + g0 - b) * bw + x + rg + g0 - a] = 1;
+  const dil = (m, r) => { const v = blurBox(m, bw, bh, r); return v.map(q => q > 1e-4 ? 1 : 0); }, h1 = dil(h0, g0), h2 = dil(h1, rg), ox = bx - wx, oy = by - wy, inside = (x, y) => x >= 0 && y >= 0 && x < ww && y < wh; let ring = []; for (let i = 0; i < n; i++) if (h2[i] && !h1[i] && inside(ox + i % bw, oy + (i / bw | 0))) ring.push(i); if (ring.length < 40) return null;
+  const st = Math.max(1, Math.floor(ring.length / 260)), P = []; for (let k = 0; k < ring.length; k += st) { const i = ring[k], x = i % bw, y = i / bw | 0, q = ((oy + y) * ww + ox + x) * 4; P.push(x, y, S[q], S[q + 1], S[q + 2]); } const np = P.length / 5;
+  // mảng nguồn không được chạm vào vùng đang xóa: tra nhanh bằng bảng cộng dồn
+  const I = new Int32Array((ww + 1) * (wh + 1)); for (let y = 0; y < wh; y++) for (let x = 0; x < ww; x++) { const u = x - ox, v = y - oy, on = u >= 0 && v >= 0 && u < bw && v < bh && h1[v * bw + u] ? 1 : 0; I[(y + 1) * (ww + 1) + x + 1] = on + I[y * (ww + 1) + x + 1] + I[(y + 1) * (ww + 1) + x] - I[y * (ww + 1) + x]; }
+  const hit = (x, y) => I[(y + bh) * (ww + 1) + x + bw] - I[y * (ww + 1) + x + bw] - I[(y + bh) * (ww + 1) + x] + I[y * (ww + 1) + x] > 0;
+  const cost = (x, y, best) => { if (x < 0 || y < 0 || x + bw > ww || y + bh > wh || hit(x, y)) return Infinity; let r = 0, g = 0, b = 0, e = 0; const far = 1 + .15 * Math.hypot(x - ox, y - oy) / D; for (let k = 0; k < np; k++) { const o = k * 5, q = ((y + P[o + 1]) * ww + x + P[o]) * 4, u = P[o + 2] - S[q], v = P[o + 3] - S[q + 1], w = P[o + 4] - S[q + 2]; r += u; g += v; b += w; e += u * u + v * v + w * w; } const mm = (r * r + g * g + b * b) / np; return ((e - mm) / np + mm / np * .25) * far; };
+  let B = Infinity, sx = -1, sy = -1; const top = [], stp = Math.max(2, Math.round(D / 14)); for (let y = 0; y + bh <= wh; y += stp) for (let x = 0; x + bw <= ww; x += stp) { const e = cost(x, y); if (e < Infinity) { top.push([e, x, y]); } } if (!top.length) return null; top.sort((p, q) => p[0] - q[0]);
+  for (const [, x0, y0] of top.slice(0, 10)) for (let y = y0 - stp; y <= y0 + stp; y++) for (let x = x0 - stp; x <= x0 + stp; x++) { const e = cost(x, y); if (e < B) { B = e; sx = x; sy = y; } }
+  // hòa màu: chênh lệch ở viền lan mượt vào trong
+  const Q = Math.max(16, Math.min(96, D)), K = Q / D, vs = [0, 1, 2].map(() => new Float32Array(Q * Q)), ct = new Float32Array(Q * Q); for (const i of ring) { const x = i % bw, y = i / bw | 0, q = ((oy + y) * ww + ox + x) * 4, p = ((sy + y) * ww + sx + x) * 4, j = Math.min(Q - 1, y * K | 0) * Q + Math.min(Q - 1, x * K | 0); ct[j]++; for (let k = 0; k < 3; k++) vs[k][j] += S[q + k] - S[p + k]; }
+  const kn = new Uint8Array(Q * Q); for (let j = 0; j < Q * Q; j++) if (ct[j]) { kn[j] = 1; for (let k = 0; k < 3; k++) vs[k][j] /= ct[j]; } const F = vs.map(v => blurF(pushPull(v, kn, Q), Q, Q, 2)), at = (f, x, y) => { const u = Math.min(Q - 1.001, Math.max(0, (x + .5) * K - .5)), v = Math.min(Q - 1.001, Math.max(0, (y + .5) * K - .5)), i = u | 0, j = v | 0, p = u - i, q = v - j; return (f[j * Q + i] * (1 - p) + f[j * Q + i + 1] * p) * (1 - q) + (f[(j + 1) * Q + i] * (1 - p) + f[(j + 1) * Q + i + 1] * p) * q; };
+  const o = mkC(bw, bh), og = o.getContext('2d'), id = og.createImageData(bw, bh), al = blurBox(h1, bw, bh, 1), E = [new Float32Array(n), new Float32Array(n)]; for (let i = 0; i < n; i++) { const x = i % bw, y = i / bw | 0, p = ((sy + y) * ww + sx + x) * 4; let e = 0; for (let k = 0; k < 3; k++) { const v = S[p + k] + at(F[k], x, y); id.data[i * 4 + k] = v; if (h2[i] && !h1[i] && inside(ox + x, oy + y)) e += (v - S[((oy + y) * ww + ox + x) * 4 + k]) * [.3, .59, .11][k]; } id.data[i * 4 + 3] = al[i] * 255; if (h2[i] && !h1[i]) { E[0][i] = e; E[1][i] = 1; } } og.putImageData(id, 0, 0);
+  // sai số viền đo sau khi làm mờ nhẹ: hạt ngẫu nhiên không tính, chỉ tính lệch hình
+  const r2 = Math.max(1, Math.round(D / 40)), e1 = blurBox(E[0], bw, bh, r2), e2 = blurBox(E[1], bw, bh, r2); let s2 = 0, sn = 0, mx = []; for (const i of ring) if (e2[i] > .2) { const v = e1[i] / e2[i]; s2 += v * v; sn++; mx.push(Math.abs(v)); } mx.sort((p, q) => p - q);
+  const out = mkC(cw, ch); out.getContext('2d').drawImage(o, bx - X0, by - Y0); return { c: out, e: Math.sqrt(s2 / sn), p95: mx[mx.length * .95 | 0], D };
+}
+function blurBox(s, w, h, r) { const o = new Float32Array(w * h), t = new Float32Array(w * h), k = 1 / (2 * r + 1); for (let y = 0; y < h; y++) { let a = 0; for (let x = 0; x < Math.min(w, r); x++) a += s[y * w + x]; for (let x = 0; x < w; x++) { if (x + r < w) a += s[y * w + x + r]; if (x - r - 1 >= 0) a -= s[y * w + x - r - 1]; t[y * w + x] = a * k; } } for (let x = 0; x < w; x++) { let a = 0; for (let y = 0; y < Math.min(h, r); y++) a += t[y * w + x]; for (let y = 0; y < h; y++) { if (y + r < h) a += t[(y + r) * w + x]; if (y - r - 1 >= 0) a -= t[(y - r - 1) * w + x]; o[y * w + x] = a * k; } } return o; }
 // mode: 'sd' = AI tạo sinh giống ảnh thật · 'auto' = LaMa + tổng hợp kết cấu · 'lama' = nhanh · 'patch' = Content-Aware
 async function aiFill(x, full, X0, Y0, cw, ch, maskC, mode = 'lama', seed = (Math.random() * 2 ** 31) | 0, K = sdc().K, alt = 0, old = false) {
   const m00 = maskC;
@@ -1699,10 +1729,12 @@ async function genRun(x, full, X0, Y0, cw, ch, m, tok) {
   const gl = await genFirst(x, full, X0, Y0, cw, ch, m, tok); if (gl) await moreVars(x, gl, full, gl.n - 1, tok, true);
 }
 async function genFirst(x, full, X0, Y0, cw, ch, m, tok, tag = '') {
-  if ($('fillmode').value === 'sd' && rm.ready && sdc().smart) { const s = await smartMask(full, X0, Y0, cw, ch, m, x.ai?.matte || x.ai?.seg, x.ai?.faces).catch(e => (console.warn('smartMask', e.message), null)); if (tok !== genTok) return null; if (s) m = s; }
+  // nét nhỏ (vết bẩn, mụn, sợi tóc, rác) trên nền đều: chữa lành bằng mảng ảnh thật kế bên — tức thì, giữ trọn vân. Viền không khớp thì để AI làm
+  let hs = null; if ($('fillmode').value === 'sd' && rm.ready && sdc().hs) { try { hs = healSpot(full, X0, Y0, cw, ch, m, Math.min(300, Math.max(full.width, full.height) * .06)); } catch (e) { console.warn('healSpot', e.message); } window.__hs = hs && { e: hs.e, p95: hs.p95, D: hs.D }; if (hs && (hs.e > sdc().hse || hs.p95 > sdc().hse * 2.1)) hs = null; }
+  if (!hs && $('fillmode').value === 'sd' && rm.ready && sdc().smart) { const s = await smartMask(full, X0, Y0, cw, ch, m, x.ai?.matte || x.ai?.seg, x.ai?.faces).catch(e => (console.warn('smartMask', e.message), null)); if (tok !== genTok) return null; if (s) m = s; }
   const mode = $('fillmode').value, n = mode === 'lama' || (mode === 'sd' && ((gen.ok && gen.ready) || rm.ready)) ? 1 : 3; // LaMa: luôn cùng một kết quả · tạo sinh: AI đã tự phác nhiều bản và chỉ đưa ra bản đẹp nhất
   status('Generative Fill' + tag + (n > 1 ? ': phương án 1/' + n : '') + '…');
-  const op = await aiFill(x, full, X0, Y0, cw, ch, m, mode); op.g = ++group;
+  const op = hs ? { t: 'patch', x0: X0 / full.width, y0: Y0 / full.height, x1: (X0 + cw) / full.width, y1: (Y0 + ch) / full.height, bmp: hs.c } : await aiFill(x, full, X0, Y0, cw, ch, m, mode); op.g = ++group;
   if (tok !== genTok || x !== im()) return null;
   x.glN = (x.glN || 0) + 1;
   const job = { X0, Y0, cw, ch, m, mode, under: x.ops.slice(), file: x.file };
@@ -1839,7 +1871,7 @@ async function gselLayer() {
     g.drawImage(G.c, X0 / W * G.c.width, Y0 / H * G.c.height, cw / W * G.c.width, ch / H * G.c.height, 0, 0, cw, ch);
     x.lyN = (x.lyN || 0) + 1; const id = 'c' + Date.now().toString(36);
     const op = { t: 'patch', x0: X0 / W, y0: Y0 / H, x1: X1 / W, y1: Y1 / H, bmp, sel: 0, g: ++group, gl: { id, name: 'Lớp ' + x.lyN, copy: true, vars: [bmp], sc: [], n: 1 } };
-    x.gsel = null; addOp(op); commit(x, 'Tách lớp từ vùng chọn'); lpShow(true); lyEditOn(op);
+    x.gsel = null; addOp(op, false, x); commit(x, 'Tách lớp từ vùng chọn'); lpShow(true); lyEditOn(op);
     toast(`Đã tách thành “${op.gl.name}” — kéo để dời, kéo góc để phóng to / thu nhỏ`);
   } catch (err) { console.error(err); toast('Không tách được lớp: ' + err.message); }
   status('');
@@ -1998,7 +2030,7 @@ async function brushOp(st) {
       O[i] = R; O[i + 1] = G; O[i + 2] = Bc; O[i + 3] = Math.round(255 * Math.min(1, mk * s * (st.kind === 'clone' ? 1 : st.kind === 'dodge' || st.kind === 'burn' ? .55 : 1)));
     }
     const pc = mkC(cw, ch); pc.getContext('2d').putImageData(out, 0, 0);
-    addOp({ t: 'patch', x0: X0 / W, y0: Y0 / H, x1: X1 / W, y1: Y1 / H, bmp: pc, g: ++group }); commit(x, BRUSH_OPS[st.kind]);
+    addOp({ t: 'patch', x0: X0 / W, y0: Y0 / H, x1: X1 / W, y1: Y1 / H, bmp: pc, g: ++group }, false, x); commit(x, BRUSH_OPS[st.kind]);
   } catch (err) { console.error(err); toast(BRUSH_OPS[st.kind] + ' gặp lỗi: ' + err.message); }
   status('');
 }
@@ -2008,7 +2040,7 @@ async function redEye(nx, ny) {
   const I = full.getContext('2d', { willReadFrequently: true }).getImageData(X0, Y0, cw, ch), D = I.data, out = new ImageData(cw, ch), O = out.data; let n = 0;
   for (let y = 0; y < ch; y++) for (let xx = 0; xx < cw; xx++) { const i = (y * cw + xx) * 4, dd = Math.hypot(X0 + xx - nx * W, Y0 + y - ny * H) / r; if (dd > 1) continue; const R = D[i], G = D[i + 1], B = D[i + 2], red = R - (G + B) / 2; if (red < 25 || R < 50) continue; const a = Math.min(1, red / 60) * Math.min(1, (1 - dd) * 3), v = (G + B) / 2 * .8; O[i] = v; O[i + 1] = G * .85; O[i + 2] = B * .85; O[i + 3] = 255 * a; n++; }
   if (!n) return toast('Không thấy màu đỏ ở chỗ bấm — bấm đúng vào con ngươi bị đỏ (đổi cỡ bằng [ ])');
-  const pc = mkC(cw, ch); pc.getContext('2d').putImageData(out, 0, 0); addOp({ t: 'patch', x0: X0 / W, y0: Y0 / H, x1: (X0 + cw) / W, y1: (Y0 + ch) / H, bmp: pc, g: ++group }); commit(x, 'Sửa mắt đỏ');
+  const pc = mkC(cw, ch); pc.getContext('2d').putImageData(out, 0, 0); addOp({ t: 'patch', x0: X0 / W, y0: Y0 / H, x1: (X0 + cw) / W, y1: (Y0 + ch) / H, bmp: pc, g: ++group }, false, x); commit(x, 'Sửa mắt đỏ');
 }
 // ---------- Patch: khoanh vùng hỏng rồi kéo tới chỗ da / nền sạch để lấy mẫu (màu tự hòa theo vùng cũ) ----------
 let patchSt = null;
@@ -2027,7 +2059,7 @@ async function patchUp() {
     const m = mkC(cw, ch), mg = m.getContext('2d', { willReadFrequently: true }); mg.filter = `blur(${Math.max(1.5, pad * .45).toFixed(1)}px)`; mg.fillStyle = '#fff'; mg.beginPath(); P.pts.forEach(([px, py], i) => i ? mg.lineTo(px * W - X0, py * H - Y0) : mg.moveTo(px * W - X0, py * H - Y0)); mg.closePath(); mg.fill();
     const M = mg.getImageData(0, 0, cw, ch).data, out = new ImageData(cw, ch), O = out.data;
     for (let i = 0; i < O.length; i += 4) { const k = M[i + 3] / 255; if (!k || !S[i + 3]) continue; for (let q = 0; q < 3; q++) O[i + q] = S[i + q] + (BT[i + q] - BS[i + q]); O[i + 3] = 255 * k; } // chi tiết từ chỗ lấy mẫu + màu, sáng tối của chỗ cũ
-    const pc = mkC(cw, ch); pc.getContext('2d').putImageData(out, 0, 0); addOp({ t: 'patch', x0: X0 / W, y0: Y0 / H, x1: X1 / W, y1: Y1 / H, bmp: pc, g: ++group }); commit(x, 'Patch');
+    const pc = mkC(cw, ch); pc.getContext('2d').putImageData(out, 0, 0); addOp({ t: 'patch', x0: X0 / W, y0: Y0 / H, x1: X1 / W, y1: Y1 / H, bmp: pc, g: ++group }, false, x); commit(x, 'Patch');
   } catch (err) { console.error(err); toast('Patch gặp lỗi: ' + err.message); }
   status('');
 }
@@ -2765,7 +2797,7 @@ loadAI().catch(err => { console.error(err); toast('Không tải được AI: ' +
 startI18n();
 sesRestore().finally(() => { sesReady = true; sesSoon(); });
 addEventListener('beforeunload', () => { if (sesReady) { clearTimeout(sesT); sesSave(); } });
-window.__bs = { setTool, get tool() { return tool; }, brushOp, wandAt, cropApply, get cropEd() { return cropEd; }, set cropEd(v) { cropEd = v; }, redEye, TOOLBOX, gselLayer, lyCur, lyDone, commitX: commit, undo, pen, penMake, get selMode() { return selMode; }, isMask: () => isMask(), gselStroke, gselPoly, gselRun, gselClear, gselComps, get gpre() { return gpre(); }, nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, samSweep, layerViaCopy, addLayer, regen, gen, workerJob, px16, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, smartMask, wholeObj, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
+window.__bs = { sesSave, sesRestore, get sesMiss() { return sesMiss; }, redo, removeImg, setTool, get tool() { return tool; }, brushOp, wandAt, cropApply, get cropEd() { return cropEd; }, set cropEd(v) { cropEd = v; }, redEye, TOOLBOX, gselLayer, lyCur, lyDone, commitX: commit, undo, pen, penMake, get selMode() { return selMode; }, isMask: () => isMask(), gselStroke, gselPoly, gselRun, gselClear, gselComps, get gpre() { return gpre(); }, nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, samSweep, layerViaCopy, addLayer, regen, gen, workerJob, px16, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, healSpot, smartMask, wholeObj, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
 
 railBuild(); railMark(tool);
 $('wtol')?.addEventListener('input', e => $('o-wtol').textContent = e.target.value);
