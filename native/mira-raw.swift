@@ -185,7 +185,7 @@ func develop(_ R: [String: Any]) throws -> [String: Any] {
   // fine: giữ trọn độ phân giải MÀU (4:4:4); mức thường ImageIO bỏ bớt 3/4 điểm màu, viền đỏ/xanh bị nhòe
   CGImageDestinationAddImage(dst, cg, [kCGImageDestinationLossyCompressionQuality: (P["fine"] as? NSNumber)?.boolValue == true ? 1.0 : maxSide > 0 ? 0.93 : 0.97] as CFDictionary)
   guard CGImageDestinationFinalize(dst) else { throw NSError(domain: "write", code: 6) }
-  return ["ok": true, "w": W, "h": H, "fw": Int(f.nativeSize.width), "fh": Int(f.nativeSize.height), "temp": defT, "tint": defTint, "look": look?.note ?? "", "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+  return ["ok": true, "w": W, "h": H, "fw": Int(f.nativeSize.width), "fh": Int(f.nativeSize.height), "temp": defT, "tint": defTint, "lens": f.isLensCorrectionSupported, "look": look?.note ?? "", "ms": Int(Date().timeIntervalSince(t0) * 1000)]
 }
 
 // Chép thông tin chụp (máy, ống kính, ngày giờ, thông số, tác giả) từ ảnh gốc sang ảnh vừa xuất, KHÔNG nén lại điểm ảnh.

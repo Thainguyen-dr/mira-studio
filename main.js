@@ -58,7 +58,7 @@ async function readImage(p) {
   const raw = RAW_EXT.includes(ext.slice(1));
   // RAW: rửa bằng bộ xử lý RAW riêng của Mira (số thực, giữ được vùng cháy / vùng tối) — chỉnh lại được ở mục RAW
   if (raw && RAW.available()) {
-    try { const lk = rawLook, r = await RAW.develop(p, { look: lk }, 0); rawOK.add(p); return { name: path.basename(p), type: 'image/jpeg', data: r.data, raw: { path: p, temp: r.info.temp, tint: r.info.tint, fw: r.info.fw, fh: r.info.fh, lk } }; }
+    try { const lk = rawLook, r = await RAW.develop(p, { look: lk }, 0); rawOK.add(p); return { name: path.basename(p), type: 'image/jpeg', data: r.data, raw: { path: p, temp: r.info.temp, tint: r.info.tint, fw: r.info.fw, fh: r.info.fh, lk, ...(r.info.lens === false ? { nolens: true } : {}) } }; }
     catch (err) { console.error('mira-raw', err.message); }
   }
   const tmp = path.join(os.tmpdir(), `mira-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);

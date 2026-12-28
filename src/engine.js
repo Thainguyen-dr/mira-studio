@@ -31,7 +31,7 @@ export const DEFAULTS = {
   // ánh sáng & màu
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, warm: 0, tint: 0, vibrance: 0, sat: 0,
   clarity: 0, sharp: 0, glow: 0, fade: 0, vig: 0, grain: 0,
-  dehaze: 0, nrL: 0, nrC: 0, // khử mờ sương, giảm nhiễu (độ sáng / màu)
+  tv: 2, dehaze: 0, nrL: 0, nrC: 0, // khử mờ sương, giảm nhiễu (độ sáng / màu)
   stHue: 0, stSat: 0, stLig: 0, // tông da đồng đều (kiểu Skin Tone của Capture One)
   lvB: 0, lvW: 0, lvG: 0, lvOB: 0, lvOW: 0, // Levels: đen vào, trắng vào, trung tính (gamma), đen ra, trắng ra
   curves: { rgb: curve0(), r: curve0(), g: curve0(), b: curve0(), l: curve0() }, // l: đường cong độ sáng (giữ màu)
@@ -560,7 +560,9 @@ export const LOOKS = [
   { id: 'cine-desert', g: 'cine', name: 'Sa mạc vàng cam', desc: 'Cam vàng nóng, trời nhạt', con: .12, sat: .04, warm: .12, hi: [.05, .03, -.04] },
   { id: 'cine-cold', g: 'cine', name: 'Lạnh xanh hiện đại', desc: 'Xanh lạnh sạch, da trung tính', con: .1, sat: -.1, warm: -.07, skin: .1, sh: [-.01, .01, .03] }
 ];
-function applyLook(L, r, g, b) {
+const kCache = new Map();
+function conK(con) { let k = kCache.get(con); if (k) return k; k = Math.sqrt(3 * con) || .01; for (let i = 0; i < 12; i++) { const t = Math.tanh(k), f = k / t - 1 - con, d = 1 / t - k * (1 - t * t) / (t * t); k -= f / d; } kCache.set(con, k); return k; } // độ dốc ở giữa đúng bằng 1 + con
+function applyLook(L, r, g, b, nw = true) {
   if (L.rgbG) { r = Math.max(0, r) ** L.rgbG[0]; g = Math.max(0, g) ** L.rgbG[1]; b = Math.max(0, b) ** L.rgbG[2]; } // xử lý chéo / lệch kênh kiểu phim
   if (L.tint) { g += L.tint * .5; r -= L.tint * .25; b -= L.tint * .25; }
   if (L.warm) { r += L.warm * .5; b -= L.warm * .5; }
@@ -572,10 +574,11 @@ function applyLook(L, r, g, b) {
   if (L.blueDark) { const e = Math.max(0, b - Math.max(r, g)); r -= e * L.blueDark; g -= e * L.blueDark; b -= e * L.blueDark * .5; }
   if (L.sat) { y = .299 * r + .587 * g + .114 * b; const s = 1 + L.sat; r = y + (r - y) * s; g = y + (g - y) * s; b = y + (b - y) * s; }
   if (L.mono) { y = L.mono[0] * r + L.mono[1] * g + L.mono[2] * b; r = g = b = y; }
-  const S = v => { v = clamp(v, 0, 1); let c = .5 + (v - .5) * (1 + (L.con || 0)); if (L.toe) c -= L.toe * (1 - v) ** 4; if (L.sho) { const k = clamp((c - .62) / .38, 0, 1); c -= L.sho * k * k * (c - .62); } if (L.crush) c = Math.max(0, (c - L.crush) / (1 - L.crush)); return c; };
+  // tương phản theo đường cong chữ S (như phim, máy ảnh): dốc ở giữa, mềm hai đầu → vùng tối không bết đen, vùng sáng không cháy
+  const K = nw && L.con > 0 ? conK(L.con) : 0, S = v => { v = clamp(v, 0, 1); let c = K ? .5 + .5 * Math.tanh(K * (2 * v - 1)) / Math.tanh(K) : .5 + (v - .5) * (1 + (L.con || 0)); if (L.toe) c -= nw ? 5 * L.toe * v * (1 - v) ** 4 : L.toe * (1 - v) ** 4; if (L.sho) { const k = clamp((c - .62) / .38, 0, 1); c -= L.sho * k * k * (c - .62); } if (L.crush) c = nw ? c * c * (1 + L.crush) / (c + L.crush + 1e-6) : Math.max(0, (c - L.crush) / (1 - L.crush)); return c; };
   r = S(r); g = S(g); b = S(b);
   y = .299 * r + .587 * g + .114 * b;
-  if (L.sh) { const w = (1 - y) ** 2; r += L.sh[0] * w; g += L.sh[1] * w; b += L.sh[2] * w; }
+  if (L.sh) { const w = (1 - y) ** 2, q = (v, a) => v + a * w * (nw && a < 0 ? Math.min(1, v / .15) : 1); r = q(r, L.sh[0]); g = q(g, L.sh[1]); b = q(b, L.sh[2]); }
   if (L.hi) { const w = y * y; r += L.hi[0] * w; g += L.hi[1] * w; b += L.hi[2] * w; }
   const f = (L.fade || 0) + (L.lift || 0);
   if (f) { r = f + r * (1 - f); g = f + g * (1 - f); b = f + b * (1 - f); }
@@ -612,7 +615,7 @@ function sampleCube(c, r, g, b) {
 
 // ===== Lớp chỉnh màu có mask (giống Adjustment Layer + Layer Mask của Photoshop) =====
 // Mỗi lớp: { id, name, on, inv, op (độ mờ %), p: thông số màu riêng }. Mask là ảnh xám (kênh R) lưu ngoài thông số.
-export const LAYER_KEYS = ['stHue', 'stSat', 'stLig', 'lvB', 'lvW', 'lvG', 'lvOB', 'lvOW', 'exposure', 'contrast', 'whites', 'blacks', 'warm', 'tint', 'vibrance', 'sat', 'fade', 'curves', 'hsl', 'ce', 'grade', 'lut', 'lutAmt'];
+export const LAYER_KEYS = ['tv', 'stHue', 'stSat', 'stLig', 'lvB', 'lvW', 'lvG', 'lvOB', 'lvOW', 'exposure', 'contrast', 'whites', 'blacks', 'warm', 'tint', 'vibrance', 'sat', 'fade', 'curves', 'hsl', 'ce', 'grade', 'lut', 'lutAmt'];
 export const layerDefaults = () => JSON.parse(JSON.stringify(Object.fromEntries(LAYER_KEYS.map(k => [k, DEFAULTS[k]]))));
 // mask dạng gradient: thẳng (a → b: 1 → 0) hoặc tròn (tâm c, bán kính r, độ mềm f) — tọa độ 0..1 theo cả ảnh
 function gradW(g, w, h, V) {
@@ -670,7 +673,7 @@ export function ceWeight(c, h, s, l) {
 export { rgb2hsl };
 const GN = 33, gridCache = new Map();
 export function colorGrid(p, cubes) {
-  const key = JSON.stringify(COLOR_KEYS.map(k => p[k]));
+  const nw = (p.tv || 1) >= 2, key = nw + JSON.stringify(COLOR_KEYS.map(k => p[k])); // tv: phiên bản công thức sáng tối. Ảnh đã chỉnh từ bản cũ (tv 1) giữ nguyên màu
   if (gridCache.has(key)) return gridCache.get(key);
   const cv = p.curves, Ll = cv.l && !isIdent(cv.l) ? curveLUT(cv.l) : null, ceL = (p.ce || []).filter(c => c.dh || c.ds || c.dl), Lrgb = isIdent(cv.rgb) ? null : curveLUT(cv.rgb), Lr = isIdent(cv.r) ? null : curveLUT(cv.r), Lg = isIdent(cv.g) ? null : curveLUT(cv.g), Lb = isIdent(cv.b) ? null : curveLUT(cv.b);
   const hslOn = HSL_BANDS.some(([k]) => p.hsl[k].some(v => v)), G = p.grade, gr = G.shS || G.hiS || G.mdS || G.maS || G.shL || G.mdL || G.hiL;
@@ -680,15 +683,17 @@ export function colorGrid(p, cubes) {
   const look = p.lut ? (p.lut.startsWith('cube:') ? cubes?.[p.lut] : LOOKS.find(l => l.id === p.lut)) : null, la = p.lutAmt / 100;
   const ex = Math.pow(2, p.exposure / 100 * 2), con = p.contrast >= 0 ? 1 + p.contrast / 100 * .8 : 1 + p.contrast / 100 * .6;
   const t = p.warm / 100, ti = p.tint / 100, wh = p.whites / 100, bl = p.blacks / 100, vib = p.vibrance / 100, sat = 1 + p.sat / 100, fd = p.fade / 100 * .2;
+  const eA = Math.pow(ex, 1 / 2.2), eB = eA ** 6 - 1, expo = v => { v = clamp(v, 0, 1); return eA * v / Math.pow(1 + eB * v ** 6, 1 / 6); }, cK = nw && con > 1 ? conK(con - 1) : 0, cT = Math.tanh(cK);
   const grid = new Float32Array(GN * GN * GN * 3);
   for (let bi = 0, o = 0; bi < GN; bi++) for (let gi = 0; gi < GN; gi++) for (let ri = 0; ri < GN; ri++, o += 3) {
     let r = ri / (GN - 1), g = gi / (GN - 1), b = bi / (GN - 1);
     // cân bằng trắng
     r *= 1 + .12 * t + .04 * ti; b *= 1 - .12 * t + .04 * ti; g *= 1 - .08 * ti;
     // phơi sáng (tính trong không gian tuyến tính)
-    if (ex !== 1) { r = Math.pow(Math.pow(clamp(r, 0, 1), 2.2) * ex, 1 / 2.2); g = Math.pow(Math.pow(clamp(g, 0, 1), 2.2) * ex, 1 / 2.2); b = Math.pow(Math.pow(clamp(b, 0, 1), 2.2) * ex, 1 / 2.2); }
+    if (ex > 1 && nw) { r = expo(r); g = expo(g); b = expo(b); } // tăng sáng: vùng gần trắng nén lại từ từ, không cháy bệt
+    else if (ex !== 1) { r = Math.pow(Math.pow(clamp(r, 0, 1), 2.2) * ex, 1 / 2.2); g = Math.pow(Math.pow(clamp(g, 0, 1), 2.2) * ex, 1 / 2.2); b = Math.pow(Math.pow(clamp(b, 0, 1), 2.2) * ex, 1 / 2.2); }
     // tương phản, điểm trắng, điểm đen
-    const tone = v => { v = clamp(v, 0, 1); v = .5 + (v - .5) * con; if (wh) v += wh * .25 * v * v; if (bl) v += bl * .18 * (1 - v) ** 3; return v; };
+    const tone = v => { v = clamp(v, 0, 1); v = cK ? .5 + .5 * Math.tanh(cK * (2 * v - 1)) / cT : .5 + (v - .5) * con; if (wh) v += wh * .25 * v * v; if (bl) v += bl * .18 * (1 - v) ** 3; return v; };
     r = tone(r); g = tone(g); b = tone(b);
     // Levels: kéo điểm đen / trắng đầu vào, trung tính (gamma), giới hạn đầu ra
     if (lvOn) { const lv = v => lob + (low - lob) * Math.pow(clamp((v - lib) / Math.max(.01, liw - lib), 0, 1), 1 / lgm); r = lv(r); g = lv(g); b = lv(b); }
@@ -721,7 +726,7 @@ export function colorGrid(p, cubes) {
       r += mdC[0] * md + maC[0] * ma + lt; g += mdC[1] * md + maC[1] * ma + lt; b += mdC[2] * md + maC[2] * ma + lt; }
     if (fd) { r = fd + r * (1 - fd); g = fd + g * (1 - fd); b = fd + b * (1 - fd); }
     // LUT / phong cách máy ảnh
-    if (look && la > 0) { const q = look.data ? sampleCube(look, clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1)) : applyLook(look, r, g, b); r += (q[0] - r) * la; g += (q[1] - g) * la; b += (q[2] - b) * la; }
+    if (look && la > 0) { const q = look.data ? sampleCube(look, clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1)) : applyLook(look, r, g, b, nw); r += (q[0] - r) * la; g += (q[1] - g) * la; b += (q[2] - b) * la; }
     grid[o] = clamp(r, 0, 1) * 255; grid[o + 1] = clamp(g, 0, 1) * 255; grid[o + 2] = clamp(b, 0, 1) * 255;
   }
   const ident = !Lrgb && !Lr && !Lg && !Lb && !Ll && !ceL.length && !hslOn && !vib && sat === 1 && !gr && !stOn && !lvOn && !fd && !(look && la > 0) && ex === 1 && con === 1 && !t && !ti && !wh && !bl;
@@ -754,6 +759,7 @@ export function process(src, C, M, p, dst, grid, V) {
   const N1 = GN - 1, sc = N1 / 255, M2 = C.M2, FW = C.fw || 800;
   // tách tần số: HF = lỗ chân lông (luôn giữ) · M1 = vân / sần nhỏ · MB = loang màu, mảng sáng tối nhỏ · B = khối mặt (giữ)
   const smT = 2 * (8 + 7 * sm) ** 2, k1max = .7 * sm * (1 - tex), kBmax = .85 * sm, dbT = 2 * 14 ** 2, dbM = (p.db || 0) / 100;
+  const hk = hl < 0 && (p.tv || 1) >= 2 ? (1 / (1 + .33 * hl)) ** 4 - 1 : 0; // hạ vùng sáng: nén mềm, chỗ sáng hơn luôn vẫn sáng hơn (không thành mảng xám)
   const lam = Math.max(1, FW * .0028), gAmp = sgr > 0 ? (p.skinGrain || 0) / 100 * 2.4 : 0;
   const vn = (X, Y) => { const xi = Math.floor(X), yi = Math.floor(Y), fx = X - xi, fy = Y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), H2 = (a, b) => { let t = Math.imul(a, 374761393) + Math.imul(b, 668265263) | 0; t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) & 1023) / 511.5 - 1; };
     const a = H2(xi, yi), b = H2(xi + 1, yi), c = H2(xi, yi + 1), d = H2(xi + 1, yi + 1); return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy; };
@@ -821,7 +827,7 @@ export function process(src, C, M, p, dst, grid, V) {
     // vùng sáng / vùng tối (theo độ sáng vùng lân cận, giống Lightroom)
     if (hl || sd) { const lb = (.299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2]) / 255;
       if (sd) { const gsd = 1 + sd * .9 * (1 - lb) ** 2; r *= gsd; g *= gsd; b *= gsd; }
-      if (hl) { const wl = lb * lb; if (hl < 0) { const f = 1 + hl * .45 * wl; r *= f; g *= f; b *= f; } else { r += (255 - r) * hl * .35 * wl; g += (255 - g) * hl * .35 * wl; b += (255 - b) * hl * .35 * wl; } } }
+      if (hl) { const wl = lb * lb; if (hl < 0) { const f = hk ? 1 / Math.sqrt(Math.sqrt(1 + hk * wl * wl)) : 1 + hl * .45 * wl; r *= f; g *= f; b *= f; } else { r += (255 - r) * hl * .35 * wl; g += (255 - g) * hl * .35 * wl; b += (255 - b) * hl * .35 * wl; } } }
     // khử mờ sương (dehaze): bớt lớp "màn sương" ước lượng từ kênh tối cục bộ → trong, sâu màu; kéo âm = thêm sương mờ
     if (dh) { if (dh > 0) { const veil = Math.min(B[i], B[i + 1], B[i + 2]) * dh * .5, q = 1 / (1 - veil / 255); r = (r - veil) * q; g = (g - veil) * q; b = (b - veil) * q; } else { const a = -dh * .35; r += (218 - r) * a; g += (220 - g) * a; b += (224 - b) * a; } }
     if (gl > 0) { r += ((255 - (255 - r) * (255 - B[i]) / 255) - r) * gl; g += ((255 - (255 - g) * (255 - B[i + 1]) / 255) - g) * gl; b += ((255 - (255 - b) * (255 - B[i + 2]) / 255) - b) * gl; }

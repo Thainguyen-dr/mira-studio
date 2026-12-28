@@ -91,7 +91,7 @@ const ceHTML = `<p class="hint">Bấm <b>Hút màu</b> rồi bấm vào một m�
   <div class="cebar"><button data-m="cpick" class="tbtn" id="cepick">⌖ Hút màu trên ảnh <kbd>I</kbd></button><label class="chk"><input type="checkbox" id="ceview"> Xem vùng màu</label></div>
   <div id="celist" class="celist"></div><div id="cesl">${CE_ROWS.map(row).join('')}</div>`;
 $('p-light').innerHTML = LYIND +
-  `<div class="sec" id="s-raw"><h4><span>Rửa ảnh RAW <small class="rawtag">RAW</small></span><button class="rst" data-reset="raw" title="Đưa các thanh RAW về như lúc chụp">Đặt lại</button></h4><div class="body"><p class="hint">Chỉnh trực tiếp trên dữ liệu cảm biến gốc (tính bằng số thực), nên kéo lại được chi tiết vùng cháy sáng, vùng tối mà ảnh JPEG đã mất.</p><label class="chk">Màu RAW <select id="rawlook" title="Cách pha màu khi rửa ảnh RAW. App nhớ lựa chọn này cho ảnh RAW mở sau"><option value="1">Studio: trong, da ấm, đậm vừa</option><option value="2">Theo máy ảnh (giống màn hình máy)</option><option value="0">Trung tính (macOS)</option></select></label>${RAW_ROWS.map(row).join('')}<label class="chk maconly"><input type="checkbox" id="rawlens" checked> Sửa méo & tối góc của ống kính</label></div></div>` +
+  `<div class="sec" id="s-raw"><h4><span>Rửa ảnh RAW <small class="rawtag">RAW</small></span><button class="rst" data-reset="raw" title="Đưa các thanh RAW về như lúc chụp">Đặt lại</button></h4><div class="body"><p class="hint">Chỉnh trực tiếp trên dữ liệu cảm biến gốc (tính bằng số thực), nên kéo lại được chi tiết vùng cháy sáng, vùng tối mà ảnh JPEG đã mất.</p><label class="chk">Màu RAW <select id="rawlook" title="Cách pha màu khi rửa ảnh RAW. App nhớ lựa chọn này cho ảnh RAW mở sau"><option value="1">Studio: trong, da ấm, đậm vừa</option><option value="2">Theo máy ảnh (giống màn hình máy)</option><option value="0">Trung tính (macOS)</option></select></label>${RAW_ROWS.map(row).join('')}<label class="chk maconly"><input type="checkbox" id="rawlens" checked> Sửa méo & tối góc của ống kính</label><p class="hint maconly" id="nolens" hidden>macOS chưa có thông số của ống kính này nên không sửa được.</p></div></div>` +
   S('basic') + S('levels') +
   sec('curves', 'Đường cong (Curves)', `<div class="seg" id="cch">${[['rgb', 'RGB'], ['l', 'Độ sáng'], ['r', 'Đỏ'], ['g', 'Lục'], ['b', 'Lam']].map(([v, l], i) => `<button data-v="${v}" class="${i ? '' : 'on'}">${l}</button>`).join('')}</div><canvas id="curve" width="600" height="450"></canvas><p class="hint">Bấm để thêm điểm, kéo để uốn đường cong, nhấp đúp vào điểm để xóa. <b>Độ sáng</b>: đổi sáng tối mà không làm lệch màu.</p>`);
 $('p-color').innerHTML = LYIND + S('wb') +
@@ -152,6 +152,9 @@ document.querySelectorAll('.sec>h4').forEach(h => h.addEventListener('click', e 
 // ================= Trạng thái =================
 const images = []; let cur = -1, tool = 'move', showOrig = false, split = false, splitX = .5, showMarks = false, bgImg = null, clip = null, group = 0, hslBand = 0, curveCh = 'rgb';
 let cubes = {}, userPresets = store.get('mira.presets', []);
+// tv = phiên bản công thức sáng tối (xem engine.js). Thông số lưu từ bản cũ chưa có tv: nếu có dùng phần bị đổi công thức thì đánh dấu 1 để giữ nguyên màu cũ
+const litOld = p => p.exposure > 0 || p.contrast > 0 || p.highlights < 0, tvOld = p => { if (p && p.tv == null && (litOld(p) || p.lut)) p.tv = 1; return p; };
+userPresets.forEach(u => tvOld(u.params));
 const im = () => images[cur];
 const env = () => ({ bgImg, cubes, lmasks: im()?.lmask });
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true }), ov = $('ov'), octx = ov.getContext('2d'), vp = $('vp'), layer = $('layer');
@@ -193,7 +196,7 @@ const KEY_LABEL = { mkBrowC: 'Màu chân mày', mkLipC: 'Màu son', mkBlushC: 'M
 function autoLabel(a, x) {
   if (!a) return 'Mở ảnh';
   if (x.ops.length > a.ops.length) return OP_LABEL[x.ops.at(-1).t] || 'Thao tác';
-  const keys = Object.keys(x.params).filter(k => JSON.stringify(x.params[k]) !== JSON.stringify(a.p[k]));
+  const keys = Object.keys(x.params).filter(k => k !== 'tv' && JSON.stringify(x.params[k]) !== JSON.stringify(a.p[k]));
   if (!keys.length) return 'Thao tác';
   if (keys.length > 3) return 'Nhiều thay đổi';
   const k = keys[0];
@@ -201,7 +204,7 @@ function autoLabel(a, x) {
   if (k === 'mask') { const m = x.params.mask.at(-1); return m?.poly ? (m.m === 'glass' ? 'Vật liệu trong suốt' : 'Quét chọn') : m?.m === 'glass' ? 'Vật liệu trong suốt' : m?.m === 'refine' ? 'Tinh chỉnh viền' : 'Sửa vùng (cọ)'; }
   return KEY_LABEL[k] || ALL_ROWS.find(r => r[0] === k)?.[1] || 'Thao tác';
 }
-function commit(x = im(), label) { if (!x) return; sesSoon(); const prev = x.hist[x.hi]; x.hist.length = x.hi + 1; x.hist.push(snap(x, label || autoLabel(prev, x))); if (x.hist.length > 100) x.hist.shift(); x.hi = x.hist.length - 1; histUI(); stripSoon(x); if (batch) batchUI(); }
+function commit(x = im(), label) { if (!x) return; { const p = x.params; if (p.tv === 1 && !litOld(p) && !p.lut) p.tv = 2; } sesSoon(); const prev = x.hist[x.hi]; x.hist.length = x.hi + 1; x.hist.push(snap(x, label || autoLabel(prev, x))); if (x.hist.length > 100) x.hist.shift(); x.hi = x.hist.length - 1; histUI(); stripSoon(x); if (batch) batchUI(); }
 function jumpHist(i) { const x = im(); if (!x || i < 0 || i >= x.hist.length || i === x.hi) return; x.hi = i; restore(x, x.hist[i]); histUI(); }
 function restore(x, s) { sesSoon(); queueMicrotask(() => x.raw && rawSoon(x)); const opsChanged = s.ops.length !== x.ops.length || s.ops.some((o, i) => o !== x.ops[i]); x.params = clone(s.p); x.ops = s.ops.slice(); if (opsChanged) { rebuildPrev(x); x.hiCanvas = null; x.opsVer = (x.opsVer || 0) + 1; } loadParams(); invalidateHi(); req(); stripSoon(x); if (batch) queueMicrotask(batchUI); }
 function gselUndo(x) { const G = x.gsel; G.items = G.hist.pop().items; gselBuild(x); if (!G.n && !G.hist.length) x.gsel = null; gtaskUI(); req(); }
@@ -349,6 +352,7 @@ async function sesSave() {
 async function blobCanvas(ref) { const id = String(ref || '').slice(2); if (!id) return null; const buf = await window.native.sessionBlob(id); if (!buf) return null; const bmp = await createImageBitmap(new Blob([buf])); const c = mkC(bmp.width, bmp.height); c.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); c._sid = id; return c; }
 async function sesApply(x, r) {
   if (x.raw) x.raw.lk = r.rawlk ?? 0; // phiên cũ giữ nguyên màu cũ, không tự đổi
+  tvOld(r.params);
   x.params = { ...x.params, ...r.params }; x.rating = r.rating; x.label = r.label; x.sel = r.sel; x.glN = r.glN; x.lyN = r.lyN; if (r.layerOf) x.layerOf = r.layerOf;
   const ops = [];
   for (const o of r.ops || []) { if (o.t !== 'patch') { ops.push(o); continue; } const bmp = await blobCanvas(o.bmp); if (!bmp) continue; const op = { ...o, bmp };
@@ -402,7 +406,7 @@ async function rawPump() {
   while (rawQ.size) {
     const x = rawQ.values().next().value; rawQ.delete(x); const k = rawKey(x); if (k === x.rawPK) continue;
     try {
-      status('Đang rửa RAW…'); const r = await window.native.rawDevelop(x.raw.path, rawP(x), PREV);
+      status('Đang rửa RAW…'); const r = await window.native.rawDevelop(x.raw.path, rawP(x), PREV); if (r.info?.lens === false && !x.raw.nolens) { x.raw.nolens = true; if (x === im()) loadParams(); }
       const bmp = await createImageBitmap(new Blob([r.data], { type: 'image/jpeg' })), w = x.orig.width, h = x.orig.height, c = mkC(w, h), g = c.getContext('2d', { willReadFrequently: true });
       g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close();
       x.orig = g.getImageData(0, 0, w, h); x.rawPK = k; x.opsVer = (x.opsVer || 0) + 1; x.prev = null; x.cache = {}; x.draft = null; x.hiCanvas = null;
@@ -434,7 +438,7 @@ const fillAll = () => document.querySelectorAll('input[type=range]').forEach(fil
 function loadParams() {
   const x = im(); if (!x) return; const p = x.params; layersUI();
   document.querySelectorAll('input[data-k]').forEach(el => { const v = getK(p, el.dataset.k); el.value = v; const o = document.getElementById('o-' + el.dataset.k); if (o) o.textContent = fmtK(el.dataset.k, v); });
-  $('s-raw').style.display = x.raw ? '' : 'none'; $('rawlens').checked = (p.raw?.lens ?? 1) !== 0; $('rawlook').value = p.raw?.look ?? x.raw?.lk ?? 0;
+  $('s-raw').style.display = x.raw ? '' : 'none'; $('rawlens').checked = !x.raw?.nolens && (p.raw?.lens ?? 1) !== 0; $('rawlens').disabled = !!x.raw?.nolens; $('nolens').hidden = !x.raw?.nolens; $('rawlook').value = p.raw?.look ?? x.raw?.lk ?? 0;
   drawWheels(); ceListUI(); lmaskUI(); rateUI();
   $('skinOnly').checked = !!p.skinOnly; $('keepMole').checked = (p.keepMole ?? 1) !== 0; $('bgcolor').value = p.bgcolor; for (const id of ['mkLipC', 'mkBlushC', 'mkShadowC', 'mkBrowC']) $(id).value = p[id] || E.DEFAULTS[id];
   $('hname').textContent = 'Đang chỉnh: ' + E.HSL_BANDS[hslBand][1];
@@ -554,7 +558,7 @@ document.querySelectorAll('#lutgrp button').forEach(b => b.onclick = () => { lut
 $('luts').addEventListener('click', e => {
   const b = e.target.closest('.tile'); if (!b) return; const id = b.dataset.lut;
   if (e.target.classList.contains('x')) { delete cubes[id]; store.set('mira.cubes', store.get('mira.cubes', []).filter(c => c.id !== id)); images.forEach(x => { if (cp(x).lut === id) cp(x).lut = ''; }); renderTiles(); req(); return; }
-  const x = im(); if (!x) return; cp(x).lut = id; if (id && !cp(x).lutAmt) cp(x).lutAmt = 100;
+  const x = im(); if (!x) return; if (!litOld(cp(x))) cp(x).tv = 2; cp(x).lut = id; if (id && !cp(x).lutAmt) cp(x).lutAmt = 100;
   const n = syncLut(x, true); loadParams(); invalidateHi(); req(); if (n > 1) toast(`Đã áp LUT cho ${n} ảnh`);
 });
 // ---- Áp hàng loạt: LUT, Preset, Style, Tự động làm đẹp dùng chung 1 lựa chọn “áp cho ảnh nào” ----
@@ -576,7 +580,7 @@ function batchUndo() {
   sesSoon(); histUI(); batchUI(); toast(`Đã lùi lại ${n} ảnh`);
 }
 $('bundo').onclick = batchUndo;
-function syncLut(x, self) { const lp = cp(x), l = lp.lut, a = lp.lutAmt; return batchDo('LUT', y => { if (y !== x) { y.params.lut = l; y.params.lutAmt = a; } }, self); }
+function syncLut(x, self) { const lp = cp(x), l = lp.lut, a = lp.lutAmt; return batchDo('LUT', y => { if (y !== x) { if (!litOld(y.params)) y.params.tv = lp.tv || 1; y.params.lut = l; y.params.lutAmt = a; } }, self); }
 function lutScopeUI() {
   document.querySelectorAll('.scope button').forEach(b => b.classList.toggle('on', b.dataset.v === lutScope));
   const n = images.filter(y => y.sel).length, m = lutScope === 'all' ? shown().length : 0;
@@ -3236,8 +3240,8 @@ function toggleCg(v = !cgOn) { cgOn = v; $('cmpv').setAttribute('aria-pressed', 
 $('cmpv').onclick = () => toggleCg();
 
 // ---- Sao chép / đồng bộ có chọn lọc + Style ----
-const CPG = [['raw', 'Rửa RAW', ['raw']], ['light', 'Ánh sáng, Levels, Đường cong', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'dehaze', 'lvB', 'lvW', 'lvG', 'lvOB', 'lvOW', 'curves']], ['wb', 'Cân bằng trắng', ['warm', 'tint']],
-  ['color', 'Màu: độ rực, HSL, Color Editor, bánh xe màu, tông da', ['vibrance', 'sat', 'hsl', 'ce', 'grade', 'stHue', 'stSat', 'stLig']], ['detail', 'Chi tiết & giảm nhiễu', ['clarity', 'sharp', 'glow', 'fade', 'vig', 'grain', 'nrL', 'nrC']], ['lut', 'LUT', ['lut', 'lutAmt']],
+const CPG = [['raw', 'Rửa RAW', ['raw']], ['light', 'Ánh sáng, Levels, Đường cong', ['tv', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'dehaze', 'lvB', 'lvW', 'lvG', 'lvOB', 'lvOW', 'curves']], ['wb', 'Cân bằng trắng', ['warm', 'tint']],
+  ['color', 'Màu: độ rực, HSL, Color Editor, bánh xe màu, tông da', ['vibrance', 'sat', 'hsl', 'ce', 'grade', 'stHue', 'stSat', 'stLig']], ['detail', 'Chi tiết & giảm nhiễu', ['clarity', 'sharp', 'glow', 'fade', 'vig', 'grain', 'nrL', 'nrC']], ['lut', 'LUT', ['tv', 'lut', 'lutAmt']],
   ['portrait', 'Chân dung & trang điểm', [...PORTRAIT.flatMap(s => s[2].map(r => r[0])), ...Object.keys(MK0), 'mkLipC', 'mkBlushC', 'mkShadowC', 'mkBrowC', 'skinOnly', 'keepMole', 'faceAdj']], ['layers', 'Lớp gradient / cả ảnh', ['layers']], ['bg', 'Phông nền', ['bgmode', 'bgblur', 'bgcolor', 'feather', 'edge']]];
 let cpSel = new Set(store.get('mira.cpg', CPG.map(g => g[0]))), cpMode = 'copy';
 $('cpg').innerHTML = CPG.map(([k, n]) => `<label class="chk"><input type="checkbox" data-g="${k}"> ${n}</label>`).join('');

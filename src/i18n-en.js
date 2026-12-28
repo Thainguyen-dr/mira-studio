@@ -58,6 +58,7 @@ export const EN2 = {
  "Đang rửa RAW…": "Developing RAW…",
  "Không rửa được RAW:": "Could not develop RAW:",
  "Đang rửa RAW độ phân giải gốc…": "Developing RAW at full resolution…",
+ "macOS chưa có thông số của ống kính này nên không sửa được.": "macOS has no profile for this lens, so it can't be corrected.",
  "RAW: sửa ống kính": "RAW: lens correction",
  "Đã làm đẹp da · chưa thấy khuôn mặt nên bỏ qua chỉnh dáng": "Skin retouched · no face found, so reshaping was skipped",
  "AI gặp lỗi với ảnh này.": "AI had a problem with this photo.",
