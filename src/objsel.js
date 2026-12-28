@@ -57,11 +57,50 @@ export function whole(o) { const bi = Math.max(0, o.bi ?? 0), se = Math.max(0, o
 const usable = o => o.stab > .5 && o.iou > CFG.iouMin && o.area > 12;
 // rút gọn thành các cấp nhỏ → lớn, bỏ các cấp gần như trùng nhau
 function ladder(c, score) { const out = []; for (const o of c.sort((a, b) => a.area - b.area)) { const l = out.at(-1); if (l && iouOf(l, o) > .8) { if (score(o) > score(l)) out[out.length - 1] = o; } else out.push(o); } return out; }
+// ---------- ba lô, túi đang đeo ----------
+// Bấm vào túi thì lấy túi kèm quai, không lấy cả người; bấm vào áo, quần, khăn, tóc vẫn lấy cả người.
+// hum = { who, skin, hair: điểm là người, da, tóc; rgb: ảnh 256×256 (RGBA), asp }, app đưa vào khi AI đã tách người.
+export function human(seg, rgb, asp) { const who = new Uint32Array(NW), skin = new Uint32Array(NW), hair = new Uint32Array(NW); for (let i = 0; i < NP; i++) { const b = 1 << (i & 31); if (seg[i * 4] > 127) who[i >>> 5] |= b; if (seg[i * 4 + 1] > 127) skin[i >>> 5] |= b; if (seg[i * 4 + 2] > 127) hair[i >>> 5] |= b; } return { who, skin, hair, rgb, asp }; }
+// đang bấm trúng cả người → nên hỏi AI thêm đúng điểm này, vì lưới đọc sẵn hay bỏ sót túi, quai nhỏ
+export const onPerson = (map, l) => { const o = l.list[l.def]; return !!(map.hum && o && !o.bg && inter(o.bits, map.hum.who) > o.area * .85); };
+const memo = new WeakMap(), rem = o => { let r = memo.get(o.bits); if (!r) memo.set(o.bits, r = { bag: new WeakMap() }); return r; }; // nhớ theo mặt nạ: AI thay bằng bản nét hơn thì tính lại
+const bytes = o => { const r = rem(o); if (!r.m) { const m = r.m = new Uint8Array(NP); for (let i = 0; i < NP; i++) m[i] = (o.bits[i >>> 5] >>> (i & 31)) & 1; } return r.m; };
+const grow1 = (m, k) => { for (; k > 0; k--) { const o = m.slice(); for (let i = 0; i < NP; i++) if (!m[i] && (((i & 255) && m[i - 1]) || ((i & 255) < 255 && m[i + 1]) || m[i - G] || m[i + G])) o[i] = 1; m = o; } return m; };
+function parts(m) { const L = new Uint8Array(NP), out = []; for (let s = 0; s < NP; s++) if (m[s] && !L[s]) { const q = [s]; L[s] = 1; let x0 = G, x1 = 0, y0 = G, y1 = 0; for (let k = 0; k < q.length; k++) { const i = q[k], x = i & 255, y = i >>> 8; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); for (const t of [x ? i - 1 : -1, x < 255 ? i + 1 : -1, i - G, i + G]) if (t >= 0 && t < NP && m[t] && !L[t]) { L[t] = 1; q.push(t); } } out.push({ n: q.length, x0, x1, y0, y1, q }); } return out.sort((a, b) => b.n - a.n); }
+const meanOf = (rgb, f) => { let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < NP; i++) if (f(i)) { r += rgb[i * 4]; g += rgb[i * 4 + 1]; b += rgb[i * 4 + 2]; n++; } return n ? [r / n, g / n, b / n] : null; };
+const dist = (a, b) => a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0;
+// hai quai song song trước ngực: hai mảnh thon dọc, ngang tầm nhau, cùng màu và khác hẳn màu áo
+function strapPair(map, c, asp) {
+  const mem = rem(c); if (mem.pair !== undefined) return mem.pair; mem.pair = false; if (inter(c.bits, map.hum.hair) > c.area * .3) return false; const m = bytes(c), Q = parts(m), [a, b] = Q; if (!b || b.n < 10 || b.n < a.n * .3 || a.n + b.n < c.area * .85) return false;
+  const h = q => q.y1 - q.y0 + 1, w = q => (q.x1 - q.x0 + 1) * asp; if (h(a) < w(a) * 1.4 || h(b) < w(b) * 1.4) return false;
+  if (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < Math.min(h(a), h(b)) * .6) return false; const gap = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1); if (gap < 2 || gap * asp > Math.max(h(a), h(b)) * 3.2) return false;
+  const A = new Set(a.q), B = new Set(b.q), ca = meanOf(map.hum.rgb, i => A.has(i)), cb = meanOf(map.hum.rgb, i => B.has(i)), g1 = grow1(m, 1), g3 = grow1(m, 4), mid0 = Math.min(a.x1, b.x1), mid1 = Math.max(a.x0, b.x0), out = meanOf(map.hum.rgb, i => g3[i] && !g1[i] && (i & 255) > mid0 && (i & 255) < mid1);
+  return mem.pair = dist(ca, cb) < 60 && dist(meanOf(map.hum.rgb, i => m[i]), out) > 70;
+}
+// thân túi: AI rất chắc, viền rõ, nằm lọt trong người chứ không phủ hết bề ngang như áo, quần, váy
+function bagLike(map, c, P) {
+  const r = c.area / P.area; if (r < .08 || r > .46 || Math.max(c.edges[0], c.edges[1]) > 30 || Math.max(c.iou, (c.self ?? 0) > .95 ? c.bi ?? 0 : 0) < .93 || c.stab < .9 || (c.bi ?? 0) < .93 || (c.self ?? 0) < .9 || (c.vote ?? 0) < .35 || inter(c.bits, P.bits) < c.area * .75) return false;
+  const mem = rem(c).bag; if (mem.has(P.bits)) return mem.get(P.bits); let ok = false;
+  const m = bytes(c), p = bytes(P), py0 = P.box[1] * G, ph = (P.box[3] - P.box[1]) * G, row = new Uint16Array(G), prow = new Uint16Array(G); let cy = 0; for (let i = 0; i < NP; i++) { if (m[i]) { row[i >>> 8]++; cy += i >>> 8; } if (p[i]) prow[i >>> 8]++; }
+  let sp = 0, n = 0; for (let y = 0; y < G; y++) if (row[y]) { sp += Math.min(1.2, row[y] / Math.max(1, prow[y])); n++; } sp /= n; cy = (cy / c.area - py0) / ph;
+  const g1 = grow1(m, 1), g4 = grow1(m, 4); let ring = 0, out = 0, sk = 0, top = 0, tsk = 0; const cut = (c.box[1] + (c.box[3] - c.box[1]) * .35) * G, S = map.hum.skin;
+  for (let i = 0; i < NP; i++) if (g4[i] && !g1[i]) { ring++; if (!p[i]) out++; const z = (S[i >>> 5] >>> (i & 31)) & 1; sk += z; if ((i >>> 8) < cut) { top++; tsk += z; } } // chạm da cổ, mặt ở mép trên = khăn, áo; túi thì không
+  const con = dist(meanOf(map.hum.rgb, i => m[i]), meanOf(map.hum.rgb, i => g4[i] && !g1[i] && p[i])); // khác màu áo; vật nhỏ thì phải khác rõ (mảng thêu trên tay áo không phải túi)
+  ok = sp < .74 && cy > .36 && cy < .84 && out / Math.max(1, ring) < .44 && (r > .14 || con > 60) && sk < ring * .05 && tsk < top * .08 && inter(c.bits, map.hum.hair) < c.area * .3 && inter(c.bits, map.hum.skin) < c.area * .4; mem.set(P.bits, ok); return ok;
+}
+function bagAt(map, L, def) {
+  const P = L[def], asp = map.hum.asp || 1.6; if (P.bg) return def; const person = inter(P.bits, map.hum.who) > P.area * .85 && P.area > 300;
+  for (let i = L.length - 1; i > def; i--) if (L[i].area < P.area * 2.6 && !L[i].bg && strapPair(map, L[i], asp)) return i; // đang lấy một quai → lấy cả đôi
+  if (person) { for (let i = def - 1; i >= 0; i--) if (bagLike(map, L[i], P)) return i; for (let i = def - 1; i >= 0; i--) if (L[i].area < P.area * .12 && strapPair(map, L[i], asp)) return i; return def; }
+  return def;
+}
 // các cấp tại một điểm: nhỏ → lớn, kèm cấp mặc định (cả vật)
 export function levels(map, x, y, bonus) {
   const sc = o => whole(o) + (bonus ? bonus(o) : 0), out = ladder(map.list.filter(o => has(o.bits, x, y) && usable(o)), sc);
-  let def = -1, best = -1e9; out.forEach((o, i) => { const s = sc(o); if (s > best) { best = s; def = i; } }); return { list: out, def };
+  let def = -1, best = -1e9; out.forEach((o, i) => { const s = sc(o); if (s > best) { best = s; def = i; } });
+  if (map.hum && !bonus && def >= 0) def = bagAt(map, out, def); return { list: out, def };
 }
+export const asked = (map, p) => !!map.asked?.has(p.map(v => v.toFixed(3)).join());
 // hỏi thêm đúng tại các điểm người dùng chỉ (khi lưới điểm chưa đọc tới), rồi kiểm chéo bằng khung
 export async function probe(map, ask, pts, boxes = []) {
   const key = p => p.map(v => v.toFixed(3)).join(), P = pts.filter(p => !(map.asked ??= new Set()).has(key(p))); if (!P.length && !boxes.length) return;
@@ -86,7 +125,14 @@ export function polyBits(P) { const b = new Uint32Array(NW); let area = 0; for (
 
 // thao tác → danh sách vật được chọn: [{ list: các cấp, at: cấp đang lấy }]
 export async function pick(map, ask, P, asp) { return P.length < 2 ? click(map, ask, P[0]) : isLoop(P, asp) ? loop(map, ask, P) : sweep(map, ask, P, asp); }
-async function click(map, ask, p) { if (ask) await probe(map, ask, [p]); const l = levels(map, p[0], p[1]); return l.list.length ? [{ list: l.list, at: l.def, p }] : []; }
+// hỏi tại điểm bấm; nếu vẫn ra cả người mà dưới tay có một mảnh nhỏ rõ nét (một quai, một ngăn túi) thì hỏi thêm ở giữa mảnh đó
+export async function probeAt(map, ask, p) {
+  await probe(map, ask, [p]); const l = levels(map, p[0], p[1]); if (!onPerson(map, l)) return; const P = l.list[l.def]; let k = 0;
+  for (const c of l.list.slice(0, l.def)) { if (c.area > P.area * .2 || c.area < 40 || c.iou < .85 || c.stab < .8 || k++ > 1) continue;
+    let m = bytes(c), last = m; for (let e = 0; e < 24; e++) { const o = new Uint8Array(NP); let n = 0; for (let i = G; i < NP - G; i++) if (m[i] && m[i - 1] && m[i + 1] && m[i - G] && m[i + G]) { o[i] = 1; n++; } if (!n) break; last = m = o; }
+    const Q = []; for (let i = 0; i < NP; i++) if (last[i]) Q.push(i); const q = Q[Q.length >> 1]; await probe(map, ask, [[((q & 255) + .5) / G, ((q >>> 8) + .5) / G]]); }
+}
+async function click(map, ask, p) { if (ask) await probeAt(map, ask, p); const l = levels(map, p[0], p[1]); return l.list.length ? [{ list: l.list, at: l.def, p }] : []; }
 async function loop(map, ask, P) {
   const poly = polyBits(P), box = boxOf(P); if (ask) await probe(map, ask, [], [grow(box, -.02)]);
   const C = map.list.filter(o => usable(o) && inter(o.bits, poly.bits) > o.area * .88), sc = o => o.area / poly.area * 2 + whole(o) * .5; if (!C.length) return [];

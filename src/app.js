@@ -2711,7 +2711,9 @@ $('dnClose').onclick = () => $('donate').close();
 $('dnDone').onclick = () => { store.set('mira.donated', Date.now()); $('donate').close(); toast('❤ Cảm ơn anh/chị đã ủng hộ! App sẽ không tự hiện bảng này nữa.'); };
 $('dnCopy').onclick = () => navigator.clipboard?.writeText($('dnAcc').textContent).then(() => toast('Đã chép số tài khoản')).catch(() => {});
 // tự mời ủng hộ (giống DDA) — nhẹ nhàng hơn: tối đa 1 lần/ngày, sau khi mở app 1 phút, chưa ủng hộ, không đang bận
-if (window.native?.donateQr) setTimeout(() => { const last = +store.get('mira.donAsk', 0); if (store.get('mira.donated') || Date.now() - last < 864e5 || aiBusy || document.querySelector('dialog[open]')) return; store.set('mira.donAsk', Date.now()); openDonate(); }, 60000);
+// đợi người dùng ngừng tay 8 giây mới hiện, không bật lên giữa lúc đang tô, kéo hay bấm chọn
+if (window.native?.donateQr) { let act = Date.now(), held = false; for (const e of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'wheel']) addEventListener(e, ev => { act = Date.now(); held = !!ev.buttons; }, { capture: true, passive: true });
+  const ask = () => { const last = +store.get('mira.donAsk', 0); if (store.get('mira.donated') || Date.now() - last < 864e5) return; if (held || aiBusy || Date.now() - act < 8000 || document.querySelector('dialog[open]')) return setTimeout(ask, 3000); store.set('mira.donAsk', Date.now()); openDonate(); }; setTimeout(ask, 60000); }
 // ===== Thông báo cập nhật: hỏi GitHub lúc mở app và mỗi 6 tiếng; có bản mới → khung thông báo, bấm là tự tải + thay + mở lại =====
 let updInfo = null, updLater = '';
 function updShow(i) {
@@ -2983,7 +2985,12 @@ async function samSweep1(x, pts, max, long) {
 // Bấm = cả vật · bấm lại = bỏ vật đó · quét = mọi vật nét đi qua · khoanh vòng = vật bên trong · ⌥ = bớt · ⇧ = chỉ lấy vật này · − / + = nhỏ lại / lớn ra.
 // Đang mở thẻ Tách nền: kết quả vào thẳng vùng tách. Ở thẻ khác: thành vùng chọn, thanh nút bên dưới cho dùng ngay.
 const objCutMode = () => $('p-bg').classList.contains('on'), objAsp = x => x.orig.width / x.orig.height;
-function objMap(x) { const m = x.objMap ||= O.newMap(); if (m.ready || m.job) return m;
+// cho bộ chọn biết đâu là người, da, tóc và màu ảnh → bấm vào ba lô, túi đang đeo thì lấy túi kèm quai chứ không lấy cả người
+function objHum(x, m) { if (m.humA === x.ai?.seg || !x.ai?.seg || !x.prev) return; m.humA = x.ai.seg;
+  const rd = c => { const t = mkC(256, 256), g = t.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, 256, 256); return g.getImageData(0, 0, 256, 256).data; };
+  const p = mkC(x.prev.width, x.prev.height); p.getContext('2d').putImageData(x.prev, 0, 0); m.hum = O.human(rd(x.ai.seg), rd(p), objAsp(x)); }
+const objAsk = (map, l, p) => !objOK(l) || (O.onPerson(map, l) && !O.asked(map, p)); // chưa rõ, hoặc đang ở trên người mà chưa hỏi đúng điểm này
+function objMap(x) { const m = x.objMap ||= O.newMap(); objHum(x, m); if (m.ready || m.job) return m;
   const mine = () => x === im() && tool === 'subject', show = () => { if (mine() && hover.p && !objSt) objHover(hover.p, hover.alt); }, ask = samMulti(x);
   m.job = (async () => { await new Promise(s => setTimeout(s, 200)); await O.buildMap(async qs => { if (!mine()) throw new Error('tạm dừng'); return ask(qs); }, show, m); })() // chuyển sang ảnh / công cụ khác → dừng, quay lại thì đọc tiếp
     .then(show).catch(e => { if (e.message !== 'tạm dừng') console.error('objMap', e); }).finally(() => { m.job = null; }); return m; }
@@ -2995,7 +3002,7 @@ function objHover(p, alt) { // rê chuột: hiện ngay vật sẽ được ch�
   const x = im(); if (!x || !samOK() || !x.orig) return; const map = objMap(x); hover.p = p; hover.alt = alt; hover.x = x;
   const on = !objCutMode() && !alt && objAt(x, p); if (on) { objTint([{ list: [on.o], at: 0 }], true); return; }
   const l = O.levels(map, p[0], p[1]); hover.r = l.list.length ? [{ list: l.list, at: l.def, p }] : null; objTint(hover.r, alt); clearTimeout(hover.t);
-  if (!objOK(l) && x.samReady) hover.t = setTimeout(async () => { try { await O.probe(map, samMulti(x), [p]); } catch { return; } if (hover.p === p && x === im() && tool === 'subject' && !objSt) { const l = O.levels(map, p[0], p[1]); hover.r = l.list.length ? [{ list: l.list, at: l.def, p }] : null; objTint(hover.r, alt); } }, 90);
+  if (objAsk(map, l, p) && x.samReady) hover.t = setTimeout(async () => { try { await O.probeAt(map, samMulti(x), p); } catch { return; } if (hover.p === p && x === im() && tool === 'subject' && !objSt) { const l = O.levels(map, p[0], p[1]); hover.r = l.list.length ? [{ list: l.list, at: l.def, p }] : null; objTint(hover.r, alt); } }, 90);
 }
 let objPeekT = 0; function objPeek() { if (objPeekT) return; objPeekT = requestAnimationFrame(async () => { objPeekT = 0; const x = im(), st = objSt; if (!x || !st || !samOK()) return; const r = await O.pick(objMap(x), null, st.pts, objAsp(x)); if (objSt === st) objTint(r, st.alt); }); }
 function objTint(r, off) { // tô nhẹ + viền sáng vật sắp chọn (đỏ = sắp bỏ)
@@ -3015,8 +3022,8 @@ async function objDo(P, alt, sh) {
   const click = P.length < 2; picking = true;
   try {
     if (click && !cut && !sh) { const it = objAt(x, P[0]); if (it) { gselSet(x, x.gsel.items.filter(q => q !== it)); objHide(); toast('Đã bỏ vật này khỏi vùng chọn'); return; } }
-    const map = objMap(x); let r = click && hover.x === x && hover.r && hover.p && Math.hypot(hover.p[0] - P[0][0], hover.p[1] - P[0][1]) < .004 && !hover.r[0].list[hover.r[0].at].bg ? hover.r : null; // thấy sao chọn vậy
-    if (!r) { const slow = setTimeout(() => status('AI đang nhận diện vật thể…'), 250); try { const l = click && O.levels(map, ...P[0]); r = await O.pick(map, map.ready && (click ? objOK(l) : !O.isLoop(P, objAsp(x))) ? null : samMulti(x), P, objAsp(x)); } finally { clearTimeout(slow); status(''); } }
+    const map = objMap(x); let r = click && hover.x === x && hover.r && hover.p && Math.hypot(hover.p[0] - P[0][0], hover.p[1] - P[0][1]) < .004 && !objAsk(map, { list: hover.r[0].list, def: hover.r[0].at }, hover.p) ? hover.r : null; // thấy sao chọn vậy
+    if (!r) { const slow = setTimeout(() => status('AI đang nhận diện vật thể…'), 250); try { const l = click && O.levels(map, ...P[0]); r = await O.pick(map, map.ready && (click ? !objAsk(map, l, P[0]) : !O.isLoop(P, objAsp(x))) ? null : samMulti(x), P, objAsp(x)); } finally { clearTimeout(slow); status(''); } }
     if (x !== im()) return; if (!r.length) return toast('Chưa thấy vật rõ ở đây — thử quét dài hơn hoặc khoanh một vòng quanh vật');
     cut ? objCut(x, r, alt ? 'sub' : sh ? 'only' : 'add') : objAdd(x, r, alt, sh);
   } catch (err) { console.error(err); toast('AI chọn vật thể gặp lỗi: ' + err.message); }
