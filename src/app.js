@@ -377,7 +377,7 @@ async function sesRestore() {
 }
 let samT = 0;
 function select(i) {
-  const old = im(); if (old && old !== images[i]) { old.prev = null; old.cache = {}; old.draft = null; old.hiCanvas = null; }
+  const old = im(); if (old && old !== images[i]) { old.prev = null; old.cache = {}; old.draft = null; old.hiCanvas = null; old.sjS = old.sjC = old.sjO = null; }
   cur = i; selFace = -1; layerSel = -1; objHide(); const x = im(); if (tool === 'subject' && samOK() && x?.orig) objMap(x);
   if (!x.prev) rebuildPrev(x); if (x.raw && rawKey(x) !== x.rawPK) rawSoon(x);
   cv.width = ov.width = x.orig.width; cv.height = ov.height = x.orig.height;
@@ -2741,7 +2741,7 @@ async function aiAcne() {
 }
 $('aiacne').onclick = aiAcne;
 document.querySelectorAll('.tbtn').forEach(b => b.onclick = () => setTool(tool === b.dataset.m ? 'move' : b.dataset.m));
-$('selsubj').onclick = () => { const x = im(); if (!x?.ai) return toast('AI chưa phân tích xong'); x.subjL = E.subjects(x.prev, x.ai, x.params, x.cache); if (!x.subjL.some(o => o.faces)) return toast('AI chưa thấy người nào có khuôn mặt'); x.subjL.forEach(o => o.on = o.faces > 0); x.params.subjOff = x.subjL.filter(o => !o.on).map(o => [o.cx, o.cy]); commit(); invalidateHi(); x.draft = null; maskView = true; req(); subjList(); toast('Đã chọn chủ thể: chỉ giữ người'); };
+$('selsubj').onclick = () => { const x = im(); if (!x?.ai) return toast('AI chưa phân tích xong'); x.subjL = subjOf(x); if (!x.subjL.some(o => o.faces)) return toast('AI chưa thấy người nào có khuôn mặt'); x.subjL.forEach(o => o.on = o.faces > 0); x.params.subjOff = x.subjL.filter(o => !o.on).map(o => [o.cx, o.cy]); commit(); invalidateHi(); x.draft = null; maskView = true; req(); subjList(); toast('Đã chọn chủ thể: chỉ giữ người'); };
 let viewMode = 'red';
 document.querySelectorAll('#vmode button').forEach(b => b.onclick = () => { viewMode = b.dataset.v; document.querySelectorAll('#vmode button').forEach(q => q.classList.toggle('on', q === b)); maskView = true; $('vshow').checked = true; ovA.A = null; req(); });
 $('vshow').onchange = e => { maskView = e.target.checked; req(); };
@@ -3030,16 +3030,19 @@ async function aiPick(e, nx, ny) { // máy không chạy được bộ nhận di
   try { objPush(x, await selectAt(x.orig, nx, ny), m, nx, ny); }
   catch (err) {
     console.error(err); // dự phòng: bật / tắt cả cụm như cũ
-    const id = E.subjectAt(x.prev, x.ai, x.params, x.cache, nx, ny); if (!x.subjL) x.subjL = E.subjects(x.prev, x.ai, x.params, x.cache);
+    const id = E.subjectAt(subjSrc(x), x.ai, x.params, x.sjC, nx, ny); if (!x.subjL) x.subjL = subjOf(x);
     const o = x.subjL.find(q => q.id === id); if (o) setSubj(id, !o.on); else toast('AI chọn vật thể gặp lỗi: ' + err.message);
   }
   picking = false;
 }
 loadSelect().catch(() => {});
+// danh sách chủ thể: tính trên ảnh thu nhỏ và nhớ theo từng ảnh (tính trên ảnh lớn làm khựng ~0,5 giây mỗi lần mở thẻ Phông nền / hoàn tác)
+function subjSrc(x) { if (x.sjO !== x.orig) { const k = Math.min(1, 700 / Math.max(x.orig.width, x.orig.height)), w = Math.max(1, Math.round(x.orig.width * k)), h = Math.max(1, Math.round(x.orig.height * k)), t = mkC(x.orig.width, x.orig.height); t.getContext('2d').putImageData(x.orig, 0, 0); const g = mkC(w, h).getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, w, h); x.sjS = g.getImageData(0, 0, w, h); x.sjO = x.orig; x.sjC = {}; } return x.sjS; }
+const subjOf = x => { const s = subjSrc(x); return E.subjects(s, x.ai, x.params, x.sjC); };
 function subjList() {
   const x = im(), box = $('subjs'); if (!box) return;
   if (!x?.ai || !$('p-bg').classList.contains('on')) { if (!x?.ai) box.innerHTML = '<p class="hint">AI đang phân tích ảnh…</p>'; return; }
-  const L = x.subjL = E.subjects(x.prev, x.ai, x.params, x.cache);
+  const L = x.subjL = subjOf(x);
   let nObj = 0; box.innerHTML = L.length ? L.map(o => `<label class="chk srow"><input type="checkbox" data-id="${o.id}" ${o.on ? 'checked' : ''}> <span>${o.faces ? `Người (${o.faces} khuôn mặt)` : `Vật thể ${++nObj}`}</span><small>${(o.share * 100).toFixed(o.share < .01 ? 1 : 0)}%</small></label>`).join('') : '<p class="hint">Chưa nhận ra chủ thể nào.</p>';
   box.querySelectorAll('input').forEach(c => c.onchange = () => setSubj(+c.dataset.id, c.checked));
 }

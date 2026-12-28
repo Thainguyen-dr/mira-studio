@@ -304,14 +304,22 @@ function notSkin(C, M, sl, hair, w, h, G) {
   for (let j = 0; j < n; j += 3) { const f = FI[j]; if (!f || M.face[j] < .8 || sl[j] < .6 || hair[j] > 110) continue; T[f][3]++; if (S[j] > .7) { const c = ch(j * 4); T[f][0] += c[0]; T[f][1] += c[1]; T[f][2]++; } }
   for (const t of T) { t[4] = t[2] > 12 && t[2] > t[3] * .12; t[0] /= t[2] || 1; t[1] /= t[2] || 1; }
   for (let j = 0; j < n; j++) { const f = M.faceW[j], t = T[f]; if (!f || !t[4]) continue; const s = clamp(S[j] * 1.8, 0, 1); if (s >= 1) continue; const c = ch(j * 4), d = Math.hypot(c[0] - t[0], c[1] - t[1]), k = (1 - s) * clamp((d - .1) / .12, 0, 1); if (k > .02) { (cl ||= new Float32Array(n))[j] = k; sl[j] *= 1 - k; } }
-  if (!cl) return; M.cloth = cl;
+  // quanh mắt: màu khác hẳn da (vành mũ xanh, khẩu trang màu) thì là vải, dù AI phân vùng tưởng là da
+  for (const g of G) { const t = T[g.fid]; if (!g.fid || !t?.[4]) continue; for (const c of [g.eyeAc, g.eyeBc]) { const r = g.eyeW * 1.1; for (let y = Math.max(0, c[1] - r | 0); y < Math.min(h, c[1] + r); y++) for (let x = Math.max(0, c[0] - r | 0); x < Math.min(w, c[0] + r); x++) { const j = y * w + x; if (M.faceW[j] && M.faceW[j] !== g.fid) continue; const q = ch(j * 4), k = clamp((q[1] - t[1] - .4) / .15, 0, 1) * clamp((t[0] - q[0] - .2) / .1, 0, 1); if (k > (cl ? cl[j] : .02)) (cl ||= new Float32Array(n))[j] = k; } } }
+  if (!cl) return; M.cloth = cl; M.w = w;
   // miệng / mắt bị che (khẩu trang, mũ sụp): không tô son, không kẻ mắt lên vải. Xét da quanh miệng, quanh mắt chứ không xét chính môi (môi vốn khác màu da)
   M.hideMouth = new Float32Array(N).fill(1); M.hideEye = new Float32Array(N).fill(1);
-  for (const g of G) { if (!g.fid) continue; const see = (c, r) => { let a = 0, m = 0; for (let y = Math.max(0, c[1] - r | 0); y < Math.min(h, c[1] + r); y++) for (let x = Math.max(0, c[0] - r | 0); x < Math.min(w, c[0] + r); x++) { const j = y * w + x; if (M.face[j] > .8) { m++; a += cl[j]; } } return m ? 1 - clamp((a / m - .35) / .3, 0, 1) : 1; }, p = g.P(13), q = g.P(14);
-    M.hideMouth[g.fid] = see([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], g.mouthW * .75); M.hideEye[g.fid] = Math.min(see(g.eyeAc, g.eyeW * .9), see(g.eyeBc, g.eyeW * .9)); }
+  for (const g of G) { if (!g.fid) continue; const see = (c, r, eye) => { let a = 0, m = 0; for (let y = Math.max(0, c[1] - r | 0); y < Math.min(h, c[1] + r); y++) for (let x = Math.max(0, c[0] - r | 0); x < Math.min(w, c[0] + r); x++) { const j = y * w + x; if (M.face[j] > .8 || eye && !M.faceW[j] && cl[j] > .5) { m++; a += cl[j]; } } return m ? 1 - clamp((a / m - .35) / .3, 0, 1) : 1; }, p = g.P(13), q = g.P(14);
+    M.hideMouth[g.fid] = see([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], g.mouthW * .75); const ring = c => { const r = g.eyeW * .9, r0 = g.eyeW * .5; let a = 0, m = 0; for (let y = Math.max(0, c[1] - r | 0); y < Math.min(h, c[1] + r); y++) for (let x = Math.max(0, c[0] - r | 0); x < Math.min(w, c[0] + r); x++) { const d = Math.hypot(x - c[0], y - c[1]), j = y * w + x; if (d < r0 || d > r || M.faceW[j] && M.faceW[j] !== g.fid) continue; m++; a += M.faceW[j] ? cl[j] : S[j] < .25 ? 1 : cl[j]; } return m ? 1 - clamp((a / m - .5) / .25, 0, 1) : 1; };
+      let va = Math.min(see(g.eyeAc, g.eyeW * .9), ring(g.eyeAc)), vb = Math.min(see(g.eyeBc, g.eyeW * .9), ring(g.eyeBc)); { const N0 = g.P(1), dA = Math.hypot(N0[0] - g.eyeAc[0], N0[1] - g.eyeAc[1]), dB = Math.hypot(N0[0] - g.eyeBc[0], N0[1] - g.eyeBc[1]), lo = Math.min(va, vb); if (lo < .5 && (M.hideMouth[g.fid] < .5 || Math.min(dA, dB) > Math.max(dA, dB) * .72)) va = vb = lo * lo; } // miệng cũng là vải, hoặc mặt nhìn thẳng mà một mắt bị che (kính râm, AI nhận nhầm mặt) → bỏ cả hai mắt
+      M.hideEye[g.fid] = Math.min(va, vb); (M.eyeCut ||= [])[g.fid] = [[g.eyeAc, va * va, g.eyeW * 1.8], [g.eyeBc, vb * vb, g.eyeW * 1.8]]; }
   hideOn(M, { lips: M.lips, teeth: M.teeth }, 'hideMouth'); hideOn(M, { eyes: M.eyes }, 'hideEye');
 }
-function hideOn(M, L, k) { const H = M[k], F = M.faceW; for (const a of Object.values(L)) if (a) for (let j = 0; j < a.length; j++) if (a[j] && F[j]) { const v = H[F[j]]; if (v < .95) a[j] *= v * (1 - M.cloth[j]); } } // che một phần: chừa đúng chỗ là vải
+function hideOn(M, L, k) { // che một phần: chừa đúng chỗ là vải
+  const F = M.faceW, H = M[k], h = M.faceW.length / M.w;
+  if (k === 'hideEye') { for (const e of M.eyeCut || []) if (e) for (const [c, v, r] of e) if (v < .95) for (let y = Math.max(0, c[1] - r | 0); y < Math.min(h, c[1] + r); y++) for (let x = Math.max(0, c[0] - r | 0); x < Math.min(M.w, c[0] + r); x++) { const j = y * M.w + x, m = v * (1 - M.cloth[j]); if (Math.min(...e.map(q => Math.hypot(x - q[0][0], y - q[0][1]))) < Math.hypot(x - c[0], y - c[1])) continue; for (const a of Object.values(L)) if (a?.[j]) a[j] *= m; } return; } // từng mắt tính riêng, kể cả mắt nằm sát ngoài viền mặt khi quay nghiêng
+  for (const a of Object.values(L)) if (a) for (let j = 0; j < a.length; j++) if (a[j] && F[j]) { const v = H[F[j]]; if (v < .95) a[j] *= v * (1 - M.cloth[j]); }
+}
 
 // Trong khung mặt: chỗ tối hẳn so với da quanh đó (tóc vắt, gọng kính, lông mi) → 0; da (kể cả da trong bóng) → 1
 function skinLike(C, w, h, G, M, hair) {
@@ -749,7 +757,8 @@ export function process(src, C, M, p, dst, grid, V) {
   const lam = Math.max(1, FW * .0028), gAmp = sgr > 0 ? (p.skinGrain || 0) / 100 * 2.4 : 0;
   const vn = (X, Y) => { const xi = Math.floor(X), yi = Math.floor(Y), fx = X - xi, fy = Y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), H2 = (a, b) => { let t = Math.imul(a, 374761393) + Math.imul(b, 668265263) | 0; t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) & 1023) / 511.5 - 1; };
     const a = H2(xi, yi), b = H2(xi + 1, yi), c = H2(xi, yi + 1), d = H2(xi + 1, yi + 1); return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy; };
-  for (let y = 0, i = 0, j = 0; y < h; y++) { for (let x = 0; x < w; x++, i += 4, j++) {
+  const GR = gn > 0 ? grainOf(w, V) : null;
+  for (let y = 0, i = 0, j = 0; y < h; y++) { if (GR) GR.row(y); for (let x = 0; x < w; x++, i += 4, j++) {
     const k = only ? Sk[j] : 1, kt = only ? Tn[j] : 1; let r = s[i], g = s[i + 1], b = s[i + 2];
     // giảm nhiễu: độ sáng (làm mịn chỗ phẳng, giữ mép) và màu (bỏ đốm màu lấm tấm, giữ độ sáng)
     if (nl > 0) { const d = (.299 * (r - Sm[i]) + .587 * (g - Sm[i + 1]) + .114 * (b - Sm[i + 2])), sg = 4 + nl * 12, wn = nl * .9 * Math.exp(-d * d / (2 * sg * sg)); r += (Sm[i] - r) * wn; g += (Sm[i + 1] - g) * wn; b += (Sm[i + 2] - b) * wn; }
@@ -827,7 +836,7 @@ export function process(src, C, M, p, dst, grid, V) {
       b = grid[o000 + 2] * w000 + grid[o100 + 2] * w100 + grid[o010 + 2] * w010 + grid[o110 + 2] * w110 + grid[o000 + oz + 2] * w001 + grid[o100 + oz + 2] * w101 + grid[o010 + oz + 2] * w011 + grid[o110 + oz + 2] * w111;
     }
     if (VT) { const f = 1 - vg * VT[j]; r *= f; g *= f; b *= f; }
-    if (gn > 0) { let hsh = ((x + V.ox) * 374761393 + (y + V.oy) * 668265263) | 0; hsh = Math.imul(hsh ^ (hsh >>> 13), 1274126177); const nz = (((hsh ^ (hsh >>> 16)) & 1023) / 1023 - .5) * gn; r += nz; g += nz; b += nz; }
+    if (gn > 0) { const nz = GR.at(x) * gn; r += nz; g += nz; b += nz; }
     if (deep) { r = clamp(r, 0, 255); g = clamp(g, 0, 255); b = clamp(b, 0, 255); }
     D[i] = r; D[i + 1] = g; D[i + 2] = b; D[i + 3] = 255;
   } }
@@ -1039,6 +1048,15 @@ function dropIslands(A, w, h) {
   const drop = sizes.map(s => s > 0 && s < big * .004);
   if (!drop.some(Boolean)) return;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = L[((y / st) | 0) * gw + ((x / st) | 0)]; if (l && drop[l]) A[y * w + x] = 0; }
+}
+// Hạt phim: cỡ hạt theo KHUNG HÌNH (cạnh ngắn ≈ 1200 hạt) chứ không theo điểm ảnh → ảnh xem, ảnh xuất to hay nhỏ, bản in đều thấy hạt như nhau.
+// Hai lưới lệch nhau nửa ô để hạt đều, không lộ ô vuông. Tính sẵn theo hàng nên nhẹ.
+function grainOf(w, V) {
+  const R = ref(V), k = 1200 / R, amp = .95 * Math.min(1, R / 1200), rnd = (a, b) => { let t = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) | 0; t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) & 1023) / 1023 - .5; };
+  const L = [0, .5].map((o, q) => { const x0 = Math.floor(V.ox * k + o), n = Math.ceil(w * k) + 3, I = new Int32Array(w), T = new Float32Array(w); for (let x = 0; x < w; x++) { const u = (x + V.ox) * k + o, i = Math.floor(u); I[x] = i - x0; T[x] = u - i; } return { o, q, x0, n, I, T, y: null, A: new Float32Array(n), B: new Float32Array(n), M: new Float32Array(n) }; });
+  const fill = (l, a, y) => { for (let i = 0; i < l.n; i++) a[i] = rnd(l.x0 + i + l.q * 7919, y + l.q * 104729); }, [P, Q] = L;
+  return { row(y) { for (const l of L) { const v = (y + V.oy) * k + l.o, i = Math.floor(v), t = v - i; if (l.y !== i) { fill(l, l.A, i); fill(l, l.B, i + 1); l.y = i; } for (let x = 0; x < l.n; x++) l.M[x] = l.A[x] + (l.B[x] - l.A[x]) * t; } },
+    at(x) { const i = P.I[x], j = Q.I[x], a = P.M[i], b = Q.M[j]; return (a + (P.M[i + 1] - a) * P.T[x] + b + (Q.M[j + 1] - b) * Q.T[x]) * amp; } };
 }
 function refineAlpha(src, seg, V, feather, aiEdge = 1) {
   const { width: w, height: h, data: s } = src, n = w * h, R = ref(V);
