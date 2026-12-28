@@ -444,7 +444,7 @@ function findSpots(s, w, h, F, K0, naso, cov, con, oval) {
       for (let k = 0; k < q.length && !out && k < 6000; k++) { const j = q[k], x = j % W, y = j / W | 0; if (Math.hypot(x - mx, y - my) > far) { out = true; break; } for (const u of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, j - W, j + W]) if (u >= 0 && u < n && L[u] < th && !seen.has(u)) { seen.add(u); q.push(u); } }
       if (out) continue;
     }
-    const dark = lmin / (LB[j0] + 1), mole = dark < .74 && red < .13 && el < 1.7 && re < f * .016, d = re * .21 + 1, Rm = Math.ceil(d);
+    const dark = lmin / (LB[j0] + 1), mole = (dark < .74 && red < .13 || dark < .83 && red < .1 && re < f * .011 && ring < pk * .3) && el < 1.7 && re < f * .016, /* nốt ruồi nâu nhạt, nhỏ, tròn, viền gọn cũng giữ */ d = re * .21 + 1, Rm = Math.ceil(d);
     if (!mole && red < .2 && dark < .62 && re > f * .009) continue; // rất đen mà to: mắt / lỗ mũi của người đứng sát (AI không nhận ra mặt đó), không phải mụn
     for (const j of px) { const x = j % W, y = j / W | 0; for (let b = -Rm; b <= Rm; b++) for (let a = -Rm; a <= Rm; a++) { const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const dq = Math.hypot(a, b); if (dq > d + .7) continue; const u = Y * W + X, c = clamp(d + .42 - dq, 0, 1) * (K[u] > .3 ? 1 : 0); if (c > C1[u]) C1[u] = c; if (pk / clamp(LB[j0] / 150, .5, 1.1) > Math.abs(C2[u])) C2[u] = pk / clamp(LB[j0] / 150, .5, 1.1) * (mole ? -1 : 1); } }
   }
@@ -831,7 +831,7 @@ function ivoryMap(s, w, h, M, F) {
   const bl = (r) => A.map(a => blur1(blur1(a, gw, gh, r), gw, gh, r)), Bs = bl(Math.max(1, Math.round(F * .07 / st))), Bb = bl(Math.max(3, Math.round(F * .42 / st))), eps = 1e-3 * tot / n, at = (B, c) => { const k = B[3][c] + eps; return [0, 1, 2].map(v => (B[v][c] + eps * S[v]) / k); };
   // độ sáng chuẩn của da: chỗ được chiếu sáng trên khuôn mặt (không có mặt thì lấy cả vùng da)
   const Ls = [], La = []; for (let c = 0; c < n; c++) if (A[3][c] > 0) { const L = toLab(A[0][c] / A[3][c], A[1][c] / A[3][c], A[2][c] / A[3][c])[0]; La.push([L, A[3][c]]); if (A[4][c] > A[3][c] * .8) Ls.push([L, A[3][c]]); }
-  const pct = (a, p) => { a.sort((x, y) => x[0] - y[0]); let t = 0, u = 0; for (const v of a) t += v[1]; for (const v of a) if ((u += v[1]) >= t * p) return v[0]; return 70; }, Lr = pct(Ls.length > 6 ? Ls : La, .6), up = clamp((IV_L - Lr) * (Lr < 62 ? .4 : .55), -2, 7);
+  const pct = (a, p) => { a.sort((x, y) => x[0] - y[0]); let t = 0, u = 0; for (const v of a) t += v[1]; for (const v of a) if ((u += v[1]) >= t * p) return v[0]; return 70; }, Lr = pct(Ls.length > 6 ? Ls : La, .6), up = clamp((IV_L - Lr) * (Lr < 73 ? .36 : .5), -2, 5); // người da ngăm: sáng lên vừa phải, không trắng bệch
   // màu ánh sáng của cảnh: đo ở vùng trắng / xám sáng ngoài da (váy, rèm, tường). Cảnh ánh vàng thì da đích cũng vàng theo, không thì nhìn thành xám như sáp
   const wa = [], wb = []; let seen = 0; for (let y = 0, qs = Math.max(1, Math.round(Math.min(w, h) / 160)); y < h; y += qs) for (let x = 0; x < w; x += qs) { const j = y * w + x; seen++; if (T[j] > .05) continue; const a = toLab(s[j * 4], s[j * 4 + 1], s[j * 4 + 2]); if (a[0] > 70 && a[0] < 97 && Math.hypot(a[1], a[2]) < 16) { wa.push(a[1]); wb.push(a[2]); } }
   const med = a => a.sort((x, y) => x - y)[a.length >> 1] || 0, wk = clamp(wa.length / seen / .1, 0, 1) * .62, oa = clamp(med(wa) + 1, -1, 4) * wk, ob = clamp(med(wb) - 2.2, -1, 9) * wk; // trời lạnh ngả xanh: da không lạnh theo
