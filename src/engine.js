@@ -31,7 +31,7 @@ export const DEFAULTS = {
   // ánh sáng & màu
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, warm: 0, tint: 0, vibrance: 0, sat: 0,
   clarity: 0, sharp: 0, glow: 0, fade: 0, vig: 0, grain: 0,
-  tv: 2, dehaze: 0, nrL: 0, nrC: 0, // khử mờ sương, giảm nhiễu (độ sáng / màu)
+  tv: 3, dehaze: 0, nrL: 0, nrC: 0, // khử mờ sương, giảm nhiễu (độ sáng / màu)
   stHue: 0, stSat: 0, stLig: 0, // tông da đồng đều (kiểu Skin Tone của Capture One)
   lvB: 0, lvW: 0, lvG: 0, lvOB: 0, lvOW: 0, // Levels: đen vào, trắng vào, trung tính (gamma), đen ra, trắng ra
   curves: { rgb: curve0(), r: curve0(), g: curve0(), b: curve0(), l: curve0() }, // l: đường cong độ sáng (giữ màu)
@@ -671,9 +671,11 @@ export function ceWeight(c, h, s, l) {
   return t * t * (3 - 2 * t) * clamp((s - .04) / .1, 0, 1) * clamp(l / .06, 0, 1) * clamp((1 - l) / .04, 0, 1);
 }
 export { rgb2hsl };
+// đổi độ sáng của một màu: nhẹ dần ở chỗ rất tối / rất sáng → không bết đen, không cháy, không nổi nhiễu trong bóng tối
+const endSoft = (l, d) => d < 0 ? Math.min(1, 2 * l) : Math.min(1, 2 * (1 - l)) * Math.min(1, l / .2);
 const GN = 33, gridCache = new Map();
 export function colorGrid(p, cubes) {
-  const nw = (p.tv || 1) >= 2, key = nw + JSON.stringify(COLOR_KEYS.map(k => p[k])); // tv: phiên bản công thức sáng tối. Ảnh đã chỉnh từ bản cũ (tv 1) giữ nguyên màu
+  const nw = (p.tv || 1) >= 2, n3 = (p.tv || 1) >= 3, key = nw + '' + n3 + JSON.stringify(COLOR_KEYS.map(k => p[k])); // tv: phiên bản công thức sáng tối. Ảnh đã chỉnh từ bản cũ (tv 1) giữ nguyên màu
   if (gridCache.has(key)) return gridCache.get(key);
   const cv = p.curves, Ll = cv.l && !isIdent(cv.l) ? curveLUT(cv.l) : null, ceL = (p.ce || []).filter(c => c.dh || c.ds || c.dl), Lrgb = isIdent(cv.rgb) ? null : curveLUT(cv.rgb), Lr = isIdent(cv.r) ? null : curveLUT(cv.r), Lg = isIdent(cv.g) ? null : curveLUT(cv.g), Lb = isIdent(cv.b) ? null : curveLUT(cv.b);
   const hslOn = HSL_BANDS.some(([k]) => p.hsl[k].some(v => v)), G = p.grade, gr = G.shS || G.hiS || G.mdS || G.maS || G.shL || G.mdL || G.hiL;
@@ -707,14 +709,14 @@ export function colorGrid(p, cubes) {
       if (hslOn && s > .02) {
         let dh = 0, ds = 0, dl = 0;
         for (const [k, , c] of HSL_BANDS) { let d = Math.abs(h - c); d = Math.min(d, 360 - d); const w = Math.max(0, 1 - d / 45); if (!w) continue; const v = p.hsl[k]; dh += v[0] * w; ds += v[1] * w; dl += v[2] * w; }
-        h += dh * .3; s = clamp(s * (1 + ds / 100), 0, 1); l = clamp(l + dl / 100 * .25 * Math.min(1, s * 3), 0, 1);
+        h += dh * .3; s = clamp(s * (1 + ds / 100), 0, 1); l = clamp(l + dl / 100 * .25 * Math.min(1, s * 3) * (n3 ? endSoft(l, dl) : 1), 0, 1);
       }
       // chỉnh màu nâng cao: từng màu đã hút trên ảnh, độ rộng & độ mềm tùy chỉnh
-      for (const c of ceL) { const w = ceWeight(c, h, s, l); if (w <= 0) continue; h = (h + (c.dh || 0) * .6 * w + 360) % 360; s = clamp(s * (1 + (c.ds || 0) / 100 * w), 0, 1); l = clamp(l + (c.dl || 0) / 100 * .3 * w * Math.min(1, s * 3), 0, 1); }
+      for (const c of ceL) { const w = ceWeight(c, h, s, l); if (w <= 0) continue; h = (h + (c.dh || 0) * .6 * w + 360) % 360; s = clamp(s * (1 + (c.ds || 0) / 100 * w), 0, 1); l = clamp(l + (c.dl || 0) / 100 * .3 * w * Math.min(1, s * 3) * (n3 ? endSoft(l, c.dl) : 1), 0, 1); }
       // tông da đồng đều: kéo các màu da (cam – hồng – vàng) về gần một màu da chuẩn → da đều màu, hết loang vàng / đỏ
       if (stOn && s > .05) { let d = h - 25; d = ((d + 540) % 360) - 180; const w = Math.max(0, 1 - Math.abs(d) / 38) * clamp((s - .05) / .12, 0, 1) * clamp(l / .15, 0, 1) * clamp((.97 - l) / .12, 0, 1);
         if (w > 0) { h -= d * stU[0] * w * .85; s += (.42 - s) * stU[1] * w * .8; l += (.63 - l) * stU[2] * w * .45; h = (h + 360) % 360; s = clamp(s, 0, 1); l = clamp(l, 0, 1); } }
-      if (vib) s = clamp(s + vib * (vib > 0 ? (1 - s) * s * 1.2 : s * .8), 0, 1);
+      if (vib) s = clamp(s + vib * (vib > 0 ? (1 - s) * s * 1.2 * (n3 ? 1 - .6 * Math.max(0, 1 - Math.abs(((h - 25 + 540) % 360) - 180) / 35) : 1) : s * .8), 0, 1); // tăng độ rực thì chừa màu da
       s = clamp(s * sat, 0, 1);
       [r, g, b] = hsl2rgb(h, s, l);
     }
@@ -1075,12 +1077,12 @@ function refineAlpha(src, seg, V, feather, aiEdge = 1) {
   for (let j = 0; j < n; j++) { II[j] = I[j] * I[j]; IP[j] = I[j] * P[j]; }
   const cII = blur1(II, w, h, r), cIP = blur1(IP, w, h, r), A = new Float32Array(n), Bq = new Float32Array(n);
   for (let j = 0; j < n; j++) { const v = cII[j] - mI[j] * mI[j], c = cIP[j] - mI[j] * mP[j]; A[j] = c / (v + eps); Bq[j] = mP[j] - A[j] * mI[j]; }
-  const mA = blur1(A, w, h, r), mB = blur1(Bq, w, h, r), band = blur1(P, w, h, r * 3), out = new Uint8Array(n);
+  const mA = blur1(A, w, h, r), mB = blur1(Bq, w, h, r), band = blur1(P, w, h, r * 3), out = new Uint8Array(n), U = busyBack(src, P, w, h, R);
   for (let j = 0; j < n; j++) {
     const q = Math.min(1, Math.max(0, mA[j] * I[j] + mB[j])), bd = band[j];
     // trọng số dải viền: 0 ở lõi người/nền chắc chắn, 1 ở vùng viền tóc
     const t = bd <= .005 || bd >= .995 ? 0 : 1;
-    out[j] = (P[j] + (q - P[j]) * t) * 255;
+    out[j] = (P[j] + (q - P[j]) * (q > P[j] ? t * (1 - clamp((U[j] - .1) / .15, 0, 1)) : t)) * 255;
   }
   // Bỏ "quầng nền": điểm viền nào có màu gần giống nền cũ xung quanh thì là nền (α → 0); sợi tóc khác màu nền thì giữ
   const [Wb, C] = oldBackground(src, out, w, h, R), CP = 26, CF = 22;
@@ -1092,7 +1094,7 @@ function refineAlpha(src, seg, V, feather, aiEdge = 1) {
   }
   // Chốt 2 đầu: ≥ 94% là người → đặc 100%, ≤ 3% là nền → trong suốt 100%; chỉ dải viền thật mới trong suốt từng phần
   for (let j = 0; j < n; j++) { const v = out[j] / 255; out[j] = v >= .94 ? 255 : v <= .03 ? 0 : (v - .03) / .91 * 255; }
-  if (aiEdge) colorMatte(out, src, w, h, R, P); // AI tính lại viền theo màu (sợi tóc, mép voan)
+  if (aiEdge) colorMatte(out, src, w, h, R, P, U); // AI tính lại viền theo màu (sợi tóc, mép voan)
   dropIslands(out, w, h);
   // "Làm mềm viền": trộn nhẹ với bản làm mờ
   if (feather > 0) { const f = feather / 100, F32 = new Float32Array(n); for (let j = 0; j < n; j++) F32[j] = out[j]; const bl = blur1(F32, w, h, Math.max(1, Math.round(R / 500))); for (let j = 0; j < n; j++) out[j] = out[j] + (bl[j] - out[j]) * f; }
@@ -1119,7 +1121,16 @@ function fgEstimate(img, A, w, h, R) {
 }
 // Alpha matting theo màu: mỗi điểm là hỗn hợp I = α·F + (1−α)·B (F = màu vật thể, B = màu nền) → α = (I−B)·(F−B) / |F−B|².
 // Chỉ tính ở dải viền (tóc, mép áo) nơi AI không chắc; tách được cả sợi tóc mảnh mà mặt nạ AI bỏ sót.
-function colorMatte(A, src, w, h, R, P0) {
+// Nền quanh mỗi điểm lốm đốm tới mức nào so với chênh lệch người / nền (cành lá, song cửa, hoa): 0 = nền phẳng, tin màu; càng lớn nền càng có mẩu giống màu tóc,
+// không được tự thêm "tóc" theo màu mà theo mặt nạ AI. Tính theo mặt nạ AI (P) vì vùng tách đang tính có thể đã dính mẩu nền.
+function busyBack(src, P, w, h, R) {
+  const n = w * h, s = src.data, l0 = new Float32Array(n), l1 = new Float32Array(n), l2 = new Float32Array(n), f0 = new Float32Array(n), f1 = new Float32Array(n);
+  for (let j = 0, i = 0; j < n; j++, i += 4) { const l = .299 * s[i] + .587 * s[i + 1] + .114 * s[i + 2]; if (P[j] < .03) { l0[j] = 1; l1[j] = l; l2[j] = l * l; } else if (P[j] > .97) { f0[j] = 1; f1[j] = l; } }
+  const r = Math.max(6, Math.round(R / 40)), S0 = blur1(l0, w, h, r), S1 = blur1(l1, w, h, r), S2 = blur1(l2, w, h, r), F0 = blur1(f0, w, h, r), F1 = blur1(f1, w, h, r), U = new Float32Array(n);
+  for (let j = 0; j < n; j++) if (S0[j] > .02 && F0[j] > .005) { const m = S1[j] / S0[j], sd = Math.sqrt(Math.max(0, S2[j] / S0[j] - m * m)); U[j] = Math.min(1, sd / (Math.abs(F1[j] / F0[j] - m) + 1)); }
+  return U;
+}
+function colorMatte(A, src, w, h, R, P0, U) {
   const n = w * h, s = src.data, Af = new Float32Array(n); for (let j = 0; j < n; j++) Af[j] = A[j] / 255;
   const band = blur1(Af, w, h, Math.max(3, Math.round(R / 80))), [Wb, Cb] = bgEstimate(src, A, w, h, R), [Wf, Cf] = fgEstimate(src, A, w, h, R);
   for (let j = 0, i = 0; j < n; j++, i += 4) {
@@ -1131,6 +1142,7 @@ function colorMatte(A, src, w, h, R, P0) {
     { const sp = s[i] + s[i + 1] + s[i + 2] + 1, sb = b0 + b1 + b2 + 1, sf = f0 + f1 + f2 + 1, dcB = Math.hypot(s[i] / sp - b0 / sb, s[i + 1] / sp - b1 / sb, s[i + 2] / sp - b2 / sb), dcF = Math.hypot(s[i] / sp - f0 / sf, s[i + 1] / sp - f1 / sf, s[i + 2] / sp - f2 / sf);
       if (dcB * 420 < 20 && dcF > dcB * 1.4) al *= Math.max(0, dcB * 420 / 20) ** 3; }
     const conf = Math.min(1, (Math.sqrt(dd) - 30) / 60) * Math.min(1, Math.min(bd, 1 - bd) * 8 + .25), a = Af[j];
+    if (U && U[j]) { const lo = Math.min(al, P0[j]); al = lo + (al - lo) * clamp((al / U[j] - 1.6) / 1.2, 0, 1); } // màu chỉ lệch cỡ độ lốm đốm sẵn có của nền → vẫn là nền; lệch hẳn mới là tóc
     // giữ lõi người: không hạ α của điểm đã gần như chắc chắn là người trừ khi màu rất giống nền
     let v = a + (al - a) * conf; if (P0 && P0[j] >= .9) v = Math.max(v, a); // AI chắc chắn là người/vật → chỉ được thêm, không khoét
     A[j] = Math.max(0, Math.min(255, (a > .9 && al > .6 ? Math.max(a, v) : v) * 255));
@@ -1141,6 +1153,22 @@ function oldBackground(img, A, w, h, R) {
   for (let j = 0, i = 0; j < n; j++, i += 4) { const b = (255 - A[j]) / 255, q = b * b * b; wgt[j] = q; ch[0][j] = d[i] * q; ch[1][j] = d[i + 1] * q; ch[2][j] = d[i + 2] * q; }
   const W = blur1(wgt, w, h, r), C = ch.map(c => blur1(c, w, h, r));
   return [W, C];
+}
+// Làm mờ nền phía sau người: chỉ lấy màu của NỀN (bỏ hẳn điểm thuộc người) nên áo trắng, mũ màu không toả quầng ra xung quanh.
+// Tính trên lưới thu nhỏ (ô f điểm, canh theo cả ảnh để các mảnh khi xuất khớp nhau) rồi phóng mượt trở lại → nhanh, dùng được cho ảnh 16-bit.
+function blurBehind(s, A, w, h, sg, V, deep) {
+  const f = Math.max(1, Math.floor(sg / 3)), px = V.ox % f, py = V.oy % f, gw = Math.ceil((w + px) / f), gh = Math.ceil((h + py) / f), n = gw * gh, W = new Float32Array(n), ch = [new Float32Array(n), new Float32Array(n), new Float32Array(n)], N = new Float32Array(n);
+  for (let y = 0, j = 0, i = 0; y < h; y++) { const g0 = (((y + py) / f) | 0) * gw; for (let x = 0; x < w; x++, j++, i += 4) { const g = g0 + (((x + px) / f) | 0), a = 1 - A[j] / 255, q = a * a * a + 1e-5; W[g] += q; N[g]++; ch[0][g] += s[i] * q; ch[1][g] += s[i + 1] * q; ch[2][g] += s[i + 2] * q; } }
+  // ô sát người còn dính chút màu áo, tóc → giảm trọng số theo ô ít nền nhất ở cạnh
+  const O = new Float32Array(n); for (let g = 0; g < n; g++) O[g] = W[g] / Math.max(1, N[g]);
+  for (let y = 0, g = 0; y < gh; y++) for (let x = 0; x < gw; x++, g++) { let m = 1; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v; if (X >= 0 && Y >= 0 && X < gw && Y < gh) m = Math.min(m, O[Y * gw + X]); } const k = (m + 1e-4) / Math.max(1, N[g]); W[g] *= k; for (const c of ch) c[g] *= k; }
+  const t = sg / f, r = Math.max(1, Math.round((Math.sqrt(1 + 4 * t * t) - 1) / 2)), B = a => blur1(blur1(blur1(a, gw, gh, r), gw, gh, r), gw, gh, r), Wb = B(W), C = ch.map(B);
+  for (let g = 0; g < n; g++) { const k = 1 / Math.max(1e-12, Wb[g]); C[0][g] *= k; C[1][g] *= k; C[2][g] *= k; }
+  const out = deep ? new Float16Array(w * h * 4) : new Uint8ClampedArray(w * h * 4);
+  for (let y = 0, i = 0; y < h; y++) { const v = clamp((y + py + .5) / f - .5, 0, gh - 1), y0 = Math.min(gh - 1, v | 0), y1 = Math.min(gh - 1, y0 + 1), ty = v - y0;
+    for (let x = 0; x < w; x++, i += 4) { const u = clamp((x + px + .5) / f - .5, 0, gw - 1), x0 = u | 0, x1 = Math.min(gw - 1, x0 + 1), tx = u - x0, a = y0 * gw + x0, b = y0 * gw + x1, c = y1 * gw + x0, d = y1 * gw + x1;
+      for (let k = 0; k < 3; k++) { const m = C[k], p = m[a] + (m[b] - m[a]) * tx, q = m[c] + (m[d] - m[c]) * tx; out[i + k] = p + (q - p) * ty; } out[i + 3] = 255; } }
+  return out;
 }
 export function composite(dst, seg, p, bgImg, cc, src, V, obj, fast) {
   if (p.bgmode === 'none' || !seg) return;
@@ -1154,14 +1182,12 @@ export function composite(dst, seg, p, bgImg, cc, src, V, obj, fast) {
   }
   const bk = [p.bgmode, p.bgcolor, p.bgblur, w, h, p.bgmode === 'image' ? bgImg : '', p.bgmode === 'blur' ? src : '', V.W, V.H, V.ox, V.oy];
   const sg = Math.max(1, p.bgblur / 100 * R * .03);
-  if (!cc.bk || cc.bk.some((v, i) => v !== bk[i])) if (p.bgmode === 'blur' && isDeep(D)) { // 16-bit: tự làm mờ (bộ lọc mờ của trình duyệt treo với ảnh 16-bit cỡ lớn)
-    const r = Math.max(1, Math.round((Math.sqrt(1 + 3 * sg * sg) - 1) / 2)), f = isDeep(src.data) ? src.data : Float16Array.from(src.data);
-    cc.G = blur(blur(f, w, h, r), w, h, r); cc.bk = bk;
+  if (p.bgmode === 'blur') bk.push(A);
+  if (!cc.bk || cc.bk.length !== bk.length || cc.bk.some((v, i) => v !== bk[i])) if (p.bgmode === 'blur') { cc.G = blurBehind(src.data, A, w, h, sg, V, isDeep(D)); cc.bk = bk;
   } else {
     const deep = isDeep(D), bc = mkCanvas(w, h), bx = ctx2(bc, deep);
     if (p.bgmode === 'color') { bx.fillStyle = p.bgcolor; bx.fillRect(0, 0, w, h); }
     else if (p.bgmode === 'image' && bgImg) { const s = Math.max(V.W / bgImg.width, V.H / bgImg.height); bx.drawImage(bgImg, (V.W - bgImg.width * s) / 2 - V.ox, (V.H - bgImg.height * s) / 2 - V.oy, bgImg.width * s, bgImg.height * s); }
-    else { const tc = mkCanvas(w, h); ctx2(tc, deep).putImageData(deep ? toF16(src) : src, 0, 0); bx.filter = `blur(${sg.toFixed(1)}px)`; bx.drawImage(tc, 0, 0); }
     cc.G = deep ? getDeep(bx, w, h) : bx.getImageData(0, 0, w, h).data; cc.bk = bk;
   }
   const dc = (p.edge?.decon ?? 100) / 100;
@@ -1172,8 +1198,9 @@ export function composite(dst, seg, p, bgImg, cc, src, V, obj, fast) {
   for (let i = 0, j = 0; j < A.length; i += 4, j++) {
     const a8 = A[j]; if (a8 === 255) continue; const a = a8 / 255, b = 1 - a;
     if (a8 === 0 || Wb[j] < 1e-4) { D[i] = D[i] * a + G[i] * b; D[i + 1] = D[i + 1] * a + G[i + 1] * b; D[i + 2] = D[i + 2] * a + G[i + 2] * b; continue; }
-    // viền: thay phần nền cũ lẫn trong điểm ảnh bằng nền mới (không còn quầng màu nền cũ quanh tóc)
-    for (let k = 0; k < 3; k++) { const old = C[k][j] / Wb[j], plain = D[i + k] * a + G[i + k] * b, deco = D[i + k] + b * (G[i + k] - old); D[i + k] = Math.min(255, Math.max(0, plain + (deco - plain) * dc)); }
+    // viền: thay phần nền cũ lẫn trong điểm ảnh bằng nền mới (không còn quầng màu nền cũ quanh tóc). Phần của người không thể vượt quá độ đặc α,
+    // nên chỗ gần trong suốt không giữ lại vệt lá, song cửa của nền cũ
+    for (let k = 0; k < 3; k++) { const old = C[k][j] / Wb[j], plain = D[i + k] * a + G[i + k] * b, deco = Math.min(255 * a, Math.max(0, D[i + k] - b * old)) + b * G[i + k]; D[i + k] = Math.min(255, Math.max(0, plain + (deco - plain) * dc)); }
   }
 }
 

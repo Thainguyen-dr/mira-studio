@@ -153,7 +153,7 @@ document.querySelectorAll('.sec>h4').forEach(h => h.addEventListener('click', e 
 const images = []; let cur = -1, tool = 'move', showOrig = false, split = false, splitX = .5, showMarks = false, bgImg = null, clip = null, group = 0, hslBand = 0, curveCh = 'rgb';
 let cubes = {}, userPresets = store.get('mira.presets', []);
 // tv = phiên bản công thức sáng tối (xem engine.js). Thông số lưu từ bản cũ chưa có tv: nếu có dùng phần bị đổi công thức thì đánh dấu 1 để giữ nguyên màu cũ
-const litOld = p => p.exposure > 0 || p.contrast > 0 || p.highlights < 0, tvOld = p => { if (p && p.tv == null && (litOld(p) || p.lut)) p.tv = 1; return p; };
+const TV = E.DEFAULTS.tv, litOld = p => p.exposure > 0 || p.contrast > 0 || p.highlights < 0 || p.vibrance > 0 || Object.values(p.hsl || {}).some(v => v[2]) || (p.ce || []).some(c => c.dl), tvOld = p => { if (p && p.tv == null && (litOld(p) || p.lut)) p.tv = 1; return p; };
 userPresets.forEach(u => tvOld(u.params));
 const im = () => images[cur];
 const env = () => ({ bgImg, cubes, lmasks: im()?.lmask });
@@ -204,7 +204,7 @@ function autoLabel(a, x) {
   if (k === 'mask') { const m = x.params.mask.at(-1); return m?.poly ? (m.m === 'glass' ? 'Vật liệu trong suốt' : 'Quét chọn') : m?.m === 'glass' ? 'Vật liệu trong suốt' : m?.m === 'refine' ? 'Tinh chỉnh viền' : 'Sửa vùng (cọ)'; }
   return KEY_LABEL[k] || ALL_ROWS.find(r => r[0] === k)?.[1] || 'Thao tác';
 }
-function commit(x = im(), label) { if (!x) return; { const p = x.params; if (p.tv === 1 && !litOld(p) && !p.lut) p.tv = 2; } sesSoon(); const prev = x.hist[x.hi]; x.hist.length = x.hi + 1; x.hist.push(snap(x, label || autoLabel(prev, x))); if (x.hist.length > 100) x.hist.shift(); x.hi = x.hist.length - 1; histUI(); stripSoon(x); if (batch) batchUI(); }
+function commit(x = im(), label) { if (!x) return; { const p = x.params; if (p.tv < TV && !litOld(p) && !p.lut) p.tv = TV; } sesSoon(); const prev = x.hist[x.hi]; x.hist.length = x.hi + 1; x.hist.push(snap(x, label || autoLabel(prev, x))); if (x.hist.length > 100) x.hist.shift(); x.hi = x.hist.length - 1; histUI(); stripSoon(x); if (batch) batchUI(); }
 function jumpHist(i) { const x = im(); if (!x || i < 0 || i >= x.hist.length || i === x.hi) return; x.hi = i; restore(x, x.hist[i]); histUI(); }
 function restore(x, s) { sesSoon(); queueMicrotask(() => x.raw && rawSoon(x)); const opsChanged = s.ops.length !== x.ops.length || s.ops.some((o, i) => o !== x.ops[i]); x.params = clone(s.p); x.ops = s.ops.slice(); if (opsChanged) { rebuildPrev(x); x.hiCanvas = null; x.opsVer = (x.opsVer || 0) + 1; } loadParams(); invalidateHi(); req(); stripSoon(x); if (batch) queueMicrotask(batchUI); }
 function gselUndo(x) { const G = x.gsel; G.items = G.hist.pop().items; gselBuild(x); if (!G.n && !G.hist.length) x.gsel = null; gtaskUI(); req(); }
@@ -558,7 +558,7 @@ document.querySelectorAll('#lutgrp button').forEach(b => b.onclick = () => { lut
 $('luts').addEventListener('click', e => {
   const b = e.target.closest('.tile'); if (!b) return; const id = b.dataset.lut;
   if (e.target.classList.contains('x')) { delete cubes[id]; store.set('mira.cubes', store.get('mira.cubes', []).filter(c => c.id !== id)); images.forEach(x => { if (cp(x).lut === id) cp(x).lut = ''; }); renderTiles(); req(); return; }
-  const x = im(); if (!x) return; if (!litOld(cp(x))) cp(x).tv = 2; cp(x).lut = id; if (id && !cp(x).lutAmt) cp(x).lutAmt = 100;
+  const x = im(); if (!x) return; if (!litOld(cp(x))) cp(x).tv = TV; cp(x).lut = id; if (id && !cp(x).lutAmt) cp(x).lutAmt = 100;
   const n = syncLut(x, true); loadParams(); invalidateHi(); req(); if (n > 1) toast(`Đã áp LUT cho ${n} ảnh`);
 });
 // ---- Áp hàng loạt: LUT, Preset, Style, Tự động làm đẹp dùng chung 1 lựa chọn “áp cho ảnh nào” ----
