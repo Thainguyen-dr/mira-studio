@@ -2,7 +2,7 @@
 import * as E from './engine.js';
 import { loadAI, analyze } from './ai.js';
 import { loadSelect, selectAt } from './ai-select.js';
-import { samOK, samPrep, samAsk, samCrop, samMulti, samDrop, probCanvas, maskStats, autoSubject, pruneMatte } from './sam.js';
+import { samOK, samPrep, samNeed, samAsk, samCrop, samMulti, samDrop, probCanvas, maskStats, autoSubject, pruneMatte } from './sam.js';
 import * as O from './objsel.js';
 import { startI18n, setLang, LANGS, t, getLang } from './i18n.js';
 
@@ -227,6 +227,29 @@ async function decode(f) {
   try { return { bmp: await createImageBitmap(f, { imageOrientation: 'from-image' }), file: f, raw: f.raw }; }
   catch (err) { const p = window.native?.pathFor(f); if (!p) throw err; if (/\.(arw|srf|sr2|cr[23w]|nef|nrw|raf|dng|orf|rw[2l]|pef|srw|3fr|fff|iiq|erf|mos|mrw|x3f)$/i.test(p)) status('Đang rửa ảnh RAW ' + f.name + '…'); const r = await window.native.readImage(p); status(''); if (r.note) toast(r.note); const blob = new Blob([r.data], { type: r.type }); return { bmp: await createImageBitmap(blob, { imageOrientation: 'from-image' }), file: blob, raw: r.raw }; }
 }
+// ---- Tiết kiệm bộ nhớ khi mở cả buổi chụp ----
+// Chỉ giữ điểm ảnh, mặt nạ, bản vẽ của ảnh đang xem, các ảnh kế bên và vài ảnh vừa dùng (mỗi ảnh ~25 MB). Ảnh khác cất đi, cần tới thì needO(x) đọc lại từ tệp, ra đúng y như lúc mở.
+const KEEPN = 14; let oTick = 0, trimT = 0;
+const heavy = x => !!x.orig.data, whole1 = x => heavy(x) && !x.ai?.matte?.gone;
+async function needO(x) {
+  x.oT = ++oTick; if (whole1(x)) return x;
+  return x.oP ??= (async () => {
+    if (!heavy(x)) { const bmp = await createImageBitmap(x.oSrc, { imageOrientation: 'from-image' }), { width: w, height: h } = x.orig, c = mkC(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close(); if (!heavy(x)) x.orig = g.getImageData(0, 0, w, h); }
+    const m = x.ai?.matte; if (m?.gone) { const bmp = await createImageBitmap(m.png), c = mkC(m.width, m.height); c.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0); bmp.close(); c.png = m.png; if (x.ai?.matte === m) x.ai.matte = c; }
+    return x; })().finally(() => { x.oP = null; trimSoon(); });
+}
+samNeed(needO);
+async function stash(x) { // cất: mặt nạ nén không mất nét, điểm ảnh bỏ hẳn (có sẵn trong tệp)
+  const m = x.ai?.matte, t = x.oT; if (m && !m.gone && !m.png) m.png = await new Promise(r => m.toBlob(r, 'image/png'));
+  if (x.oT !== t || !canStash(x) || (m && x.ai?.matte !== m)) return; // vừa được dùng lại trong lúc nén
+  if (m && m.png) x.ai.matte = { gone: true, width: m.width, height: m.height, png: m.png };
+  x.orig = { width: x.orig.width, height: x.orig.height }; x.prev = null; x.cache = {}; x.draft = null; x.hiCanvas = null; x.sjS = x.sjC = x.sjO = null; x.objMap = null; x.shot?.close?.(); x.shot = null;
+  if (x.aiW) { x.aiW.v.seg?.close(); x.aiW.v.matte?.close(); Object.values(x.aiW.v.obj || {}).forEach(b => b.close()); x.aiW = null; }
+}
+const canStash = x => { const i = images.indexOf(x); return i >= 0 && x.oSrc && heavy(x) && x.aiState !== 'run' && !x.oP && !(x.oHold > 0) && !x.objMap?.job && Math.abs(i - cur) > 4 && !cgOn; };
+function trimSoon() { if (!trimT) trimT = setTimeout(async () => { trimT = 0; const L = images.filter(canStash).sort((a, b) => (b.oT || 0) - (a.oT || 0)).slice(KEEPN - 9); for (const x of L) await stash(x); }, 400); }
+const nearO = i => { for (const j of [i + 1, i - 1, i + 2, i - 2, i + 3]) if (images[j] && !whole1(images[j])) needO(images[j]).catch(() => {}); };
+async function holdO(x, go) { x.oHold = (x.oHold || 0) + 1; try { await needO(x); return await go(); } finally { x.oHold--; trimSoon(); } }
 async function importFiles(files, opt = {}) {
   const list = [...files].filter(f => f.type.startsWith('image/') || IMG_RE.test(f.name));
   if (!list.length) return toast('Không có tệp ảnh nào. Hỗ trợ JPG, PNG, HEIC, WEBP, TIFF và RAW (ARW, CR3, NEF, RAF, DNG…).');
@@ -238,12 +261,12 @@ async function importFiles(files, opt = {}) {
       x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h);
       const t = Object.assign(document.createElement('canvas'), { width: 152, height: 200 }), tx = t.getContext('2d'), ts = Math.max(152 / w, 200 / h);
       tx.drawImage(c, (152 - w * ts) / 2, (200 - h * ts) / 2, w * ts, h * ts);
-      const item = { src: f0.src || window.native?.pathFor?.(f0) || null, file: f, name: f0.name, fw: bmp.width, fh: bmp.height, orig: x.getImageData(0, 0, w, h), prev: null, ops: [], ai: null, aiState: 'wait', params: newParams(), cache: {}, thumb: t.toDataURL('image/jpeg', .8), sel: false, hist: [], hi: 0 };
+      const item = { src: f0.src || window.native?.pathFor?.(f0) || null, file: f, oSrc: f, name: f0.name, fw: bmp.width, fh: bmp.height, orig: x.getImageData(0, 0, w, h), prev: null, ops: [], ai: null, aiState: 'wait', params: newParams(), cache: {}, thumb: t.toDataURL('image/jpeg', .8), sel: false, hist: [], hi: 0 };
       if (opt.layerOf) { item.layerOf = opt.layerOf; item.params.bgmode = 'transparent'; }
       if (raw) { item.raw = raw; item.rawPK = rawKey(item); item.rawFK = ''; /* bản lúc mở là bản nhẹ để xem; phóng to / xuất sẽ rửa bản đủ màu */ }
       let rs = opt.restore; if (!rs && item.src) { const k = sesMiss.findIndex(m => m.src === item.src); if (k >= 0) { rs = sesMiss.splice(k, 1)[0]; delete rs.missAt; toast(`Đã lấy lại phần chỉnh sửa trước đây của “${item.name}”`); } }
       if (rs) await sesApply(item, rs);
-      item.hist = [snap(item, rs ? 'Khôi phục phiên làm việc' : 'Mở ảnh')]; images.push(item); bmp.close();
+      item.hist = [snap(item, rs ? 'Khôi phục phiên làm việc' : 'Mở ảnh')]; images.push(item); bmp.close(); trimSoon();
     } catch (err) { console.error(err); toast('Không đọc được ' + f0.name); }
     await new Promise(r => setTimeout(r, 0));
   }
@@ -278,7 +301,7 @@ function looksPerson(ai) {
 // Kiểm lại vùng người bằng AI thứ hai (xem pruneMatte): chạy ngầm 1 lần cho ảnh đang xem, và bắt buộc trước khi xuất ảnh có đổi nền
 function fixMatte(x) {
   const ai = x.ai; if (!ai?.matte || x.layerOf || !samOK() || !(ai.faces.length || ai.who)) return Promise.resolve();
-  return ai.mfP ??= pruneMatte(x, ai.matte, ai.faces).then(m => {
+  return ai.mfP ??= holdO(x, () => pruneMatte(x, ai.matte, ai.faces)).then(m => {
     if (!m || x.ai !== ai || !images.includes(x)) return; ai.matte = m; x.matV = (x.matV || 0) + 1; x.cache = {}; x.draft = null;
     if (x === im()) { invalidateHi(); subjList(); req(); } if (x.params.bgmode !== 'none') stripSoon(x);
   }).catch(e => { ai.mfP = null; console.warn('fixMatte', e.message); });
@@ -286,12 +309,12 @@ function fixMatte(x) {
 async function analyzeOne(x) {
   if (x.ai) return x.ai;
   x.aiState = 'run'; renderList(); if (x === im()) refreshAI();
-  try { const ai = await analyze(x.orig); ai.faces.sort((a, b) => a[4].x - b[4].x); if (aiNative) { try { ai.matte = await matteFor(x.orig, ai.seg); } catch (e) { console.error('MODNet', e); } }
+  try { await needO(x); const ai = await analyze(x.orig); ai.faces.sort((a, b) => a[4].x - b[4].x); if (aiNative) { try { ai.matte = await matteFor(x.orig, ai.seg); } catch (e) { console.error('MODNet', e); } }
     if (x.layerOf) ai.matte = alphaMatte(x.orig); // lớp tách từ ⌘J: vùng giữ lại = phần không trong suốt
-    else if (ai.matte && samOK() && !ai.faces.length && !(ai.who = looksPerson(ai))) { try { const m = await autoSubject(x, ai.matte); if (m) { ai.matte0 = ai.matte; ai.matte = m; ai.samKeep = m.samKeep; } } catch (e) { console.error('SAM', e); } }
+    else if (ai.matte && samOK() && !ai.faces.length && !(ai.who = looksPerson(ai))) { try { const m = await autoSubject(x, ai.matte); if (m) { ai.matte = m; ai.samKeep = m.samKeep; } } catch (e) { console.error('SAM', e); } }
     if (x.objR) { ai.obj = { ...(ai.obj || {}), ...x.objR }; x.objR = null; } x.ai = ai; x.aiState = 'done'; if (samOK() && x === im()) samPrep(x).then(() => fixMatte(x)).catch(() => {}); }
   catch (err) { console.error(err); x.ai = { faces: [], seg: null }; x.aiState = 'error'; toast('AI không phân tích được ảnh ' + x.name); }
-  x.cache = {}; x.draft = null; renderList();
+  x.cache = {}; x.draft = null; renderList(); trimSoon();
   stripSoon(x); if (x === im()) { refreshAI(); invalidateHi(); thumbsSoon(); faceChips(); subjList(); statusLine(); req(); }
   return x.ai;
 }
@@ -392,8 +415,10 @@ async function sesRestore() {
     toast(`Đã mở lại phiên làm việc: ${images.length} ảnh${miss ? ` · ${miss} ảnh chưa đọc được (ổ cứng chưa cắm?), phần chỉnh vẫn được giữ` : ''}`);
   } catch (err) { console.warn('restore', err); status(''); }
 }
-let samT = 0;
+let samT = 0, selWant = null;
 function select(i) {
+  const nx = images[i]; selWant = nx; if (nx && !whole1(nx)) { needO(nx).then(() => { const k = images.indexOf(nx); if (selWant === nx && k >= 0) select(k); }).catch(e => { console.error('mở lại ảnh', e); toast('Không đọc lại được ảnh ' + nx.name); }); return; } // ảnh đang cất → đọc lại (~0,1 giây) rồi mới chuyển
+  if (nx) { nx.oT = ++oTick; nearO(i); trimSoon(); }
   const old = im(); if (old && old !== images[i]) { old.prev = null; old.cache = {}; old.draft = null; old.hiCanvas = null; old.sjS = old.sjC = old.sjO = null; }
   cur = i; selFace = -1; layerSel = -1; objHide(); const x = im(); if (tool === 'subject' && samOK() && x?.orig) objMap(x);
   if (!x.prev) rebuildPrev(x); if (x.raw && rawKey(x) !== x.rawPK) rawSoon(x);
@@ -406,7 +431,7 @@ function select(i) {
   clearTimeout(samT); if (samOK() && x.ai && !x.samP) samT = setTimeout(() => { if (x === im()) samPrep(x).then(() => fixMatte(x)).catch(() => {}); }, 700); // dừng lại ở ảnh này thì đọc sẵn vật thể
   $('list').children[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
-function rebuildPrev(x) { x.prev = cloneID(x.orig); for (const op of x.ops) applyOp(x.prev, op); x.cache = {}; x.draft = null; }
+function rebuildPrev(x) { if (!heavy(x)) { x.prev = null; x.cache = {}; x.draft = null; return; } x.prev = cloneID(x.orig); for (const op of x.ops) applyOp(x.prev, op); x.cache = {}; x.draft = null; }
 
 // ================= Rửa ảnh RAW =================
 // bản xem trước rửa lại ngay khi kéo thanh (≈0,3 giây), bản gốc độ phân giải đầy đủ chỉ rửa khi cần (phóng to / xuất ảnh)
@@ -420,9 +445,9 @@ async function rawPump() {
     const x = rawQ.values().next().value; rawQ.delete(x); const k = rawKey(x); if (k === x.rawPK) continue;
     try {
       status('Đang rửa RAW…'); const r = await window.native.rawDevelop(x.raw.path, rawP(x), PREV); if (r.info?.lens === false && !x.raw.nolens) { x.raw.nolens = true; if (x === im()) loadParams(); }
-      const bmp = await createImageBitmap(new Blob([r.data], { type: 'image/jpeg' })), w = x.orig.width, h = x.orig.height, c = mkC(w, h), g = c.getContext('2d', { willReadFrequently: true });
+      const ob = new Blob([r.data], { type: 'image/jpeg' }), bmp = await createImageBitmap(ob), w = x.orig.width, h = x.orig.height, c = mkC(w, h), g = c.getContext('2d', { willReadFrequently: true });
       g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close();
-      x.orig = g.getImageData(0, 0, w, h); x.rawPK = k; x.opsVer = (x.opsVer || 0) + 1; x.prev = null; x.cache = {}; x.draft = null; x.hiCanvas = null;
+      x.oSrc = ob; x.orig = g.getImageData(0, 0, w, h); x.oT = ++oTick; trimSoon(); x.rawPK = k; x.opsVer = (x.opsVer || 0) + 1; x.prev = null; x.cache = {}; x.draft = null; x.hiCanvas = null;
       if (x === im()) { rebuildPrev(x); invalidateHi(); req(); }
     } catch (err) { console.error(err); toast(rawErr(x, err)); x.rawPK = k; }
   }
@@ -612,7 +637,7 @@ async function stripPump() {
     const y = stripQ.values().next().value; stripQ.delete(y); if (!images.includes(y) || y.aiState === 'wait' || y.aiState === 'run') continue; // AI xem xong sẽ gọi lại
     try {
       const q = y.params, k = JSON.stringify([q, y.ops.length, y.opsVer || 0, y.lmaskV || 0]); if (k === y.thK) continue; y.thK = k;
-      y.th0 ??= y.thumb; let url = y.th0;
+      y.th0 ??= y.thumb; let url = y.th0; if (y.ops.length || JSON.stringify(q) !== JSON.stringify(E.DEFAULTS)) await needO(y);
       if (y.ops.length || JSON.stringify(q) !== JSON.stringify(E.DEFAULTS)) {
         const W = y.orig.width, H = y.orig.height, s = Math.max(152 / W, 200 / H), w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s)), big = mkC(W, H), c = mkC(w, h), g = c.getContext('2d', { willReadFrequently: true });
         big.getContext('2d').putImageData(y === im() && y.prev ? y.prev : y.ops.length ? baseOf(y) : y.orig, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, w, h);
@@ -722,7 +747,7 @@ async function pvCall(x, o = {}) {
   const need = [x.params.lut, ...(x.params.layers || []).map(l => l.p?.lut)].filter(k => k && cubes[k]), sub = {}; for (const k of need) sub[k] = cubes[k]; // chỉ gửi LUT đang dùng
   const msg = { type: 'prev', iid: job.iid, bk, ak, p: x.params, env: { ...job.env, cubes: sub }, draft: !!o.draft, warm: !!o.warm, tint: o.tint };
   let r = await pw.call(x.pwBK === bk && x.pwAK === ak ? msg : { ...msg, base: baseOf(x), ai: job.ai });
-  if (r.need) r = await pw.call({ ...msg, base: baseOf(x), ai: job.ai });
+  if (r.need) await needO(x); if (r.need) r = await pw.call({ ...msg, base: baseOf(x), ai: job.ai });
   x.pwBK = bk; x.pwAK = ak; return r;
 }
 let pvBusy = false, pvNext = null;
@@ -751,6 +776,7 @@ function warmNext(x) { clearTimeout(warmT); warmT = setTimeout(async () => { con
 // điểm ảnh 16-bit gốc của ảnh (RAW, TIFF, PNG / HEIC trên 8-bit); ảnh 8-bit → null
 async function px16(x) { const p = x.raw?.path || x.src; if (!p || !window.native?.px16 || (!x.raw && !/\.(tiff?|png|hei[cf]|avif)$/i.test(p))) return null; try { return await window.native.px16(p, x.raw ? rawP(x) : null); } catch (e) { console.error('px16', e.message); return null; } }
 async function workerJob(x, full = true) {
+  await needO(x);
   if (full && x.raw) await rawFull(x); // xuất ảnh / phóng to: dùng bản rửa RAW độ phân giải gốc mới nhất
   const ops = await Promise.all(x.ops.filter(op => !op.off).map(async op => { if (op.t !== 'patch') return op; const { gl, ...o } = op; return { ...o, ib: undefined, bmp: op.ib || (op.ib = await createImageBitmap(op.bmp)) }; }));
   const ok = [!!x.ai?.seg, !!x.ai?.matte, Object.keys(x.ai?.obj || {}).join(), x.matV || 0].join();
@@ -809,7 +835,7 @@ async function tintAsk(x, k) {
 }
 function draw() {
   raf = 0; const x = im(); if (!x) return;
-  if (!x.prev) { rebuildPrev(x); imgDirty = true; }
+  if (!x.prev) { rebuildPrev(x); imgDirty = true; if (!x.prev) return void needO(x).then(req); }
   if (!imgDirty) {}
   else if ((imgDirty = false), showOrig) { ctx.putImageData(x.orig, 0, 0); $('hi').style.display = 'none'; }
   else if (pw) prevRender(x, performance.now() - lastInput < 200); // vẽ ở luồng riêng → giao diện luôn mượt
@@ -3259,7 +3285,7 @@ let cgV = 0; async function cgridUI() {
   $('cgx').onclick = () => toggleCg(false);
   for (const [k, el] of [...g.querySelectorAll('.cg')].entries()) { const y = L[k], c = el.querySelector('canvas'); if (my !== cgV) return; if (!images.includes(y)) continue; /* ảnh vừa bị bỏ, hoặc bảng đã vẽ lại trong lúc chờ */ el.onclick = () => { const i = images.indexOf(y); if (i >= 0) select(i); cgridUI(); };
     let bmp = y.shot; if (!bmp && pw) { try { const r = await pvCall(y); if (r.bmp) { y.shot = r.bmp; y.shotV = (y.shotV || 0) + 1; bmp = r.bmp; } } catch {} }
-    if (my !== cgV) return; if (!bmp && !y.orig) continue; const src = bmp || (() => { const t = mkC(y.orig.width, y.orig.height); t.getContext('2d').putImageData(y.orig, 0, 0); return t; })(); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); }
+    if (my !== cgV) return; if (!bmp) await needO(y); const src = bmp || (() => { const t = mkC(y.orig.width, y.orig.height); t.getContext('2d').putImageData(y.orig, 0, 0); return t; })(); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); }
 }
 function toggleCg(v = !cgOn) { cgOn = v; $('cmpv').setAttribute('aria-pressed', v); if (v && !images.filter(y => y.sel).length) toast('Tick 2–6 ảnh ở dải ảnh để so sánh; chưa tick thì so sánh ảnh đang xem với ảnh kế bên'); cgridUI(); }
 $('cmpv').onclick = () => toggleCg();
@@ -3300,7 +3326,7 @@ startI18n();
 sesRestore().finally(() => { sesReady = true; sesSoon(); });
 addEventListener('beforeunload', () => { if (sesReady) { clearTimeout(sesT); sesSave(); } });
 window.native?.onFlush?.(async () => { if (!sesReady) return; clearTimeout(sesT); while (sesBusy) await new Promise(r => setTimeout(r, 20)); clearTimeout(sesT); sesAgain = false; await sesSave(); }); // app sắp đóng: lưu nốt
-window.__bs = { ex, runExport, openExport, expList, batchDo, batchUndo, stripSoon, get exFail() { return exFail; }, setScope(v) { lutScope = v; lutScopeUI(); }, hq, hqIdle, hqAdd, sesSave, sesRestore, get sesMiss() { return sesMiss; }, redo, removeImg, setTool, get tool() { return tool; }, brushOp, wandAt, cropApply, get cropEd() { return cropEd; }, set cropEd(v) { cropEd = v; }, redEye, TOOLBOX, gselLayer, lyCur, lyDone, commitX: commit, undo, pen, penMake, get selMode() { return selMode; }, isMask: () => isMask(), gselStroke, gselPoly, gselRun, gselClear, gselComps, get gpre() { return gpre(); }, nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, samSweep, O, hover, get picking() { return picking; }, objMap, objDo, objSize, objHover, gselCut, gselInvert, layerViaCopy, addLayer, regen, gen, workerJob, px16, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, healSpot, smartMask, wholeObj, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
+window.__bs = { needO, stash, heavy, ex, runExport, openExport, expList, batchDo, batchUndo, stripSoon, get exFail() { return exFail; }, setScope(v) { lutScope = v; lutScopeUI(); }, hq, hqIdle, hqAdd, sesSave, sesRestore, get sesMiss() { return sesMiss; }, redo, removeImg, setTool, get tool() { return tool; }, brushOp, wandAt, cropApply, get cropEd() { return cropEd; }, set cropEd(v) { cropEd = v; }, redEye, TOOLBOX, gselLayer, lyCur, lyDone, commitX: commit, undo, pen, penMake, get selMode() { return selMode; }, isMask: () => isMask(), gselStroke, gselPoly, gselRun, gselClear, gselComps, get gpre() { return gpre(); }, nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, samSweep, O, hover, get picking() { return picking; }, objMap, objDo, objSize, objHover, gselCut, gselInvert, layerViaCopy, addLayer, regen, gen, workerJob, px16, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, healSpot, smartMask, wholeObj, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
 
 railBuild(); railMark(tool);
 $('wtol')?.addEventListener('input', e => $('o-wtol').textContent = e.target.value);

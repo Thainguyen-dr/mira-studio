@@ -3,6 +3,7 @@ const B = window.__bs, N = window.native, W = ms => new Promise(s => setTimeout(
 const need = (ok, name, v = '') => { out.push((ok ? 'OK ' : 'FAIL ') + name + (v === '' ? '' : ' = ' + v)); };
 const step = async (name, f) => { try { await f(); } catch (e) { need(false, name, e.message); } };
 const open = async n => { const r = await N.readImage(DIR + '/' + n); await B.importFiles([Object.assign(new File([r.data], r.name, { type: r.type }))]); const x = B.images.at(-1); if (r.raw) x.raw = r.raw; x.src = r.path; B.select(B.images.length - 1); while (x.aiState !== 'done' && x.aiState !== 'error') await W(200); return [x, r]; };
+localStorage.setItem('mira.donAsk', Date.now()); // hộp ủng hộ tự bật lúc máy rảnh sẽ chặn phím tắt giữa bài kiểm
 B.images.length = 0; need(true, 'hệ máy', N.platform); await W(1500);
 await step('RAW', async () => { const t = Date.now(), r = await N.readImage(DIR + '/test.dng'); need(!!r.raw && !r.note, 'RAW mở bằng bộ rửa', JSON.stringify({ ...r.raw, path: 0 })); need(true, 'RAW giây', ((Date.now() - t) / 1000).toFixed(1));
   const P = JSON.parse(new TextDecoder().decode((await N.readImage(DIR + '/patch.json').catch(() => ({ data: new Uint8Array() }))).data) || '[]'); void P;

@@ -93,9 +93,12 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
     if (masks.length >= 4) {
       mw = masks[0].width; mh = masks[0].height;
       const bg = masks[0].getAsFloat32Array(), hair = masks[1].getAsFloat32Array(), body = masks[2].getAsFloat32Array(); fsk = masks[3].getAsFloat32Array().slice(); bsk = body.slice();
-      const d = new Uint8ClampedArray(mw * mh * 4);
-      for (let i = 0, j = 0; j < bg.length; i += 4, j++) { d[i] = (1 - bg[j]) * 255; d[i + 1] = Math.min(1, body[j] + fsk[j]) * 255; d[i + 2] = hair[j] * 255; d[i + 3] = 255; }
-      mask = { w: mw, h: mh, d };
+      // mô hình chỉ nhìn ảnh ở cỡ 256 → lưu cỡ 640 là đủ (cỡ ảnh xem trước tốn 9 MB mỗi ảnh mà không nét hơn)
+      const q = Math.max(1, Math.max(mw, mh) / 640), sw = Math.round(mw / q), sh = Math.round(mh / q), d = new Uint8ClampedArray(sw * sh * 4);
+      for (let y = 0, i = 0; y < sh; y++) { const fy = Math.max(0, Math.min(mh - 1.001, (y + .5) * mh / sh - .5)), y0 = fy | 0, ty = fy - y0, a = y0 * mw, b = Math.min(mh - 1, y0 + 1) * mw;
+        for (let x = 0; x < sw; x++, i += 4) { const fx = Math.max(0, Math.min(mw - 1.001, (x + .5) * mw / sw - .5)), x0 = fx | 0, x1 = Math.min(mw - 1, x0 + 1), tx = fx - x0, A = (1 - tx) * (1 - ty), B = tx * (1 - ty), C = (1 - tx) * ty, D = tx * ty, at = m => m[a + x0] * A + m[a + x1] * B + m[b + x0] * C + m[b + x1] * D;
+          d[i] = (1 - at(bg)) * 255; d[i + 1] = Math.min(1, at(body) + at(fsk)) * 255; d[i + 2] = at(hair) * 255; d[i + 3] = 255; } }
+      mask = { w: sw, h: sh, d };
     }
     sr.close?.();
     // 1) cả ảnh

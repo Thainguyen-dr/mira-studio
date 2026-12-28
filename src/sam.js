@@ -4,10 +4,12 @@
 const N = window.native;
 export const samOK = () => !!N?.samEncode;
 
-let seq = 0;
+let seq = 0, need = null;
+export const samNeed = f => { need = f; }; // cách lấy lại điểm ảnh khi ảnh đang được cất cho nhẹ máy
 export function samPrep(x) {
   if (!samOK()) return Promise.reject(new Error('no-sam'));
   if (x.samP) return x.samP;
+  if (!x.orig.data && need) return need(x).then(() => samPrep(x));
   x.samKey = 'img' + (++seq) + '-' + Date.now().toString(36);
   const t = document.createElement('canvas'); t.width = x.orig.width; t.height = x.orig.height; t.getContext('2d').putImageData(x.orig, 0, 0);
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d', { willReadFrequently: true });

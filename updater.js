@@ -11,10 +11,21 @@ const run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { maxBuff
 // đường dẫn gói .app đang chạy (chỉ khi app đã đóng gói)
 function bundlePath() { if (WIN) return app.isPackaged ? path.dirname(process.execPath) : null; const m = process.execPath.match(/^(.*?\.app)\//); return app.isPackaged && m ? m[1] : null; }
 
-async function check() {
-  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Mira-Studio-Updater' } });
+const UA = { 'User-Agent': 'Mira-Studio-Updater' };
+async function askApi() {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', ...UA } });
   if (!r.ok) throw new Error('GitHub trả về ' + r.status);
-  const j = await r.json(), latest = String(j.tag_name || '').replace(/^v/, ''), asset = (j.assets || []).find(a => a.name === ASSET);
+  return r.json();
+}
+// GitHub chỉ cho hỏi 60 lần mỗi giờ từ một địa chỉ mạng (nhiều máy chung mạng là hết lượt) → hỏi qua trang tải về, không bị giới hạn
+async function askPage() {
+  const p = await fetch(`https://github.com/${REPO}/releases/latest`, { method: 'HEAD', headers: UA }), tag = (p.url.match(/\/releases\/tag\/(v?\d+\.\d+\.\d+)$/) || [])[1];
+  if (!p.ok || !tag) throw new Error('GitHub trả về ' + p.status);
+  const f = await fetch(`https://github.com/${REPO}/releases/download/${tag}/${ASSET}`, { method: 'HEAD', headers: UA });
+  return { tag_name: tag, html_url: p.url, body: '', assets: f.ok ? [{ name: ASSET, size: +f.headers.get('content-length') || 0 }] : [] };
+}
+async function check() {
+  const j = await askApi().catch(() => askPage()), latest = String(j.tag_name || '').replace(/^v/, ''), asset = (j.assets || []).find(a => a.name === ASSET);
   const bp = bundlePath(); let canInstall = !!(asset && bp);
   if (canInstall && !WIN) try { fs.accessSync(path.dirname(bp), fs.constants.W_OK); } catch { canInstall = false; }
   return { current: current(), latest, newer: newer(latest, current()), url: j.html_url, notes: String(j.body || '').slice(0, 3000), size: asset?.size || 0, canInstall };
