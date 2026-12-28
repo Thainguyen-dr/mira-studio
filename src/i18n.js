@@ -30,7 +30,7 @@ const EN = {
   'Xóa sạch nốt mụn, thâm bằng AI vẽ lại da. Mất vài giây mỗi khuôn mặt.': 'Removes blemishes by repainting real skin with AI. Takes a few seconds per face.',
   'Cần bản app Mac để dùng AI xóa mụn cao cấp.': 'AI Pro Blemish Removal needs the Mac app.',
   'Xóa mụn AI': 'AI Blemish Removal', 'Xóa khuyết điểm da cơ thể': 'Body Skin Cleanup', 'Mịn da': 'Skin Smoothing', 'Đều sáng tối da (dodge & burn)': 'Dodge & Burn', 'Xóa nếp nhăn, rãnh cười': 'Wrinkles & Smile Lines',
-  'Xóa quầng thâm': 'Dark Circles', 'Đều màu da': 'Even Skin Tone', 'Giảm bóng dầu': 'Reduce Shine', 'Chỉ áp lên vùng da': 'Apply to skin only',
+  'Xóa quầng thâm': 'Dark Circles', 'Đều màu da': 'Even Skin Tone', 'Giảm bóng dầu': 'Reduce Shine', 'Chỉ áp lên vùng da': 'Apply to skin only', 'Giữ nốt ruồi khi xóa mụn': 'Keep moles when removing blemishes', 'Giữ nốt ruồi': 'Keep Moles',
   'Tông da': 'Skin Tone', 'Da trong (bớt vàng, sáng trong)': 'Clear Skin (less yellow, luminous)', 'Trắng da': 'Whiten', 'Hồng hào': 'Rosy',
   'Khuôn mặt': 'Face Shape', 'Áp dụng cho': 'Apply to', 'Tất cả': 'All', 'Mặt': 'Face', 'Thon mặt': 'Slim Face', 'Gọt cằm V-line': 'V-line Jaw', 'Cằm ngắn ↔ dài': 'Chin Shorter ↔ Longer', 'Mắt to': 'Eye Size', 'Thon mũi': 'Slim Nose', 'Môi đầy': 'Fuller Lips', 'Khóe môi cười': 'Smile Corners',
   'Bấm vào khuôn mặt trên ảnh hoặc chọn ở đây để chỉnh riêng.': 'Click a face in the photo or pick one here to adjust it alone.', 'Bấm vào một khuôn mặt trên ảnh hoặc chọn ở đây để chỉnh riêng mặt đó.': 'Click a face in the photo or pick one here to adjust it alone.',

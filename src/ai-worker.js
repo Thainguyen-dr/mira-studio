@@ -69,6 +69,19 @@ function faceBlobs(fs, mw, mh) {
   return boxes.sort((a, b) => b[4] - a[4]).slice(0, 8);
 }
 
+// Bàn tay, cánh tay đôi khi bị nhận nhầm là khuôn mặt: vùng đó AI tách da ghi rõ là "da cơ thể" chứ không phải "da mặt" → bỏ
+function realFace(f, fs, bs, w, h) {
+  let a = 1, b = 1, c = 0, d = 0; for (const p of f) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); }
+  let F = 0, B = 0, n = 0; for (let y = 1; y < 12; y++) for (let x = 1; x < 12; x++) { const X = (a + (c - a) * (.15 + .7 * x / 12)) * w | 0, Y = (b + (d - b) * (.15 + .7 * y / 12)) * h | 0; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; F += fs[j]; B += bs[j]; n++; }
+  return !(n && B / n > .3 && F / n < .12);
+}
+// Mặt nhỏ trong ảnh rộng hay bị tách da nhầm → cắt riêng, phóng to rồi hỏi lại AI lần nữa trước khi bỏ
+function reCheck(seg, src, f, W, H) {
+  let a = 1, b = 1, c = 0, d = 0; for (const p of f) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); }
+  const side = Math.max((c - a) * W, (d - b) * H) * 2, x = Math.max(0, (a + c) / 2 * W - side / 2), y = Math.max(0, (b + d) / 2 * H - side / 2), w = Math.min(W - x, side), h = Math.min(H - y, side); if (w < 16 || h < 16) return true;
+  const r = seg.segment(crop(src, x, y, w, h, 384)), m = r.confidenceMasks; if (!m || m.length < 4) { r.close?.(); return true; }
+  const ok = realFace(f.map(p => ({ x: (p.x * W - x) / w, y: (p.y * H - y) / h })), m[3].getAsFloat32Array(), m[2].getAsFloat32Array(), m[0].width, m[0].height); r.close?.(); return ok;
+}
 self.onmessage = async ({ data: { id, type, bitmap } }) => {
   try {
     const { face, seg } = await load();
@@ -76,10 +89,10 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
     const W = bitmap.width, H = bitmap.height, found = [];
     // tách vùng trước (cần mặt nạ da mặt để tìm mặt nhỏ)
     const sr = seg.segment(bitmap), masks = sr.confidenceMasks || [];
-    let mask = null, fsk = null, mw = 0, mh = 0;
+    let mask = null, fsk = null, bsk = null, mw = 0, mh = 0;
     if (masks.length >= 4) {
       mw = masks[0].width; mh = masks[0].height;
-      const bg = masks[0].getAsFloat32Array(), hair = masks[1].getAsFloat32Array(), body = masks[2].getAsFloat32Array(); fsk = masks[3].getAsFloat32Array().slice();
+      const bg = masks[0].getAsFloat32Array(), hair = masks[1].getAsFloat32Array(), body = masks[2].getAsFloat32Array(); fsk = masks[3].getAsFloat32Array().slice(); bsk = body.slice();
       const d = new Uint8ClampedArray(mw * mh * 4);
       for (let i = 0, j = 0; j < bg.length; i += 4, j++) { d[i] = (1 - bg[j]) * 255; d[i + 1] = Math.min(1, body[j] + fsk[j]) * 255; d[i + 2] = hair[j] * 255; d[i + 3] = 255; }
       mask = { w: mw, h: mh, d };
@@ -101,7 +114,7 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
       }
       if (found.length) break;
     }
-    const faces = merge(found);
+    const faces = merge(found).filter(f => !fsk || realFace(f, fsk, bsk, mw, mh) || reCheck(seg, bitmap, f, W, H));
     bitmap.close?.();
     self.postMessage({ id, ok: true, faces, mask }, mask ? [mask.d.buffer] : []);
   } catch (err) {

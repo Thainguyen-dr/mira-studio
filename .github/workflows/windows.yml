@@ -58,6 +58,7 @@ jobs:
       - name: Cài thử và kiểm tra
         run: |
           F=dist/Mira-Studio-win-x64-setup.exe; "./$F" //S; sleep 5
+          for c in ILCE-7M5 ILCE-7M4 ILCE-1M2 "EOS R5m2" Z6_3; do grep -aqF "$c" bin/mira-win.exe && echo "MAY ANH $c: co" || echo "MAY ANH $c: chua"; done
           EXE=$(find "$LOCALAPPDATA/Programs" -name "Mira Studio.exe" | head -1); echo "installed: $EXE"; [ -n "$EXE" ]
           mkdir -p out; O=$(cygpath -m "$PWD/out"); node scripts/win-assets.js "$O"
           export BS_SELFTEST=1 BS_TESTOUT="$O" BS_BENCH="$(cygpath -m "$PWD/scripts/win-test.js")"
