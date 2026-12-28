@@ -44,7 +44,7 @@ self.onmessage = async ({ data: m }) => {
       if (cw < 4 || ch < 4) return self.postMessage({ id: m.id, ok: false, error: 'empty' });
       const t = new OffscreenCanvas(cw, ch), g = t.getContext('2d', { willReadFrequently: true });
       g.imageSmoothingQuality = 'high'; g.drawImage(full, ox / k, oy / k, cw / k, ch / k, 0, 0, cw, ch);
-      let env = m.env; if (m.p?.sculpt > 0) { const z = Math.min(1, 720 / Math.max(full.width, full.height)), sw = Math.max(8, Math.round(full.width * z)), sh = Math.max(8, Math.round(full.height * z)), a = new OffscreenCanvas(sw, sh).getContext('2d', { willReadFrequently: true }); a.imageSmoothingQuality = 'high'; a.drawImage(full, 0, 0, sw, sh); env = { ...env, sc: E.sculptOf(a.getImageData(0, 0, sw, sh), m.ai) }; }
+      let env = m.env; if (m.p?.sculpt > 0 || m.p?.ivory > 0) { const z = Math.min(1, 720 / Math.max(full.width, full.height)), sw = Math.max(8, Math.round(full.width * z)), sh = Math.max(8, Math.round(full.height * z)), a = new OffscreenCanvas(sw, sh).getContext('2d', { willReadFrequently: true }); a.imageSmoothingQuality = 'high'; a.drawImage(full, 0, 0, sw, sh); env = { ...env, sc: E.sculptOf(a.getImageData(0, 0, sw, sh), m.ai) }; }
       g.putImageData(E.render(g.getImageData(0, 0, cw, ch), m.ai, m.p, env, null, { W, H, ox, oy }), 0, 0);
       const bmp = t.transferToImageBitmap();
       self.postMessage({ id: m.id, ok: true, bmp, rect: [ox / W, oy / H, (ox + cw) / W, (oy + ch) / H] }, [bmp]);

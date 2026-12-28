@@ -53,6 +53,18 @@ function merge(list) {
   }
   return out.map(o => o.f);
 }
+const boxOf = f => { let a = 1, b = 1, c = 0, d = 0; for (const p of f) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); } return [a, b, c, d]; };
+// Dò mặt trong ô đã xoay q × 90°, trả điểm mốc về đúng chỗ trên ảnh gốc
+function detectRot(face, src, W, H, [a, b, c, d], q) {
+  const cx = (a + c) / 2 * W, cy = (b + d) / 2 * H, side = Math.max((c - a) * W, (d - b) * H) * 2.2, S = 640, k = S / side, cv = new OffscreenCanvas(S, S), g = cv.getContext('2d', { willReadFrequently: true }), t = q * Math.PI / 2; if (side < 24) return [];
+  g.fillStyle = '#777'; g.fillRect(0, 0, S, S); g.imageSmoothingQuality = 'high'; g.translate(S / 2, S / 2); g.rotate(t); g.scale(k, k); g.drawImage(src, -cx, -cy);
+  const co = Math.cos(-t), si = Math.sin(-t); return (face.detect(g.getImageData(0, 0, S, S)).faceLandmarks || []).map(f => f.map(p => { const X = (p.x - .5) * side, Y = (p.y - .5) * side; return { x: (cx + X * co - Y * si) / W, y: (cy + X * si + Y * co) / H }; }));
+}
+// > 0: tóc nằm phía trán (đúng chiều); < 0: tóc nằm phía cằm (dò ngược)
+function upOK(f, hs, w, h) {
+  const T = f[10], C = f[152], dx = (T.x - C.x) * w, dy = (T.y - C.y) * h, at = (p, k, l) => { const x = p.x * w + dx * k - dy * l | 0, y = p.y * h + dy * k + dx * l | 0; return x < 0 || y < 0 || x >= w || y >= h ? 0 : hs[y * w + x]; };
+  let s = 0; for (const k of [.1, .2, .3]) for (const l of [-.15, 0, .15]) s += at(T, k, l) - at(C, -k, l); return s / 9;
+}
 // Tìm các cụm "da mặt" trong mặt nạ AI (vùng liền nhau), trả về khung bao theo tỉ lệ 0..1
 function faceBlobs(fs, mw, mh) {
   const step = Math.max(1, Math.round(Math.max(mw, mh) / 256)), w = Math.ceil(mw / step), h = Math.ceil(mh / step), m = new Uint8Array(w * h), lab = new Uint8Array(w * h), boxes = [];
@@ -89,10 +101,10 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
     const W = bitmap.width, H = bitmap.height, found = [];
     // tách vùng trước (cần mặt nạ da mặt để tìm mặt nhỏ)
     const sr = seg.segment(bitmap), masks = sr.confidenceMasks || [];
-    let mask = null, fsk = null, bsk = null, mw = 0, mh = 0;
+    let mask = null, fsk = null, bsk = null, hsk = null, mw = 0, mh = 0;
     if (masks.length >= 4) {
       mw = masks[0].width; mh = masks[0].height;
-      const bg = masks[0].getAsFloat32Array(), hair = masks[1].getAsFloat32Array(), body = masks[2].getAsFloat32Array(); fsk = masks[3].getAsFloat32Array().slice(); bsk = body.slice();
+      const bg = masks[0].getAsFloat32Array(), hair = masks[1].getAsFloat32Array(), body = masks[2].getAsFloat32Array(); fsk = masks[3].getAsFloat32Array().slice(); bsk = body.slice(); hsk = hair.slice();
       // mô hình chỉ nhìn ảnh ở cỡ 256 → lưu cỡ 640 là đủ (cỡ ảnh xem trước tốn 9 MB mỗi ảnh mà không nét hơn)
       const q = Math.max(1, Math.max(mw, mh) / 640), sw = Math.round(mw / q), sh = Math.round(mh / q), d = new Uint8ClampedArray(sw * sh * 4);
       for (let y = 0, i = 0; y < sh; y++) { const fy = Math.max(0, Math.min(mh - 1.001, (y + .5) * mh / sh - .5)), y0 = fy | 0, ty = fy - y0, a = y0 * mw, b = Math.min(mh - 1, y0 + 1) * mw;
@@ -117,6 +129,10 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
       }
       if (found.length) break;
     }
+    // ảnh nằm ngang / lộn ngược: mô hình hay "thấy" mặt theo chiều sai. Tóc phải ở phía trán chứ không phải phía cằm → sai thì xoay ô ảnh rồi dò lại
+    if (hsk) for (const it of found) { const s0 = upOK(it.f, hsk, mw, mh); if (s0 > .04) continue; let best = null, bs = Math.max(s0 + .12, .02); for (const q of [2, 1, 3]) for (const f of detectRot(face, bitmap, W, H, boxOf(it.f), q)) { const s = upOK(f, hsk, mw, mh); if (s > bs) { bs = s; best = f; } } if (best) { it.f = best; it.s = 1; } }
+    if (fsk) for (const [a, b, c, d, n] of faceBlobs(fsk, mw, mh)) { if (n < 40 || found.some(it => { const B = boxOf(it.f), ix = Math.min(c, B[2]) - Math.max(a, B[0]), iy = Math.min(d, B[3]) - Math.max(b, B[1]); return ix > 0 && iy > 0 && ix * iy > (c - a) * (d - b) * .25; })) continue;
+      for (const q of [1, 3, 2]) { const L = detectRot(face, bitmap, W, H, [a, b, c, d], q).filter(f => upOK(f, hsk, mw, mh) > 0); if (L.length) { for (const f of L) found.push({ f, s: (c - a) * W * (d - b) * H * 4 }); break; } } }
     const faces = merge(found).filter(f => !fsk || realFace(f, fsk, bsk, mw, mh) || reCheck(seg, bitmap, f, W, H));
     bitmap.close?.();
     self.postMessage({ id, ok: true, faces, mask }, mask ? [mask.d.buffer] : []);
