@@ -1023,6 +1023,17 @@ export function personAlpha(src, ai, p, cache, V = fullView(src.width, src.heigh
   const seg = ai?.matte || ai?.seg; if (!seg) return null;
   return personAlphaC(cache.pa || (cache.pa = {}), src, seg, p, V, ai?.obj);
 }
+// tô vùng người thành lớp phủ: mặt nạ trắng đen · nền đen · nền trắng · ô vuông · đỏ
+export function tintAlpha(A, w, h, vm) {
+  const id = new ImageData(w, h), D = id.data;
+  for (let j = 0; j < A.length; j++) { const o = j * 4, a = A[j], na = 255 - a;
+    if (vm === 'mask') { D[o] = D[o + 1] = D[o + 2] = a; D[o + 3] = 255; }
+    else if (vm === 'black') D[o + 3] = na;
+    else if (vm === 'white') { D[o] = D[o + 1] = D[o + 2] = 255; D[o + 3] = na; }
+    else if (vm === 'checker') { const v = (((j % w) >> 4) + (((j / w) | 0) >> 4)) & 1 ? 205 : 255; D[o] = D[o + 1] = D[o + 2] = v; D[o + 3] = na; }
+    else { D[o] = 255; D[o + 1] = 40; D[o + 2] = 60; D[o + 3] = na * .55; } }
+  return id;
+}
 // Độ trong suốt (alpha) của người, tinh chỉnh theo ảnh thật bằng "guided filter":
 // mặt nạ AI (MODNet) cho biết đâu là người; bộ lọc dựa vào độ sáng ảnh gốc để mép bám đúng từng sợi tóc.
 // Chỉ tinh chỉnh ở dải viền (nơi AI không chắc), phần lõi người và nền giữ nguyên.

@@ -64,6 +64,7 @@ self.onmessage = async ({ data: m }) => {
       if (e && m.ai !== undefined) { e.ai = m.ai; e.ak = m.ak; }
       if (!e || e.bk !== m.bk || e.ak !== m.ak) return self.postMessage({ id: m.id, ok: true, need: true });
       pv.delete(m.iid); pv.set(m.iid, e); while (pv.size > 3) pv.delete(pv.keys().next().value);
+      if (m.tint) { const A = E.personAlpha(e.base, e.ai, m.p, e.cache); if (!A) return self.postMessage({ id: m.id, ok: true }); const b = await createImageBitmap(E.tintAlpha(A, e.base.width, e.base.height, m.tint)); return self.postMessage({ id: m.id, ok: true, bmp: b }, [b]); }
       let src = e.base, c = e.cache;
       if (m.draft) { // bản nháp nửa cỡ khi đang kéo thanh trượt / tô cọ
         if (!e.dbase) { const w = Math.round(src.width / 2), h = Math.round(src.height / 2), a = new OffscreenCanvas(src.width, src.height); a.getContext('2d').putImageData(src, 0, 0); const d = new OffscreenCanvas(w, h), dg = d.getContext('2d', { willReadFrequently: true }); dg.imageSmoothingQuality = 'high'; dg.drawImage(a, 0, 0, w, h); e.dbase = dg.getImageData(0, 0, w, h); }

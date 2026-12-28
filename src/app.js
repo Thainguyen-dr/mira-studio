@@ -720,7 +720,7 @@ const baseOf = x => { if (x.prev) return x.prev; const b = cloneID(x.orig); for 
 async function pvCall(x, o = {}) {
   const job = await workerJob(x, false), bk = (x.opsVer || 0) + ':' + x.orig.width, ak = x.aiW?.k ?? 'none';
   const need = [x.params.lut, ...(x.params.layers || []).map(l => l.p?.lut)].filter(k => k && cubes[k]), sub = {}; for (const k of need) sub[k] = cubes[k]; // chỉ gửi LUT đang dùng
-  const msg = { type: 'prev', iid: job.iid, bk, ak, p: x.params, env: { ...job.env, cubes: sub }, draft: !!o.draft, warm: !!o.warm };
+  const msg = { type: 'prev', iid: job.iid, bk, ak, p: x.params, env: { ...job.env, cubes: sub }, draft: !!o.draft, warm: !!o.warm, tint: o.tint };
   let r = await pw.call(x.pwBK === bk && x.pwAK === ak ? msg : { ...msg, base: baseOf(x), ai: job.ai });
   if (r.need) r = await pw.call({ ...msg, base: baseOf(x), ai: job.ai });
   x.pwBK = bk; x.pwAK = ak; return r;
@@ -795,6 +795,18 @@ function draftOf(x) {
   dx.imageSmoothingQuality = 'high'; dx.drawImage(c, 0, 0, w, h);
   return x.draft = { img: dx.getImageData(0, 0, w, h), cache: {}, canvas: d };
 }
+// Lớp phủ xem vùng người: tính và tô ở luồng riêng (trước đây tính ngay tại giao diện, khựng 0,5–0,9 giây mỗi lần đổi mép viền)
+const idOf = (m => o => o && typeof o === 'object' ? m.get(o) || (m.set(o, ++m.n), m.n) : 0)(Object.assign(new WeakMap(), { n: 0 }));
+const tintKey = x => { const p = x.params; return [idOf(x), x.opsVer || 0, x.ops.length, idOf(x.prev), idOf(x.ai), x.matV || 0, Object.keys(x.ai?.obj || {}).join(), p.feather, JSON.stringify(p.edge || 0), idOf(p.mask), p.mask?.length, idOf(p.objSel), p.objSel?.length, idOf(p.subjOff), p.subjOff?.length, viewMode].join('|'); };
+async function tintAsk(x, k) {
+  if (ovA.busy || !(x.ai?.seg || x.ai?.matte)) return; ovA.busy = true;
+  try { const vm = viewMode; let bmp;
+    if (pw) bmp = (await pvCall(x, { tint: vm })).bmp;
+    else { const A = E.personAlpha(x.prev, x.ai, x.params, x.cache); if (A) bmp = await createImageBitmap(E.tintAlpha(A, x.prev.width, x.prev.height, vm)); }
+    ovA.bmp?.close?.(); ovA.bmp = bmp; ovA.x = x; ovA.k = k; }
+  catch (e) { console.error('lớp phủ', e); ovA.k = k; }
+  ovA.busy = false; reqOv(); // trong lúc tính mà thông số đã đổi tiếp → lần vẽ này sẽ hỏi lại
+}
 function draw() {
   raf = 0; const x = im(); if (!x) return;
   if (!x.prev) { rebuildPrev(x); imgDirty = true; }
@@ -814,15 +826,8 @@ function draw() {
   $('handle').style.display = split && !showOrig ? 'block' : 'none'; $('handle').style.left = splitX * 100 + '%';
   octx.clearRect(0, 0, ov.width, ov.height);
   if (isMask() && !showOrig) {
-    const A = E.personAlpha(x.prev, x.ai, x.params, x.cache);
-    if (A) { if (A !== ovA.A || ovA.m !== viewMode) { const c = ovA.c || (ovA.c = document.createElement('canvas')); c.width = ov.width; c.height = ov.height; const g = c.getContext('2d'), id = g.createImageData(c.width, c.height), D = id.data, W = c.width;
-      for (let j = 0; j < A.length; j++) { const o = j * 4, a = A[j], na = 255 - a;
-        if (viewMode === 'mask') { D[o] = D[o + 1] = D[o + 2] = a; D[o + 3] = 255; }
-        else if (viewMode === 'black') { D[o + 3] = na; }
-        else if (viewMode === 'white') { D[o] = D[o + 1] = D[o + 2] = 255; D[o + 3] = na; }
-        else if (viewMode === 'checker') { const x = j % W, y = (j / W) | 0, v = ((x >> 4) + (y >> 4)) & 1 ? 205 : 255; D[o] = D[o + 1] = D[o + 2] = v; D[o + 3] = na; }
-        else { D[o] = 255; D[o + 1] = 40; D[o + 2] = 60; D[o + 3] = na * .55; } }
-      g.putImageData(id, 0, 0); ovA.A = A; ovA.m = viewMode; } octx.drawImage(ovA.c, 0, 0); }
+    const k = tintKey(x); if (ovA.k !== k) tintAsk(x, k);
+    if (ovA.x === x && ovA.bmp && (x.ai?.seg || x.ai?.matte)) octx.drawImage(ovA.bmp, 0, 0, ov.width, ov.height); // đang tính bản mới thì tạm giữ lớp phủ cũ của chính ảnh này
   }
   if (!showOrig) {
     if (mstroke?.poly) { octx.save(); octx.lineWidth = Math.max(1.5, ov.width / 800); octx.setLineDash([8, 6]); octx.strokeStyle = mstroke.m === 'sub' || mstroke.gsub ? '#ff3b5c' : mstroke.m === 'glass' ? '#c9a6ff' : mstroke.m === 'gen' ? '#ffcc33' : '#3ddc84'; octx.fillStyle = octx.strokeStyle + '33'; octx.beginPath(); mstroke.pts.forEach(([a, b], i) => i ? octx.lineTo(a * ov.width, b * ov.height) : octx.moveTo(a * ov.width, b * ov.height)); octx.closePath(); octx.fill(); octx.stroke(); octx.restore(); }
