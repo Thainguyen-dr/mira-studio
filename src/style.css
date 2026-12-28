@@ -28,7 +28,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #bar button,#uimenu{-webkit-app-region:no-drag}
 html.win #bar{padding:0 150px 0 14px}html.win #uimenu{right:150px}html.win .maconly{display:none}
 html.win body,html.win button,html.win select,html.win input,html.win textarea{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif}html.win .brand{white-space:nowrap;flex:none}html.win *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink2) 45%,transparent) transparent}
-@media (max-width:1400px){html.win #bar{gap:6px;padding-right:142px}html.win #bar .brand{font-size:0;gap:0}html.win #bar .brand #ver{margin-left:8px}}
 .brand{display:flex;gap:8px;align-items:center;font-weight:650;font-size:14px;letter-spacing:-.01em;margin-right:4px}
 .grp{display:flex;gap:2px;padding:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
 .grp button{border-color:transparent;background:none;height:28px}
@@ -137,7 +136,7 @@ input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-
 .vsep{width:1px;height:18px;background:var(--line);margin:0 4px}
 #list{list-style:none;margin:0;padding:8px 12px;display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;align-items:flex-start}
 #list::-webkit-scrollbar{height:8px}#list::-webkit-scrollbar-thumb{background:var(--p3);border-radius:4px;border:2px solid var(--p1)}
-#list li{flex:none;width:66px;cursor:pointer;display:grid;gap:3px}
+#list li[hidden]{display:none}#list li:not([hidden]){flex:none;width:66px;cursor:pointer;display:grid;gap:3px}
 #list .th{position:relative;height:72px;border-radius:7px;overflow:hidden;outline:2px solid transparent;outline-offset:1px;background:var(--p2)}
 #list li:hover .th{outline-color:var(--p3)}
 #list li.cur .th{outline-color:var(--acc)}
@@ -274,7 +273,7 @@ main{grid-template-columns:62px minmax(0,1fr) 392px}
 .lbtns.l3{grid-template-columns:1fr 1fr 1fr}.lbtns.l3 button{font-size:11px;padding:0 4px}
 /* dải ảnh: sao, nhãn, lọc */
 .flt{display:flex;align-items:center;gap:6px;color:var(--mute)}
-.flt select{background:var(--bg);border:1px solid var(--line);border-radius:7px;height:26px;color:var(--ink);padding:0 6px}
+
 .rate{display:flex;align-items:center;gap:1px}
 .rate button{height:24px;width:20px;padding:0;border:0;background:none;color:var(--p3);font-size:15px}
 .rate button.on{color:#fbbf24}.rate button:hover{color:#fde68a;background:none}
@@ -330,8 +329,8 @@ dialog.fb textarea,dialog.fb input[type=text]{width:100%;box-sizing:border-box;b
 
 #rail{overflow-y:auto;overflow-x:hidden;scrollbar-width:none;position:relative;gap:2px;padding:6px 5px}#rail button{padding:6px 0 5px;font-size:9.5px;position:relative;min-width:0;width:100%}#rail button span{max-width:100%;overflow-wrap:break-word;letter-spacing:-.02em}#rail::-webkit-scrollbar{display:none}#rail button svg{width:18px;height:18px}
 #rail button.multi::after{content:'';position:absolute;right:4px;bottom:4px;border:3px solid transparent;border-right-color:currentColor;border-bottom-color:currentColor;opacity:.55}
-#flyout{position:fixed;z-index:60;min-width:220px;padding:5px;background:#1b1d23f5;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px #000a}#flyout[hidden]{display:none}
-#flyout button{display:flex;flex-direction:row;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;font-size:12.5px;color:var(--ink);justify-content:flex-start}#flyout button.on{background:color-mix(in srgb,var(--acc) 22%,transparent)}#flyout kbd{margin-left:auto;opacity:.5;font-size:11px}
+#flyout,#vmenu{position:fixed;z-index:60;min-width:220px;padding:5px;background:#1b1d23f5;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px #000a}#flyout[hidden],#vmenu[hidden]{display:none}
+#flyout button,#vmenu button{display:flex;flex-direction:row;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;font-size:12.5px;color:var(--ink);justify-content:flex-start}#flyout button.on,#vmenu button.on{background:color-mix(in srgb,var(--acc) 22%,transparent)}#flyout kbd,#vmenu kbd{margin-left:auto;opacity:.5;font-size:11px}
 #list li .th{position:relative}#list li .rm{position:absolute;top:2px;right:2px;width:18px;height:18px;padding:0;border-radius:9px;background:#000b;color:#fff;font-size:10px;line-height:1;border:1px solid #fff4;opacity:0;transition:opacity .12s;z-index:2}#list li:hover .rm{opacity:1}#list li .rm:hover{background:#e5484d}
 .lgrp{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}.lgrp button{flex:1 1 auto;height:26px;font-size:11.5px;padding:0 8px}#luts .tile[hidden]{display:none}
 
@@ -364,3 +363,35 @@ body.lpoff #lptog{display:flex}body.lpoff .lphead,body.lpoff #p-layers{display:n
 .exg{display:grid;grid-template-columns:1fr 1fr;gap:12px}.exg span{display:block;margin-bottom:6px;color:var(--ink2)}.exg input,.exg select{width:100%;box-sizing:border-box}
 .exf{list-style:none;margin:0 0 10px;padding:8px 10px;max-height:110px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);color:var(--ink2);font-size:12px}.exf[hidden]{display:none}
 .scopehint[hidden]{display:none}
+
+#vmenu{min-width:170px}
+
+/* hai không gian làm việc */
+#work button{padding:0 12px;font-weight:600;color:var(--mute)}#work button.on{background:var(--acc);color:#fff}
+.tabs button[hidden],#rail button[hidden]{display:none!important}
+body.wk-edit #s-layers,body.wk-edit #s-lmask,body.wk-edit #s-lrange,body.wk-color #s-gen,body.wk-color #marks,body.wk-color #og-sel [data-sm=glass],body.wk-color #og-sel [data-sm=gen],body.wk-color #lpnone,#lpanel:has(#s-gen:not([hidden])) #lpnone,body.lpoff #lpnone{display:none!important}
+#lpnone{padding:12px 14px;margin:0}
+#flt{background:var(--bg);border:1px solid var(--line);border-radius:7px;height:26px;color:var(--ink);padding:0 8px;gap:5px;min-width:92px;justify-content:flex-start}#flt.on{border-color:var(--acc);color:#fbbf24}#flt::after{content:'▴';margin-left:auto;opacity:.5;color:var(--ink);font-size:10px}#fltx{height:26px;width:24px;padding:0}#fltx[hidden]{display:none}
+.fd{width:11px;height:11px;border-radius:50%;background:var(--c);border:1px solid color-mix(in srgb,var(--c) 60%,#888);flex:none}
+#fltp{position:fixed;z-index:60;width:230px;padding:8px;background:var(--p1);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px #000a}#fltp[hidden]{display:none}#fltp>b{display:block;font-size:11px;color:var(--mute);margin:6px 8px 4px}
+#fltp button{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;height:26px;padding:0 8px;border:0;border-radius:7px;background:none;color:var(--ink);font-size:12.5px}#fltp button:hover{background:var(--p2)}#fltp .fr{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--mute);flex:none}#fltp button.on .fr{border-color:var(--acc);background:radial-gradient(circle,var(--acc) 45%,transparent 50%)}#fltp .fs{color:#fbbf24;letter-spacing:1px}#fltp em{margin-left:auto;font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums}#fltp p{margin:8px;font-size:11px;color:var(--mute)}#fltp .chk{padding:0 8px 4px}
+#bar .brand,#bar button{white-space:nowrap}#bar>*{flex:none}#bar .grp button{flex:none}
+#presets .phd{grid-column:1/-1;font-size:12px;color:var(--mute);margin:10px 0 0}
+/* tất cả dự án */
+#projbtn{max-width:190px;gap:6px}#projbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#projbtn[hidden]{display:none}
+#home{position:fixed;inset:48px 0 0;z-index:40;background:var(--bg);overflow-y:auto;padding:22px 26px 40px}#home[hidden]{display:none}body.home #work,body.home .grp,body.home #export{visibility:hidden}
+.hhead{display:flex;align-items:baseline;gap:14px;margin-bottom:18px}.hhead h2{margin:0;font-size:18px}.hhead span{color:var(--mute)}
+#hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:22px}
+.pj{border:1px solid var(--line);border-radius:12px;background:var(--p1);overflow:hidden;cursor:pointer;min-width:0}.pj:hover,.pj:focus-visible{border-color:var(--acc)}.pj.on{border-color:color-mix(in srgb,var(--acc) 60%,transparent)}
+.pjt{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:1px;aspect-ratio:3/2;background:var(--bg)}.pjt img,.pjt i{width:100%;height:100%;object-fit:cover;object-position:50% 30%;min-height:0;display:block;background:var(--p2)}
+.pjb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;padding:10px 12px;align-items:center}.pjb b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}.pjb small{color:var(--mute);font-size:11.5px;grid-column:1}.pjb button{height:24px;width:28px;padding:0;border:0;background:none;color:var(--mute)}.pjb button:hover{color:var(--ink);background:var(--p2)}.pjr{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--acc);border-radius:6px;padding:3px 6px;font:inherit}
+.pjnew{cursor:default;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px;min-height:220px;border-style:dashed}.pjnew svg{width:44px;height:44px;opacity:.7}.pjnew button{width:140px}.pjnew small{color:var(--mute);font-size:11px}
+#pjmenu{position:fixed;z-index:61;min-width:150px;padding:5px;background:var(--p1);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px #000a}#pjmenu[hidden]{display:none}#pjmenu button{display:block;width:100%;height:30px;text-align:left;border:0;background:none;padding:0 10px;border-radius:7px}#pjmenu button:hover{background:var(--p2)}
+/* thanh trên tự gọn dần cho vừa cửa sổ (fitBar trong app.js đo rồi thêm f1, f2… tới khi vừa) */
+#bar.f1{gap:6px}#bar.f1 .brand{font-size:0;gap:0}#bar.f1 .brand #ver{margin-left:8px}
+#bar.f2 .grp button{padding:0 8px}#bar.f2 .grp button.ic{padding:0}#bar.f2 #projbtn{max-width:120px}
+#bar.f3 #projbtn{width:34px;padding:0;justify-content:center}#bar.f3 #projbtn span{display:none}
+#bar.f4 #zfit,#bar.f4 #cmpv{display:none}
+#bar.f5>#donbtn{width:34px;overflow:hidden;justify-content:flex-start;padding:0 0 0 8px;word-spacing:14px}#bar.f5 #keybtn{display:none}
+#bar.f6 .grp button{padding:0 6px;font-size:12px}#bar.f6 .grp button.ic{padding:0}#bar.f6>button{padding:0 9px}#bar.f6>#donbtn{padding:0 0 0 8px}#bar.f6>#projbtn{padding:0}
+#bar.f7 #marks,#bar.f7 #fbbtn{display:none}#bar.f8 #zin,#bar.f8 #zout{display:none}#bar.f9 #split,#bar.f9 #ver{display:none}

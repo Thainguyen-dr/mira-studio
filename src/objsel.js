@@ -75,6 +75,7 @@ function strapPair(map, c, asp) {
   const h = q => q.y1 - q.y0 + 1, w = q => (q.x1 - q.x0 + 1) * asp; if (h(a) < w(a) * 1.4 || h(b) < w(b) * 1.4) return false;
   if (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < Math.min(h(a), h(b)) * .6) return false; const gap = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1); if (gap < 2 || gap * asp > Math.max(h(a), h(b)) * 3.2) return false;
   const A = new Set(a.q), B = new Set(b.q), ca = meanOf(map.hum.rgb, i => A.has(i)), cb = meanOf(map.hum.rgb, i => B.has(i)), g1 = grow1(m, 1), g3 = grow1(m, 4), mid0 = Math.min(a.x1, b.x1), mid1 = Math.max(a.x0, b.x0), out = meanOf(map.hum.rgb, i => g3[i] && !g1[i] && (i & 255) > mid0 && (i & 255) < mid1);
+  { const lo = Math.max(a.y1, b.y1) - Math.min(h(a), h(b)) * .3; let rb = 0, sb = 0; for (let i = 0; i < NP; i++) if (g3[i] && !g1[i] && (i >>> 8) > lo) { rb++; sb += (map.hum.skin[i >>> 5] >>> (i & 31)) & 1; } if (sb > rb * .2) return false; } // đầu dưới chạm bàn tay = hai ống tay, không phải quai
   return mem.pair = dist(ca, cb) < 60 && dist(meanOf(map.hum.rgb, i => m[i]), out) > 70;
 }
 // thân túi: AI rất chắc, viền rõ, nằm lọt trong người chứ không phủ hết bề ngang như áo, quần, váy
@@ -86,12 +87,21 @@ function bagLike(map, c, P) {
   const g1 = grow1(m, 1), g4 = grow1(m, 4); let ring = 0, out = 0, sk = 0, top = 0, tsk = 0; const cut = (c.box[1] + (c.box[3] - c.box[1]) * .35) * G, S = map.hum.skin;
   for (let i = 0; i < NP; i++) if (g4[i] && !g1[i]) { ring++; if (!p[i]) out++; const z = (S[i >>> 5] >>> (i & 31)) & 1; sk += z; if ((i >>> 8) < cut) { top++; tsk += z; } } // chạm da cổ, mặt ở mép trên = khăn, áo; túi thì không
   const con = dist(meanOf(map.hum.rgb, i => m[i]), meanOf(map.hum.rgb, i => g4[i] && !g1[i] && p[i])); // khác màu áo; vật nhỏ thì phải khác rõ (mảng thêu trên tay áo không phải túi)
-  ok = sp < .74 && cy > .36 && cy < .84 && out / Math.max(1, ring) < .44 && (r > .14 || con > 60) && sk < ring * .05 && tsk < top * .08 && inter(c.bits, map.hum.hair) < c.area * .3 && inter(c.bits, map.hum.skin) < c.area * .4; mem.set(P.bits, ok); return ok;
+  ok = sp < .74 && cy > .36 && cy < .84 && out / Math.max(1, ring) < .44 && (r > .14 || con > 60) && sk < ring * .05 && tsk < top * .08 && inter(c.bits, map.hum.hair) < c.area * .3 && inter(c.bits, map.hum.skin) < c.area * .4;
+  if (ok) { // ống tay áo có bàn tay ló ra ở đầu dưới · đôi găng là hai mảnh nằm gọn trong người · mảng nhỏ trơn, không quai thì chưa đủ chắc là túi
+    const lo = (c.box[3] - (c.box[3] - c.box[1]) * .3) * G; let rb = 0, sb = 0; for (let i = 0; i < NP; i++) if (g4[i] && !g1[i] && (i >>> 8) > lo) { rb++; sb += (S[i >>> 5] >>> (i & 31)) & 1; }
+    const big = parts(m)[0].n / c.area; ok = sb < rb * .2 && !(big < .9 && out < ring * .05) && !(r < .16 && big > .95 && thinOf(m) < c.area * .05); }
+  mem.set(P.bits, ok); return ok;
 }
+// phần mảnh (quai, dây): mất đi khi bào mòn rồi nở lại
+function thinOf(m) { let q = m; for (let e = 0; e < 3; e++) { const o = new Uint8Array(NP); for (let i = G; i < NP - G; i++) if (q[i] && q[i - 1] && q[i + 1] && q[i - G] && q[i + G]) o[i] = 1; q = o; } q = grow1(q, 4); let n = 0; for (let i = 0; i < NP; i++) if (m[i] && !q[i]) n++; return n; }
+// AI thường có hai bản của cùng cái túi: thân túi và túi kèm quai → lấy bản đủ quai
+function fullBag(map, c, P, solo) { let best = c; for (const o of map.list) if (o !== c && !o.bg && o.area > best.area && o.area > c.area * 1.03 && o.area < c.area * 1.6 && o.iou > .9 && o.stab > .88 && (o.bi ?? 0) > .9 && (o.self ?? 0) > .9 && inter(o.bits, c.bits) > c.area * .92 && (solo || inter(o.bits, P.bits) > o.area * .7) && inter(o.bits, map.hum.skin) < o.area * .15) best = o; return best; }
 function bagAt(map, L, def) {
   const P = L[def], asp = map.hum.asp || 1.6; if (P.bg) return def; const person = inter(P.bits, map.hum.who) > P.area * .85 && P.area > 300;
   for (let i = L.length - 1; i > def; i--) if (L[i].area < P.area * 2.6 && !L[i].bg && strapPair(map, L[i], asp)) return i; // đang lấy một quai → lấy cả đôi
-  if (person) { for (let i = def - 1; i >= 0; i--) if (bagLike(map, L[i], P)) return i; for (let i = def - 1; i >= 0; i--) if (L[i].area < P.area * .12 && strapPair(map, L[i], asp)) return i; return def; }
+  if (P.iou > .9 && P.area < NP * .06 && P.area > 200 && inter(P.bits, map.hum.skin) < P.area * .1 && inter(P.bits, map.hum.hair) < P.area * .1) { const o = fullBag(map, P, P, 1); if (o !== P && thinOf(bytes(o)) - thinOf(bytes(P)) > (o.area - P.area) * .5) { L[def] = o; return def; } } // bấm trúng thẳng thân túi: phần thêm vào là dây mảnh thì lấy bản đủ quai
+  if (person) { for (let i = def - 1; i >= 0; i--) if (bagLike(map, L[i], P)) { L[i] = fullBag(map, L[i], P); return i; } for (let i = def - 1; i >= 0; i--) if (L[i].area < P.area * .12 && strapPair(map, L[i], asp)) return i; return def; }
   return def;
 }
 // các cấp tại một điểm: nhỏ → lớn, kèm cấp mặc định (cả vật)

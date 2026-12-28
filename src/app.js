@@ -15,7 +15,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 // ================= Định nghĩa bảng chỉnh =================
 const FACE_ROWS = [['slim', 'Thon mặt', -100, 100, 1], ['vline', 'Gọt cằm V-line', -100, 100, 1], ['chin', 'Cằm ngắn ↔ dài', -100, 100, 1], ['eyes', 'Mắt to', -100, 100, 1], ['nose', 'Thon mũi', -100, 100, 1], ['lipsize', 'Môi đầy', -100, 100, 1], ['smile', 'Khóe môi cười', -100, 100, 1]];
 const PORTRAIT = [
-  ['clean', 'AI làm sạch da', [['acne', 'Xóa mụn AI', 0, 100], ['body', 'Xóa khuyết điểm da cơ thể', 0, 100], ['smooth', 'Mịn da', 0, 100], ['texture', 'Giữ kết cấu da', 0, 100], ['skinGrain', 'Hạt da tự nhiên', 0, 100], ['db', 'Đều sáng tối da (dodge & burn)', 0, 100], ['wrinkle', 'Xóa nếp nhăn, rãnh cười', 0, 100, 1], ['dark', 'Xóa quầng thâm', 0, 100, 1], ['even', 'Đều màu da', 0, 100], ['shine', 'Giảm bóng dầu', 0, 100]]],
+  ['clean', 'AI làm sạch da', [['acne', 'Xóa mụn AI', 0, 100], ['body', 'Xóa khuyết điểm da cơ thể', 0, 100], ['smooth', 'Mịn da', 0, 100], ['texture', 'Giữ kết cấu da', 0, 100], ['skinGrain', 'Hạt da tự nhiên', 0, 100], ['db', 'Đều sáng tối da (dodge & burn)', 0, 100], ['sculpt', 'Đánh khối da (gò má, sống mũi, quai hàm, cơ thể)', 0, 100], ['wrinkle', 'Xóa nếp nhăn, rãnh cười', 0, 100, 1], ['dark', 'Xóa quầng thâm', 0, 100, 1], ['even', 'Đều màu da', 0, 100], ['shine', 'Giảm bóng dầu', 0, 100]]],
   ['tone', 'Tông da', [['clear', 'Da trong (bớt vàng, sáng trong)', 0, 100], ['whiten', 'Trắng da', 0, 100], ['rosy', 'Hồng hào', 0, 100]]],
   ['face', 'Khuôn mặt', FACE_ROWS, 1],
   ['makeup', 'Bộ trang điểm', [], 1],
@@ -39,10 +39,10 @@ const ALL_ROWS = [...PORTRAIT, ...COLOR, ...PRO].flatMap(s => s[2]);
 const BEAUTY = [
   ['Gốc', {}],
   ['Tự nhiên', { acne: 50, smooth: 25, db: 45, dark: 30, wrinkle: 20, even: 25, clear: 25, whiten: 5, rosy: 5, sharp: 12, eyebright: 15, teeth: 20 }],
-  ['Studio', { acne: 70, body: 40, smooth: 35, db: 65, clear: 35, wrinkle: 45, dark: 55, even: 35, shine: 40, whiten: 15, sharp: 22, contrast: 10, clarity: 10, eyebright: 30, teeth: 35, lipcolor: 15 }],
+  ['Studio', { acne: 70, body: 40, smooth: 35, db: 65, sculpt: 35, clear: 35, wrinkle: 45, dark: 55, even: 35, shine: 40, whiten: 15, sharp: 22, contrast: 10, clarity: 10, eyebright: 30, teeth: 35, lipcolor: 15 }],
   ['Hàn Quốc', { acne: 70, smooth: 40, db: 60, wrinkle: 35, dark: 50, even: 40, clear: 50, whiten: 20, rosy: 15, glow: 20, exposure: 6, contrast: -8, sat: -8, warm: -5, slim: 8, vline: 6, eyes: 6, lut: 'kr-pastel', lutAmt: 60 }],
   ['Trong veo', { acne: 60, smooth: 45, dark: 35, whiten: 25, exposure: 10, contrast: 5, vibrance: 10, warm: -15, glow: 15, eyebright: 25 }],
-  ['Cưới sang', { acne: 70, body: 50, smooth: 40, db: 65, clear: 40, wrinkle: 40, dark: 50, even: 40, shine: 50, whiten: 20, glow: 20, highlights: -20, shadows: 15, lut: 'cream', lutAmt: 70 }],
+  ['Cưới sang', { acne: 70, body: 50, smooth: 40, db: 65, sculpt: 35, clear: 40, wrinkle: 40, dark: 50, even: 40, shine: 50, whiten: 20, glow: 20, highlights: -20, shadows: 15, lut: 'cream', lutAmt: 70 }],
   ['Kỷ yếu', { acne: 60, smooth: 45, dark: 40, even: 30, whiten: 20, rosy: 10, vibrance: 15, exposure: 5, lut: 'jp-portrait', lutAmt: 60 }],
   ['Film ấm', { acne: 50, smooth: 30, lut: 'gold', lutAmt: 85, grain: 25, vig: 20 }],
   ['Đen trắng', { acne: 60, smooth: 35, lut: 'de-mono', lutAmt: 100, vig: 20, grain: 15 }]
@@ -143,7 +143,7 @@ $('p-bg').innerHTML = `<div class="body" style="padding-top:12px"><p class="need
     <div id="bg-color" class="sw">${BG_SW.map(c => `<button data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}<input type="color" id="bgcolor" value="#f4f1ee" title="Chọn màu khác"></div>
     <div id="bg-image"><button id="bgpick" class="big-btn">Chọn ảnh nền…</button></div>
     <button id="cutpng" class="primary big-btn">⤓ Xuất PNG tách nền (nền trong suốt)</button>`);
-$('p-preset').innerHTML = `<div class="body" style="padding-top:12px"><p class="hint"><b>Preset</b> áp toàn bộ thông số. <b>Style</b> chỉ chứa các nhóm anh chọn (vd. ánh sáng + màu) nên áp lên ảnh nào cũng giữ nguyên phần chỉnh da, nền của ảnh đó.</p>
+$('p-preset').innerHTML = `<div class="body" style="padding-top:12px"><p class="hint"><b>Preset</b> áp toàn bộ thông số. <b>Style màu</b> (cưới, Leica, Sony) và Style anh tự lưu chỉ chứa các nhóm anh chọn (vd. ánh sáng + màu) nên áp lên ảnh nào cũng giữ nguyên phần chỉnh da, nền của ảnh đó.</p>
   <div class="inline"><input id="pname" placeholder="Tên preset / style mới"><button id="psave" title="Lưu toàn bộ thông số">Lưu preset</button><button id="stsave" title="Chọn nhóm thông số để lưu thành Style">Lưu Style…</button></div>
   <div class="lsc">Áp Preset / Style cho</div><div class="seg nw scope"><button data-v="one">Ảnh đang xem</button><button data-v="sel">Ảnh đã tick</button><button data-v="all">Tất cả ảnh</button></div><p class="hint scopehint"></p>
   <div class="grid3" id="presets"></div></div>`;
@@ -204,11 +204,11 @@ function autoLabel(a, x) {
   if (k === 'mask') { const m = x.params.mask.at(-1); return m?.poly ? (m.m === 'glass' ? 'Vật liệu trong suốt' : 'Quét chọn') : m?.m === 'glass' ? 'Vật liệu trong suốt' : m?.m === 'refine' ? 'Tinh chỉnh viền' : 'Sửa vùng (cọ)'; }
   return KEY_LABEL[k] || ALL_ROWS.find(r => r[0] === k)?.[1] || 'Thao tác';
 }
-function commit(x = im(), label) { if (!x) return; { const p = x.params; if (p.tv < TV && !litOld(p) && !p.lut) p.tv = TV; } sesSoon(); const prev = x.hist[x.hi]; x.hist.length = x.hi + 1; x.hist.push(snap(x, label || autoLabel(prev, x))); if (x.hist.length > 100) x.hist.shift(); x.hi = x.hist.length - 1; histUI(); stripSoon(x); if (batch) batchUI(); }
+function commit(x = im(), label) { gone = null; if (!x) return; { const p = x.params; if (p.tv < TV && !litOld(p) && !p.lut) p.tv = TV; } sesSoon(); const prev = x.hist[x.hi]; x.hist.length = x.hi + 1; x.hist.push(snap(x, label || autoLabel(prev, x))); if (x.hist.length > 100) x.hist.shift(); x.hi = x.hist.length - 1; histUI(); stripSoon(x); if (batch) batchUI(); }
 function jumpHist(i) { const x = im(); if (!x || i < 0 || i >= x.hist.length || i === x.hi) return; x.hi = i; restore(x, x.hist[i]); histUI(); }
 function restore(x, s) { sesSoon(); queueMicrotask(() => x.raw && rawSoon(x)); const opsChanged = s.ops.length !== x.ops.length || s.ops.some((o, i) => o !== x.ops[i]); x.params = clone(s.p); x.ops = s.ops.slice(); if (opsChanged) { rebuildPrev(x); x.hiCanvas = null; x.opsVer = (x.opsVer || 0) + 1; } loadParams(); invalidateHi(); req(); stripSoon(x); if (batch) queueMicrotask(batchUI); }
 function gselUndo(x) { const G = x.gsel; G.items = G.hist.pop().items; gselBuild(x); if (!G.n && !G.hist.length) x.gsel = null; gtaskUI(); req(); }
-function undo() { const x = im(); if (!x || aiBusy && gselBusy) return; const gh = x.gsel?.hist?.at(-1); if (gh?.hi === x.hi) return gselUndo(x); // ⌘Z: bỏ bước chọn vùng vừa rồi trước
+function undo() { if (gone) return ungone(); const x = im(); if (!x || aiBusy && gselBusy) return; const gh = x.gsel?.hist?.at(-1); if (gh?.hi === x.hi) return gselUndo(x); // ⌘Z: bỏ bước chọn vùng vừa rồi trước
   if (x.hi <= 0) return; if (gh?.pair && gh.hi === x.hi - 1) gselUndo(x); x.hi--; restore(x, x.hist[x.hi]); histUI(); }
 function redo() { const x = im(); if (!x || x.hi >= x.hist.length - 1) return; x.hi++; restore(x, x.hist[x.hi]); histUI(); }
 function histUI() {
@@ -223,10 +223,21 @@ $('undo').onclick = undo; $('redo').onclick = redo;
 
 // ================= Nhập ảnh =================
 const IMG_RE = /\.(jpe?g|png|webp|heic|heif|tiff?|bmp|gif|avif|arw|srf|sr2|cr2|cr3|crw|nef|nrw|raf|dng|orf|rw2|rwl|pef|srw|3fr|fff|iiq|erf|mos|mrw|x3f)$/i;
-async function decode(f) {
-  try { return { bmp: await createImageBitmap(f, { imageOrientation: 'from-image' }), file: f, raw: f.raw }; }
-  catch (err) { const p = window.native?.pathFor(f); if (!p) throw err; if (/\.(arw|srf|sr2|cr[23w]|nef|nrw|raf|dng|orf|rw[2l]|pef|srw|3fr|fff|iiq|erf|mos|mrw|x3f)$/i.test(p)) status('Đang rửa ảnh RAW ' + f.name + '…'); const r = await window.native.readImage(p); status(''); if (r.note) toast(r.note); const blob = new Blob([r.data], { type: r.type }); return { bmp: await createImageBitmap(blob, { imageOrientation: 'from-image' }), file: blob, raw: r.raw }; }
+const RAW_RE = /\.(arw|srf|sr2|cr[23w]|nef|nrw|raf|dng|orf|rw[2l]|pef|srw|3fr|fff|iiq|erf|mos|mrw|x3f)$/i;
+// Mấy luồng mở ảnh dùng chung: giải mã song song, giao diện không đứng
+const opW = [], opN = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)), opWait = new Map(); let opSeq = 0;
+function unpack(file, o) {
+  if (!opW.length) for (let i = 0; i < opN; i++) { const w = new Worker(new URL('./open-worker.js', import.meta.url), { type: 'module' }); w.n = 0; w.onmessage = ({ data: d }) => { const p = opWait.get(d.id); if (!p) return; opWait.delete(d.id); w.n--; d.ok ? p.res(d) : p.rej(new Error(d.error)); };
+    w.onerror = e => { for (const [k, p] of opWait) if (p.w === w) { opWait.delete(k); p.rej(new Error(e.message || 'Không đọc được ảnh')); } w.n = 0; }; opW.push(w); }
+  const w = opW.reduce((a, b) => b.n < a.n ? b : a), id = ++opSeq; w.n++; return new Promise((res, rej) => { opWait.set(id, { res, rej, w }); w.postMessage({ id, file, ...o }); });
 }
+// tệp trình duyệt tự đọc được thì dùng luôn; HEIC, TIFF, RAW thì nhờ phần nền chuyển trước
+async function decode(f) {
+  const go = (file, raw) => unpack(file, { max: PREV, thumb: true, fw: raw?.fw, fh: raw?.fh }).then(p => ({ p, file, raw }));
+  if (f.load) f = await f.load(); let err = null; if (f.raw || !RAW_RE.test(f.name)) try { return await go(f, f.raw); } catch (e) { err = e; }
+  const path = f.src || window.native?.pathFor?.(f); if (!path) throw err || new Error('Không đọc được ảnh'); const r = await window.native.readImage(path); if (r.note) toast(r.note); return go(new Blob([r.data], { type: r.type }), r.raw);
+}
+const fileOf = (r, name) => Object.assign(new File([r.data], (name || r.name).replace(/\.(heic|heif|tiff?)$/i, '.jpg'), { type: r.type }), { raw: r.raw, src: r.path, note: r.note });
 // ---- Tiết kiệm bộ nhớ khi mở cả buổi chụp ----
 // Chỉ giữ điểm ảnh, mặt nạ, bản vẽ của ảnh đang xem, các ảnh kế bên và vài ảnh vừa dùng (mỗi ảnh ~25 MB). Ảnh khác cất đi, cần tới thì needO(x) đọc lại từ tệp, ra đúng y như lúc mở.
 const KEEPN = 14; let oTick = 0, trimT = 0;
@@ -234,7 +245,7 @@ const heavy = x => !!x.orig.data, whole1 = x => heavy(x) && !x.ai?.matte?.gone;
 async function needO(x) {
   x.oT = ++oTick; if (whole1(x)) return x;
   return x.oP ??= (async () => {
-    if (!heavy(x)) { const bmp = await createImageBitmap(x.oSrc, { imageOrientation: 'from-image' }), { width: w, height: h } = x.orig, c = mkC(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close(); if (!heavy(x)) x.orig = g.getImageData(0, 0, w, h); }
+    if (!heavy(x)) { const { width: w, height: h } = x.orig, d = await unpack(x.oSrc, { w, h, max: PREV }); if (!heavy(x)) x.orig = d.px; }
     const m = x.ai?.matte; if (m?.gone) { const bmp = await createImageBitmap(m.png), c = mkC(m.width, m.height); c.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0); bmp.close(); c.png = m.png; if (x.ai?.matte === m) x.ai.matte = c; }
     return x; })().finally(() => { x.oP = null; trimSoon(); });
 }
@@ -250,45 +261,102 @@ const canStash = x => { const i = images.indexOf(x); return i >= 0 && x.oSrc && 
 function trimSoon() { if (!trimT) trimT = setTimeout(async () => { trimT = 0; const L = images.filter(canStash).sort((a, b) => (b.oT || 0) - (a.oT || 0)).slice(KEEPN - 9); for (const x of L) await stash(x); }, 400); }
 const nearO = i => { for (const j of [i + 1, i - 1, i + 2, i - 2, i + 3]) if (images[j] && !whole1(images[j])) needO(images[j]).catch(() => {}); };
 async function holdO(x, go) { x.oHold = (x.oHold || 0) + 1; try { await needO(x); return await go(); } finally { x.oHold--; trimSoon(); } }
+let importing = 0;
+// files: tệp kéo thả / chọn, hoặc { name, src, load } (đọc khi tới lượt). Đọc vài ảnh cùng lúc, hiện dần theo đúng thứ tự: có tấm đầu là xem được ngay.
 async function importFiles(files, opt = {}) {
-  const list = [...files].filter(f => f.type.startsWith('image/') || IMG_RE.test(f.name));
+  const list = [...files].filter(f => f.type?.startsWith('image/') || IMG_RE.test(f.name));
   if (!list.length) return toast('Không có tệp ảnh nào. Hỗ trợ JPG, PNG, HEIC, WEBP, TIFF và RAW (ARW, CR3, NEF, RAF, DNG…).');
-  for (const f0 of list) {
-    try {
-      const { bmp, file: f, raw } = await decode(f0);
-      const s = Math.min(1, PREV / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * s), h = Math.round(bmp.height * s);
-      const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d', { willReadFrequently: true });
-      x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h);
-      const t = Object.assign(document.createElement('canvas'), { width: 152, height: 200 }), tx = t.getContext('2d'), ts = Math.max(152 / w, 200 / h);
-      tx.drawImage(c, (152 - w * ts) / 2, (200 - h * ts) / 2, w * ts, h * ts);
-      const item = { src: f0.src || window.native?.pathFor?.(f0) || null, file: f, oSrc: f, name: f0.name, fw: bmp.width, fh: bmp.height, orig: x.getImageData(0, 0, w, h), prev: null, ops: [], ai: null, aiState: 'wait', params: newParams(), cache: {}, thumb: t.toDataURL('image/jpeg', .8), sel: false, hist: [], hi: 0 };
-      if (opt.layerOf) { item.layerOf = opt.layerOf; item.params.bgmode = 'transparent'; }
-      if (raw) { item.raw = raw; item.rawPK = rawKey(item); item.rawFK = ''; /* bản lúc mở là bản nhẹ để xem; phóng to / xuất sẽ rửa bản đủ màu */ }
-      let rs = opt.restore; if (!rs && item.src) { const k = sesMiss.findIndex(m => m.src === item.src); if (k >= 0) { rs = sesMiss.splice(k, 1)[0]; delete rs.missAt; toast(`Đã lấy lại phần chỉnh sửa trước đây của “${item.name}”`); } }
-      if (rs) await sesApply(item, rs);
-      item.hist = [snap(item, rs ? 'Khôi phục phiên làm việc' : 'Mở ảnh')]; images.push(item); bmp.close(); trimSoon();
-    } catch (err) { console.error(err); toast('Không đọc được ' + f0.name); }
-    await new Promise(r => setTimeout(r, 0));
-  }
-  renderList(); if (cur < 0 && images.length && !opt.noSelect) select(0); runQueue(); sesSoon();
+  const n = list.length, got = new Array(n); let next = 0, at = 0, bad = 0, drawT = 0, wake = []; importing++; const many = n > 3;
+  const add = async (f0, { p, file: f, raw }) => {
+    const item = { src: f0.src || window.native?.pathFor?.(f0) || null, file: f, oSrc: f, name: f0.name, fw: p.fw, fh: p.fh, orig: p.px, prev: null, ops: [], ai: null, aiState: 'wait', params: newParams(), cache: {}, thumb: p.thumb, sel: false, hist: [], hi: 0 }, lay = f0.layerOf || opt.layerOf;
+    if (lay) { item.layerOf = lay; item.params.bgmode = 'transparent'; }
+    if (raw) { item.raw = raw; item.rawPK = rawKey(item); item.rawFK = ''; /* bản lúc mở là bản nhẹ để xem; phóng to / xuất sẽ rửa bản đủ màu */ }
+    let rs = f0.restore || opt.restore; if (!rs && item.src) { const k = sesMiss.findIndex(m => m.src === item.src); if (k >= 0) { rs = sesMiss.splice(k, 1)[0]; delete rs.missAt; toast(`Đã lấy lại phần chỉnh sửa trước đây của “${item.name}”`); } }
+    if (rs) await sesApply(item, rs);
+    item.hist = [snap(item, rs ? 'Khôi phục phiên làm việc' : 'Mở ảnh')]; images.push(item); trimSoon(); f0.done?.(item);
+    if (cur < 0 && !opt.noSelect) { renderList(); select(images.length - 1); drawT = performance.now(); } else if (many && performance.now() - drawT > 250) { renderList(); drawT = performance.now(); }
+    if (many) status(`Đang mở ảnh ${at + 1}/${n}…`);
+  };
+  const lane = async () => {
+    while (next < n) { const i = next++; while (i - at > opN * 3) await new Promise(r => wake.push(r)); // không giải mã trước quá nhiều cho đỡ tốn bộ nhớ
+      try { got[i] = { v: await decode(list[i]) }; } catch (e) { got[i] = { e }; } for (const r of wake.splice(0)) r(); pump(); } };
+  let run = null; const pump = () => run ??= (async () => { while (at < n && got[at]) { const g = got[at], f0 = list[at]; got[at] = null; try { if (g.e) throw g.e; await add(f0, g.v); } catch (err) { console.error(err); bad++; f0.fail?.(); if (!opt.quiet) toast('Không đọc được ' + f0.name); } at++; for (const r of wake.splice(0)) r(); } })().finally(() => { run = null; if (at < n && got[at]) pump(); });
+  try { await Promise.all(Array.from({ length: Math.min(opN + 2, n) }, lane)); while (at < n) { await (pump() || 0); await new Promise(r => setTimeout(r, 0)); } }
+  finally { importing--; if (many) status(''); }
+  renderList(); runQueue(); sesSoon();
 }
+const lazyFile = (path, name) => ({ name, src: path, load: async () => { const r = await window.native.readImage(path); if (r.note) toast(r.note); return fileOf({ ...r, path }, name); } });
 async function pickImages() {
   if (!window.native) return $('file').click();
-  const res = await window.native.openImages(); if (!res.length) return;
-  res.filter(r => r.error).forEach(r => toast('Không đọc được ' + r.name));
-  importFiles(res.filter(r => !r.error).map(r => Object.assign(new File([r.data], r.name.replace(/\.(heic|heif|tiff?)$/i, '.jpg'), { type: r.type }), { raw: r.raw, src: r.path })));
+  const res = await window.native.openImages(); if (res.length) importFiles(res.map(r => lazyFile(r.path, r.name)));
 }
 $('import').onclick = $('import2').onclick = pickImages;
 $('file').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
 addEventListener('dragover', e => { e.preventDefault(); $('drop').style.display = 'grid'; });
 addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').style.display = 'none'; });
-addEventListener('drop', e => { e.preventDefault(); $('drop').style.display = 'none'; importFiles(e.dataTransfer.files); });
+addEventListener('drop', e => { e.preventDefault(); $('drop').style.display = 'none'; const F = [...e.dataTransfer.files]; if (homeOn && F.length) projOpen(null, '').then(ok => ok && importFiles(F)); else importFiles(F); });
+
+// Thanh trên: đo thật rồi gọn dần cho vừa bề ngang (tiếng Việt / Anh, Mac / Windows, có báo bản mới… đều khác nhau)
+{ const bar = $('bar'), ends = () => { const e = $('export'); return e.getBoundingClientRect().right <= bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight) + 1; }; let q = 0;
+  const fit = () => { q = 0; for (let i = 1; i < 10; i++) bar.classList.remove('f' + i); for (let i = 1; i < 10 && !ends(); i++) bar.classList.add('f' + i); mo.takeRecords(); }, soon = () => { if (!q) q = requestAnimationFrame(fit); };
+  const mo = new MutationObserver(soon), wo = new ResizeObserver(soon); mo.observe(bar, { subtree: true, childList: true, characterData: true, attributeFilter: ['hidden'] }); mo.observe(document.body, { attributeFilter: ['class'] }); wo.observe(bar); fit(); }
+
+// ================= Tất cả dự án =================
+const PJ = window.native?.projects; let homeOn = false, homeL = [];
+function projUI() { const b = $('projbtn'); b.hidden = !PJ; b.querySelector('span').textContent = projName || 'Dự án'; b.title = projName ? `Dự án: ${projName} · bấm để xem tất cả dự án` : 'Tất cả dự án'; }
+const homeAt = t => { const d = new Date(t), z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+async function homeDraw() {
+  homeL = await PJ.list(); $('hcount').textContent = homeL.length ? `${homeL.length} dự án` : 'Chưa có dự án nào'; $('hback').hidden = !images.length;
+  $('hgrid').querySelectorAll('.pj:not(.pjnew)').forEach(e => e.remove());
+  $('hgrid').insertAdjacentHTML('beforeend', homeL.map(p => `<div class="pj${p.id === proj ? ' on' : ''}" data-p="${p.id}" tabindex="0" role="button"><div class="pjt">${[0, 1, 2, 3].map(i => p.thumbs[i] ? `<img src="${esc(p.thumbs[i])}" alt="">` : '<i></i>').join('')}</div><div class="pjb"><b data-raw="1">${esc(p.name || 'Dự án')}</b><button class="pjm" title="Đổi tên, nhân bản, xóa">⋯</button><small>${p.n} ảnh</small><small class="pjd"><span>Cập nhật: </span><span>${homeAt(p.at)}</span></small><button class="pjx" title="Mở và xuất ảnh">⤴</button></div></div>`).join(''));
+}
+async function homeShow(on = true) {
+  if (!PJ) return; homeOn = on; $('home').hidden = !on; document.body.classList.toggle('home', on); $('pjmenu').hidden = true; if (!on) return;
+  if (images.length && sesReady) { clearTimeout(sesT); await sesFlush(); } await homeDraw();
+}
+async function sesFlush() { clearTimeout(sesT); while (sesBusy) await new Promise(r => setTimeout(r, 20)); clearTimeout(sesT); sesAgain = false; await sesSave(); clearTimeout(sesT); }
+// có việc đang chạy dở trên bộ ảnh hiện tại thì chưa chuyển, để không mất kết quả
+const projBusy = () => importing ? 'Đang mở ảnh, chờ xong rồi chuyển dự án nhé' : running ? 'Đang xuất ảnh, chờ xong rồi chuyển dự án nhé' : aiBusy || hq.now || hq.q.length ? 'AI đang làm dở trên ảnh này, chờ xong rồi chuyển dự án nhé' : '';
+function projClear() {
+  const L = images.splice(0); cur = -1; gone = null; batch = null; sesMiss = []; tickAt = -1; rangeOn = null; flt.r.clear(); flt.l.clear(); fltUI(); layerSel = -1; selFace = -1; rawFine.length = 0; if (cgOn) toggleCg(false); if (work !== 'edit') loadParams();
+  for (const x of L) { try { rw.call({ type: 'forget', iid: x.iid }).catch(() => {}); pw?.call({ type: 'forget', iid: x.iid }).catch(() => {}); } catch {} x.prev = x.hiCanvas = x.draft = null; x.cache = {}; }
+  layer.style.display = 'none'; $('empty').style.display = ''; ctx.clearRect(0, 0, cv.width, cv.height); octx.clearRect(0, 0, ov.width, ov.height); setTool('move'); renderList(); histUI(); batchUI(); gtaskUI();
+}
+let projSw = false;
+async function projOpen(id, name, after) { // id = null: dự án mới, trống
+  if (projSw) return false; if (id && id === proj && images.length) { homeShow(false); after?.(); return true; }
+  const why = projBusy(); if (why) { toast(why); return false; } projSw = true;
+  try { if (images.length || proj) await sesFlush(); sesReady = false; projClear(); proj = id; projName = name || ''; projUI(); homeShow(false); if (id) await sesRestore(); }
+  finally { sesReady = true; projSw = false; } after?.(); return true;
+}
+async function homeNew(folder) {
+  const why = projBusy(); if (why) return toast(why); let L, name = ''; if (folder) { const r = await window.native.openFolder(); if (!r) return; L = r.files; name = r.name; if (!L.length) return toast('Thư mục này không có ảnh nào mở được'); } else { L = await window.native.openImages(); if (!L.length) return; }
+  if (await projOpen(null, name)) importFiles(L.map(r => lazyFile(r.path, r.name)));
+}
+if (PJ) {
+  $('projbtn').onclick = () => homeShow(!homeOn); $('hback').onclick = () => homeShow(false); $('hfolder').onclick = () => homeNew(true); $('hfiles').onclick = () => homeNew(false);
+  const menu = $('pjmenu'), byId = id => homeL.find(p => p.id === id); let mId = null;
+  $('hgrid').addEventListener('click', e => { const c = e.target.closest('.pj'); if (!c || !c.dataset.p || e.target.closest('input')) return; const p = byId(c.dataset.p); if (!p) return;
+    if (e.target.closest('.pjm')) { e.stopPropagation(); mId = p.id; const r = e.target.getBoundingClientRect(); menu.hidden = false; menu.style.left = Math.min(r.left, innerWidth - menu.offsetWidth - 8) + 'px'; menu.style.top = Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 8) + 'px'; return; }
+    projOpen(p.id, p.name, e.target.closest('.pjx') ? () => { if (images.length) openExport(); } : null); });
+  $('hgrid').addEventListener('contextmenu', e => { const m = e.target.closest('.pj')?.querySelector('.pjm'); if (m) { e.preventDefault(); m.click(); } });
+  $('hgrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('pj') && e.target.dataset.p) { e.preventDefault(); e.target.click(); } });
+  addEventListener('pointerdown', e => { if (!menu.hidden && !e.target.closest('#pjmenu')) menu.hidden = true; }, true);
+  menu.onclick = async e => { const a = e.target.closest('button')?.dataset.a, p = byId(mId); menu.hidden = true; if (!a || !p) return;
+    if (a === 'ren') { const b = $('hgrid').querySelector(`[data-p="${p.id}"] .pjb b`), inp = Object.assign(document.createElement('input'), { value: p.name, maxLength: 80, className: 'pjr' }); b.replaceWith(inp); inp.focus(); inp.select(); let end = false;
+      const go = async ok => { if (end) return; end = true; if (ok && inp.value.trim()) { const n = await PJ.rename(p.id, inp.value); if (p.id === proj && n) { projName = n; projUI(); } } homeDraw(); }; inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') go(true); else if (ev.key === 'Escape') go(false); }; inp.onblur = () => go(true); }
+    if (a === 'dup') { if (p.id === proj && images.length) await sesFlush(); await PJ.copy(p.id, p.name + ' (2)'); await homeDraw(); toast('Đã nhân bản dự án'); }
+    if (a === 'del') { $('pjname').textContent = p.name; $('pjdel').dataset.p = p.id; $('pjdel').showModal(); } };
+  $('pjno').onclick = () => $('pjdel').close();
+  $('pjyes').onclick = async () => { const id = $('pjdel').dataset.p; $('pjdel').close(); if (id === proj) { const why = projBusy(); if (why) return toast(why); clearTimeout(sesT); while (sesBusy) await new Promise(r => setTimeout(r, 20)); clearTimeout(sesT); sesAgain = false; sesReady = false; projClear(); proj = null; projName = ''; projUI(); sesReady = true; }
+    try { await PJ.del(id); toast('Đã xóa dự án. Ảnh gốc vẫn còn nguyên trên máy'); } catch (err) { console.warn(err); toast('Không xóa được dự án này'); } homeDraw(); };
+}
 
 // ================= Hàng đợi AI (chạy ở luồng riêng) =================
 let busy = false;
 async function runQueue() {
   if (busy) return; busy = true;
-  try { for (;;) { const order = [cur, ...images.keys()].filter(i => i >= 0 && images[i]?.aiState === 'wait'); if (!order.length) break; await analyzeImg(images[order[0]]); } }
+  try { for (;;) { const order = (importing ? [cur] : [cur, ...images.keys()]).filter(i => i >= 0 && images[i]?.aiState === 'wait'); if (!order.length) break; await analyzeImg(images[order[0]]); } }
   finally { busy = false; }
 }
 let aiChain = Promise.resolve();
@@ -320,28 +388,40 @@ async function analyzeOne(x) {
 }
 
 // ================= Dải ảnh =================
+let liH = [];
 function renderList() {
   const n = images.filter(x => x.sel).length;
-  $('count').textContent = n ? `${n}/${images.length} đã chọn` : `${images.length}`;
-  $('list').innerHTML = images.map((x, i) => {
+  if (fltOn() || !$('fltp').hidden) fltUI(); { const v = images.filter(passFlt).length; $('count').textContent = n ? `${n}/${images.length} đã chọn` : v < images.length ? `${v}/${images.length}` : `${images.length}`; }
+  const box = $('list'), H = images.map((x, i) => {
     const s = x.aiState === 'done' ? (x.ai.faces.length ? `<i>${x.ai.faces.length} mặt</i>` : '<i>0 mặt</i>') : x.aiState === 'error' ? 'Lỗi AI' : 'AI đang xem…';
     return `<li class="${i === cur ? 'cur' : ''}${x.sel ? ' sel' : ''}" data-i="${i}" title="${esc(x.name)}"${passFlt(x) ? '' : ' hidden'}><div class="th"${x.label ? ` style="--lb:${LBL[x.label]}"` : ''}><img src="${x.thumb}" alt=""><input type="checkbox" ${x.sel ? 'checked' : ''} aria-label="Chọn ảnh"><button class="rm" title="Bỏ ảnh này khỏi danh sách (ảnh gốc trên máy không bị xóa)">✕</button>${x.raw ? '<em class="rw">RAW</em>' : ''}<span class="st">${x.rating ? `<b class="stars">${'★'.repeat(x.rating)}</b>` : ''}${s}</span></div><span class="nm">${esc(x.name)}</span></li>`;
-  }).join('');
+  });
+  if (box.children.length !== liH.length) { box.replaceChildren(); liH = []; } // chỉ vẽ lại ô có thay đổi: mở cả nghìn ảnh vẫn nhẹ
+  for (let i = 0; i < Math.min(H.length, liH.length); i++) if (H[i] !== liH[i]) box.children[i].outerHTML = H[i];
+  if (H.length > liH.length) box.insertAdjacentHTML('beforeend', H.slice(liH.length).join('')); while (box.children.length > H.length) box.lastElementChild.remove(); liH = H;
   const nt = images.filter(x => x.sel && x !== images[cur]).length; $('sync').disabled = !nt || cur < 0; $('copy').disabled = cur < 0; $('paste').disabled = !clip || (!n && cur < 0);
   $('sync').textContent = nt ? (getLang() === 'vi' ? `Đồng bộ cho ${nt} ảnh` : `Sync to ${nt} photo${nt > 1 ? 's' : ''}`) : 'Đồng bộ thông số'; try { lutScopeUI(); } catch {}
   { const v = shown(); $('all').checked = v.length > 0 && v.every(x => x.sel); }
   $('export').disabled = $('auto').disabled = cur < 0;
   $('aiacne').disabled = cur < 0 || !aiNative || aiBusy || !(images[cur]?.ai?.faces?.length);
 }
+let listT = 0; const listSoon = () => { listT ||= setTimeout(() => { listT = 0; renderList(); }, 120); };
 let tickAt = -1;
 $('list').addEventListener('mousedown', e => { if (e.shiftKey) e.preventDefault(); });
 $('list').addEventListener('click', e => {
   const li = e.target.closest('li'); if (!li) return; if (e.target.closest('.rm')) { e.stopPropagation(); return removeImg(+li.dataset.i); }
   const i = +li.dataset.i, box = e.target.type === 'checkbox';
-  if (e.shiftKey) { const a = tickAt >= 0 && tickAt < images.length ? tickAt : Math.max(0, cur), on = box ? e.target.checked : true; for (let k = Math.min(a, i); k <= Math.max(a, i); k++) if (passFlt(images[k])) images[k].sel = on; tickAt = i; renderList(); sesSoon(); return; } // Shift + bấm: tick cả dải
-  if (box || e.metaKey || e.ctrlKey) { images[i].sel = box ? e.target.checked : !images[i].sel; tickAt = i; renderList(); sesSoon(); return; }
+  if (e.shiftKey) { tickRange(tickAt >= 0 && tickAt < images.length ? tickAt : Math.max(0, cur), i, box ? e.target.checked : true, e.metaKey || e.ctrlKey || box); return; } // Shift + bấm: chọn cả dãy từ ảnh A tới ảnh B
+  if (box || e.metaKey || e.ctrlKey) { const on = box ? e.target.checked : !images[i].sel; if (on && !box && i !== cur && im() && !images.some(x => x.sel)) im().sel = true; /* ⌘ + bấm lần đầu: tính luôn ảnh đang xem */ images[i].sel = on; tickAt = i; renderList(); sesSoon(); return; }
   tickAt = i; select(i);
 });
+// chọn dãy a → b (chỉ các ảnh đang hiện); add: giữ nguyên các ảnh đã chọn trước đó, không thì dãy mới thay dãy cũ
+let rangeOn = null;
+function tickRange(a, b, on = true, add = false) {
+  if (!add && rangeOn?.a === a) for (const x of rangeOn.L) x.sel = false; const L = []; for (let k = Math.min(a, b); k <= Math.max(a, b); k++) if (passFlt(images[k])) { if (images[k].sel !== on) L.push(images[k]); images[k].sel = on; }
+  rangeOn = { a, L: on ? L : [] }; tickAt = a; renderList(); sesSoon();
+}
+function tickAll() { const v = shown(); if (!v.length) return; const on = !v.every(x => x.sel); v.forEach(x => x.sel = on); renderList(); sesSoon(); toast(on ? `Đã chọn ${v.length} ảnh` : 'Đã bỏ chọn tất cả ảnh'); }
 $('all').onchange = e => { images.forEach(x => x.sel = e.target.checked && passFlt(x)); renderList(); sesSoon(); };
 const KEEP_OWN = ['mask', 'objSel', 'subjOff', 'crop']; // vùng chọn & khung cắt là của riêng từng ảnh — chỉ đồng bộ thông số ở các thẻ bên phải
 const panelCopy = (x, p) => { const own = Object.fromEntries(KEEP_OWN.map(k => [k, x.params[k]])); x.params = { ...clone(p), ...own }; x.cache = {}; };
@@ -349,13 +429,22 @@ $('sync').onclick = () => { const p = im().params, t = images.filter(x => x.sel 
 $('copy').onclick = () => { clip = clone(im().params); renderList(); toast('Đã sao chép thông số'); };
 $('paste').onclick = () => { const t = images.filter(x => x.sel); (t.length ? t : [im()]).forEach(x => { panelCopy(x, clip); commit(x, 'Dán thông số'); }); loadParams(); invalidateHi(); req(); toast(`Đã dán thông số cho ${t.length || 1} ảnh`); };
 
-function removeImg(i) {
-  const x = images[i]; if (!x) return; if (aiBusy && x === im()) return toast('AI đang xử lý ảnh này, chờ xong rồi bỏ nhé');
-  images.splice(i, 1); { const k = rawFine.indexOf(x); if (k >= 0) rawFine.splice(k, 1); } try { rw.call({ type: 'forget', iid: x.iid }).catch(() => {}); pw?.call({ type: 'forget', iid: x.iid }).catch(() => {}); } catch {}
-  x.prev = x.cache = x.hiCanvas = null;
-  if (!images.length) { cur = -1; layer.style.display = 'none'; $('empty').style.display = ''; ctx.clearRect(0, 0, cv.width, cv.height); octx.clearRect(0, 0, ov.width, ov.height); renderList(); histUI(); sesSoon(); return toast(`Đã bỏ “${x.name}” khỏi danh sách`); }
-  if (i < cur || cur >= images.length) cur = Math.max(0, cur - 1); else if (i === cur) cur = Math.min(i, images.length - 1);
-  const k = cur; cur = -1; select(k); sesSoon(); toast(`Đã bỏ “${x.name}” khỏi danh sách`);
+let gone = null; // các ảnh vừa bỏ, ⌘Z ngay sau đó là lấy lại nguyên phần chỉnh
+const removeImg = i => removeMany([images[i]]);
+function removeMany(L) {
+  const now = im(); L = L.filter(x => x && images.includes(x)); const lock = aiBusy && L.includes(now); if (lock) L = L.filter(x => x !== now); if (!L.length) { if (lock) toast('AI đang xử lý ảnh này, chờ xong rồi bỏ nhé'); return; }
+  const out = new Set(L), was = cur; gone = { L: L.map(x => ({ x, i: images.indexOf(x) })).sort((a, b) => a.i - b.i), cur: now }; tickAt = -1; rangeOn = null;
+  let to = now; if (out.has(now)) { to = null; for (let d = 1; d < images.length && !to; d++) for (const k of [was + d, was - d]) if (!to && images[k] && !out.has(images[k]) && passFlt(images[k])) to = images[k]; to ||= images.find(x => !out.has(x)); }
+  for (const x of L) { images.splice(images.indexOf(x), 1); x.sel = false; const k = rawFine.indexOf(x); if (k >= 0) rawFine.splice(k, 1); try { rw.call({ type: 'forget', iid: x.iid }).catch(() => {}); pw?.call({ type: 'forget', iid: x.iid }).catch(() => {}); } catch {} x.prev = x.hiCanvas = x.draft = null; x.cache = {}; }
+  const say = L.length === 1 ? `Đã bỏ “${L[0].name}” khỏi danh sách · ⌘Z để lấy lại` : `Đã bỏ ${L.length} ảnh khỏi danh sách · ⌘Z để lấy lại`;
+  if (!images.length) { cur = -1; layer.style.display = 'none'; $('empty').style.display = ''; ctx.clearRect(0, 0, cv.width, cv.height); octx.clearRect(0, 0, ov.width, ov.height); renderList(); histUI(); sesSoon(); return toast(say); }
+  if (to === now) { cur = images.indexOf(now); renderList(); } else { cur = -1; select(images.indexOf(to)); } sesSoon(); toast(say);
+}
+function ungone() { const g = gone; gone = null; for (const { x, i } of g.L) images.splice(Math.min(i, images.length), 0, x); const k = images.indexOf(g.cur); cur = -1; renderList(); select(k >= 0 ? k : images.indexOf(g.L[0].x)); sesSoon(); toast(`Đã lấy lại ${g.L.length} ảnh`); }
+// phím Delete: bỏ các ảnh đã tick (đang hiện), chưa tick thì bỏ ảnh đang xem. Tệp gốc trên máy không bị đụng tới
+function delKey() {
+  const x = im(); if (!x) return; const T = images.filter(y => y.sel && passFlt(y));
+  if (x.gsel?.n || cropEd || lyCur()) return toast('Đang có vùng chọn trên ảnh. Bấm Esc trước, rồi Delete để bỏ ảnh'); removeMany(T.length ? T : [x]);
 }
 // ===== Tự lưu phiên làm việc theo thời gian thực (đóng app mở lại vẫn còn nguyên) =====
 // ảnh chưa đọc được lúc mở app (ổ cứng rời chưa cắm…): giữ nguyên phần chỉnh sửa trong phiên, cắm ổ / nạp lại ảnh là có lại
@@ -368,9 +457,13 @@ async function cvBlob(c, blobs) { // canvas / ảnh → id tệp lưu trên máy
   if (c instanceof Blob) buf = await c.arrayBuffer(); else { const cc = c.toBlob ? c : (() => { const t = mkC(c.width, c.height); t.getContext('2d').drawImage(c, 0, 0); return t; })(); buf = await (await new Promise(r => cc.toBlob(r, 'image/png'))).arrayBuffer(); }
   blobs.push({ id, buf }); c._sid = id; sesCv.set(id, c); return 'b:' + id;
 }
+// dự án đang mở; null = chưa có (nhập ảnh vào là tự tạo dự án mới, đặt tên theo thư mục ảnh)
+let proj = null, projName = '';
+const folderOf = s => String(s || '').split(/[\\/]/).slice(-2, -1)[0] || '', dayName = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}-${z(d.getMonth() + 1)} ${z(d.getHours())}h${z(d.getMinutes())}`; };
 async function sesSave() {
-  if (sesBusy) { sesAgain = true; return; } sesBusy = true;
+  if (sesBusy) { sesAgain = true; return; } if (!proj && !images.length) return; sesBusy = true;
   try {
+    if (!proj) { proj = await window.native.projects.make(); projName ||= folderOf(images[0]?.src) || dayName(); projUI(); } const pid = proj;
     const blobs = [], items = []; sesCv.clear();
     for (const x of images) {
       const ops = [];
@@ -380,12 +473,12 @@ async function sesSave() {
       const obj = {}; for (const [k, c] of Object.entries(x.ai?.obj || x.objR || {})) obj[k] = await cvBlob(c, blobs);
       items.push({ src: x.src, file: x.src ? null : await cvBlob(x.file, blobs), name: x.name, type: x.file?.type, layerOf: x.layerOf, params: x.params, rating: x.rating || 0, label: x.label || 0, rawlk: x.raw?.lk, sel: !!x.sel, glN: x.glN, lyN: x.lyN, ops, lmask, obj });
     }
-    const lost = await window.native.sessionSave(JSON.stringify({ v: 1, at: Date.now(), cur, items: [...items, ...sesMiss] }), blobs);
+    const lost = await window.native.sessionSave(pid, JSON.stringify({ v: 1, at: Date.now(), cur, items: [...items, ...sesMiss] }), blobs, { n: items.length + sesMiss.length, name: projName, thumbs: images.slice(0, 4).map(x => x.thumb) });
     if (Array.isArray(lost)) for (const id of lost) { const c = sesCv.get(id); if (c) { c._sid = null; sesAgain = true; } } // tệp đã bị dọn khi hoàn tác, nay làm lại → ghi lại
   } catch (err) { console.warn('session', err); }
   sesBusy = false; if (sesAgain) { sesAgain = false; sesSoon(); }
 }
-async function blobCanvas(ref) { const id = String(ref || '').slice(2); if (!id) return null; const buf = await window.native.sessionBlob(id); if (!buf) return null; const bmp = await createImageBitmap(new Blob([buf])); const c = mkC(bmp.width, bmp.height); c.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); c._sid = id; return c; }
+async function blobCanvas(ref) { const id = String(ref || '').slice(2); if (!id) return null; const buf = await window.native.sessionBlob(proj, id); if (!buf) return null; const bmp = await createImageBitmap(new Blob([buf])); const c = mkC(bmp.width, bmp.height); c.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); c._sid = id; return c; }
 async function sesApply(x, r) {
   if (x.raw) x.raw.lk = r.rawlk ?? 0; // phiên cũ giữ nguyên màu cũ, không tự đổi
   tvOld(r.params);
@@ -399,20 +492,13 @@ async function sesApply(x, r) {
 }
 async function sesRestore() {
   try {
-    const raw = window.native?.sessionLoad && await window.native.sessionLoad(); const S = raw && JSON.parse(raw); if (!S?.items?.length) return;
-    status('Đang mở lại phiên làm việc…'); let miss = 0;
-    for (const r of S.items) {
-      const keep = () => { miss++; if (r.src && Date.now() - (r.missAt ||= Date.now()) < 90 * 864e5) sesMiss.push(r); };
-      try {
-        let f = null;
-        if (r.src) { const d = await window.native.readImage(r.src); f = Object.assign(new File([d.data], (r.name || d.name).replace(/\.(heic|heif|tiff?)$/i, '.jpg'), { type: d.type }), { raw: d.raw, src: r.src }); }
-        else if (r.file) { const buf = await window.native.sessionBlob(String(r.file).slice(2)); if (buf) f = new File([buf], r.name, { type: r.type || 'image/png' }); f && (f._sid = String(r.file).slice(2)); }
-        if (!f) { keep(); continue; }
-        const n0 = images.length; await importFiles([f], { restore: r, noSelect: true, layerOf: r.layerOf }); if (images.length === n0) keep(); else delete r.missAt;
-      } catch (e) { keep(); console.warn('restore', r.name, e); }
-    }
-    status(''); if (images.length) select(Math.min(Math.max(0, S.cur || 0), images.length - 1));
-    toast(`Đã mở lại phiên làm việc: ${images.length} ảnh${miss ? ` · ${miss} ảnh chưa đọc được (ổ cứng chưa cắm?), phần chỉnh vẫn được giữ` : ''}`);
+    const raw = proj && window.native?.sessionLoad && await window.native.sessionLoad(proj); const S = raw && JSON.parse(raw); if (!S?.items?.length) return;
+    status('Đang mở dự án…'); let miss = 0;
+    await importFiles(S.items.map((r, i) => { const nm = r.name || 'anh.jpg'; return { name: nm, type: 'image/jpeg', src: r.src || null, restore: r, layerOf: r.layerOf,
+      load: async () => { if (r.src) { const d = await window.native.readImage(r.src); return fileOf({ ...d, path: r.src }, nm); } const buf = r.file && await window.native.sessionBlob(proj, String(r.file).slice(2)); if (!buf) throw new Error('Thiếu tệp ' + nm); return Object.assign(new File([buf], nm, { type: r.type || 'image/png' }), { _sid: String(r.file).slice(2) }); },
+      done: x => { delete r.missAt; if (i === (S.cur || 0)) { if (cur < 0) { renderList(); select(images.length - 1); } } }, fail: () => { miss++; if (r.src && Date.now() - (r.missAt ||= Date.now()) < 90 * 864e5) sesMiss.push(r); } }; }), { noSelect: true, quiet: true });
+    status(''); if (images.length && cur < 0) select(Math.min(Math.max(0, S.cur || 0), images.length - 1));
+    toast(`Đã mở dự án: ${images.length} ảnh${miss ? ` · ${miss} ảnh chưa đọc được (ổ cứng chưa cắm?), phần chỉnh vẫn được giữ` : ''}`);
   } catch (err) { console.warn('restore', err); status(''); }
 }
 let samT = 0, selWant = null;
@@ -516,7 +602,21 @@ document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => {
   if (id === 'curves') cp(x).curves = clone(D.curves); if (id === 'hsl') cp(x).hsl = clone(D.hsl); if (id === 'cbal') cp(x).grade = clone(D.grade); if (id === 'ced') { cp(x).ce = []; ceSel = 0; } if (id === 'raw') { delete x.params.raw; rawSoon(x); }
   loadParams(); commit(); invalidateHi(); req();
 });
+// ===== Hai không gian làm việc tách riêng: 'color' = hậu kỳ màu (kiểu Camera Raw), 'edit' = hậu kỳ ảnh (kiểu Photoshop) =====
+const WTAB = { color: ['light', 'color', 'detail', 'lut', 'preset', 'hist'], edit: ['portrait', 'bg', 'hist'] };
+const WONLY = { color: ['cpick', 'lbrush', 'lgrad'], edit: ['rect', 'ellipse', 'lasso', 'plasso', 'heal', 'erase', 'patch', 'redeye', 'clone', 'blur', 'sharpen', 'push', 'dodge', 'burn', 'sponge', 'pen', 'bulge', 'glass', 'refine'] };
+let work = store.get('mira.work', 'color') === 'edit' ? 'edit' : 'color';
+function workUI() {
+  document.body.classList.toggle('wk-color', work === 'color'); document.body.classList.toggle('wk-edit', work === 'edit'); $('work').querySelectorAll('button').forEach(b => { const on = b.dataset.w === work; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('.tabs button').forEach(b => b.hidden = !WTAB[work].includes(b.dataset.t)); const off = WONLY[work === 'color' ? 'edit' : 'color']; document.querySelectorAll('#rail button[data-g]').forEach(b => b.hidden = off.includes(b.dataset.m));
+}
+function setWork(w, keep) { // keep: nơi gọi tự chọn thẻ / công cụ, chỉ đổi không gian
+  if (w === work) return; if (!keep && drawing()) return; work = w; store.set('mira.work', w); workUI(); if (WONLY[w === 'color' ? 'edit' : 'color'].includes(tool)) setTool('move');
+  if (w === 'edit' && layerSel >= 0) { layerSel = -1; loadParams(); layersUI(); req(); } // sửa ảnh luôn làm trên toàn ảnh, không vướng lớp màu đang chọn
+  if (keep !== 'tab') { const t = store.get('mira.tab.' + w, WTAB[w][0]); document.querySelector(`.tabs [data-t=${WTAB[w].includes(t) ? t : WTAB[w][0]}]`)?.click(); }
+}
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  if (!WTAB[work].includes(b.dataset.t)) setWork(work === 'color' ? 'edit' : 'color', 'tab'); store.set('mira.tab.' + work, b.dataset.t);
   document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + b.dataset.t)); $('ptitle').textContent = b.title; store.set('mira.tab', b.dataset.t);
   thumbsSoon(); drawCurve(); subjList(); req();
@@ -584,10 +684,32 @@ document.querySelectorAll('#cch button').forEach(b => b.onclick = () => { curveC
 
 // ================= LUT & preset (ô có ảnh xem trước) =================
 const lutList = () => [{ id: '', name: 'Không dùng' }, ...E.LOOKS, ...Object.entries(cubes).map(([id, c]) => ({ id, name: c.name, cube: 1 }))];
-const allPresets = () => [...BEAUTY.map(([n, p]) => ({ n, p })), ...userPresets.map((u, i) => ({ n: u.name, p: u.params, u: i, style: u.style }))];
+// Style màu dựng sẵn: chỉ đổi ánh sáng + màu, giữ nguyên phần da, nền, rửa RAW, khung cắt của ảnh. h = [sắc, rực, sáng] theo từng dải màu. Tự pha theo đặc trưng từng gu, không phải sản phẩm của hãng nào
+const TONES = [
+  ['Cưới kiểu studio', [
+    ['Vườn trầm', { exposure: -6, contrast: 10, highlights: -30, whites: -10, blacks: -4, sat: -10, warm: 3, lvOW: 6 }, { green: [-20, -22, -38], yellow: [10, -28, -18], aqua: [0, -45, -20], blue: [0, -35, -12], orange: [2, -10, 8], red: [0, -8, 0] }],
+    ['Hoa hồng kem', { contrast: 8, highlights: -32, shadows: 6, whites: -6, sat: -10, warm: 5, tint: 3, lvOW: 6, glow: 6 }, { green: [-24, -42, -20], yellow: [8, -32, -4], aqua: [0, -45, -8], blue: [6, -34, 0], orange: [0, -11, 8], red: [4, -10, 4], magenta: [4, -12, 4] }],
+    ['Nắng cửa sổ', { contrast: 14, highlights: -18, blacks: -6, sat: -6, warm: 9, lvOW: 2, vig: 8 }, { green: [-20, -40, -15], yellow: [-10, -22, 4], blue: [0, -45, 0], aqua: [0, -45, 0], orange: [-2, -8, 2] }],
+    ['Đêm tiệc', { contrast: 16, highlights: -26, blacks: -8, sat: -14, tint: 2, clarity: 6, lvOW: 3 }, { orange: [2, -16, 6], yellow: [-6, -26, 0], blue: [8, -28, -6], purple: [6, -22, 0], magenta: [0, -14, 0], green: [-15, -40, -20] }],
+    ['Cưới đen trắng', { contrast: 14, highlights: -14, blacks: -8, lut: 'bw-100', lutAmt: 100, lvOW: 3 }, {}]]],
+  ['Kiểu Leica', [
+    ['Leica cổ điển', { contrast: 8, highlights: -12, clarity: 10, sat: -4, warm: 3, vig: 10, lut: 'de-classic', lutAmt: 70 }, { green: [-10, -18, -12], blue: [-6, -14, -14], red: [-3, 6, -6] }],
+    ['Leica tự nhiên', { contrast: 8, highlights: -18, shadows: 6, clarity: 8, sat: -5, warm: 2 }, { green: [-8, -14, -8], blue: [-4, -8, -8], orange: [0, -5, 3] }],
+    ['Leica đậm', { contrast: 6, highlights: -14, clarity: 12, lut: 'cam-de-deep', lutAmt: 80, vig: 8 }, { green: [-8, -10, -14], blue: [-6, 4, -18], yellow: [-6, -8, 0] }],
+    ['Leica đen trắng', { clarity: 12, highlights: -10, lut: 'de-mono', lutAmt: 100, grain: 12, vig: 8 }, {}]]],
+  ['Kiểu Sony', [
+    ['Sony chuẩn (ST)', { contrast: 6, vibrance: 6, lut: 'cam-jp-std', lutAmt: 60 }, {}],
+    ['Sony chân dung (PT)', { highlights: -10, shadows: 6, lut: 'cam-jp-portrait', lutAmt: 75 }, { orange: [2, -6, 6], green: [0, -10, 0] }],
+    ['Sony phim (FL)', { contrast: 14, highlights: -14, sat: -8 }, { blue: [-14, -6, -12], aqua: [-6, -6, -8], green: [14, -18, -10], yellow: [6, -12, 0], orange: [0, -4, 4] }],
+    ['Sony nhạt (IN)', { contrast: -6, highlights: -20, sat: -20, fade: 12 }, { green: [0, -12, 0], blue: [0, -10, 0] }],
+    ['Sony trong sáng (SH)', { exposure: 10, contrast: -8, shadows: 14, highlights: -14, vibrance: 8, tint: 2 }, { orange: [2, -8, 8], green: [4, -10, 10] }]]]
+];
+const TONE_LIST = TONES.flatMap(([g, L]) => L.map(([n, p, h]) => ({ n, g, p, h })));
+function toneP(t) { const D = E.DEFAULTS, o = {}; for (const [k, , keys] of CPG) if (['light', 'wb', 'color', 'detail', 'lut'].includes(k)) for (const q of keys) if (q !== 'nrL' && q !== 'nrC' && q !== 'sharp' && D[q] !== undefined) o[q] = clone(D[q]); Object.assign(o, t.p); for (const k in t.h) o.hsl[k] = t.h[k].slice(); return o; }
+const allPresets = () => [...TONE_LIST.map(t => ({ n: t.n, p: t.full ||= toneP(t), style: 1, tone: t.g })), ...BEAUTY.map(([n, p]) => ({ n, p })), ...userPresets.map((u, i) => ({ n: u.name, p: u.params, u: i, style: u.style }))];
 function renderTiles() {
   $('luts').innerHTML = lutList().map(l => `<button class="tile" data-g="${l.cube ? 'cube' : l.g || ''}" data-lut="${esc(l.id)}" title="${esc(l.desc || (l.cube ? 'LUT đã nhập' : ''))}"><canvas width="90" height="120"></canvas>${esc(l.name)}${l.cube ? '<span class="x" title="Xóa LUT này">×</span>' : ''}</button>`).join('');
-  $('presets').innerHTML = allPresets().map((t, i) => `<button class="tile" data-pi="${i}"><canvas width="90" height="120"></canvas>${t.style ? '<small class="stg">STYLE</small>' : ''}${esc(t.n)}${t.u !== undefined ? `<span class="x" data-del="${t.u}" title="Xóa preset">×</span>` : ''}</button>`).join('');
+  let hd = ''; $('presets').innerHTML = allPresets().map((t, i) => { const g = t.tone || (t.u === undefined ? 'Làm đẹp + màu' : 'Của tôi'), top = g === hd ? '' : `<b class="phd">${esc(hd = g)}</b>`; return top + `<button class="tile" data-pi="${i}"><canvas width="90" height="120"></canvas>${t.style && !t.tone ? '<small class="stg">STYLE</small>' : ''}${esc(t.n)}${t.u !== undefined ? `<span class="x" data-del="${t.u}" title="Xóa preset">×</span>` : ''}</button>`; }).join('');
   markTiles(); lutFilter(); thumbsSoon();
 }
 let lutG = '';
@@ -646,7 +768,7 @@ async function stripPump() {
         const X = cr ? cr.x0 * w : 0, Y = cr ? cr.y0 * h : 0, cw = cr ? Math.max(1, (cr.x1 - cr.x0) * w) : w, ch = cr ? Math.max(1, (cr.y1 - cr.y0) * h) : h, z = Math.max(152 / cw, 200 / ch); tx.drawImage(c, X, Y, cw, ch, (152 - cw * z) / 2, (200 - ch * z) / 2, cw * z, ch * z);
         url = t.toDataURL('image/jpeg', .8);
       }
-      if (url !== y.thumb) { y.thumb = url; const el = $('list').children[images.indexOf(y)]?.querySelector('img'); if (el) el.src = url; }
+      if (url !== y.thumb) { y.thumb = url; listSoon(); }
     } catch (e) { console.warn('strip', e.message); }
     await new Promise(r => setTimeout(r, 12));
   }
@@ -674,7 +796,7 @@ function markTiles() {
   const p = im()?.params, lp = im() ? cp() : null;
   document.querySelectorAll('#luts .tile').forEach(b => b.classList.toggle('on', !!lp && b.dataset.lut === lp.lut));
   const ap = allPresets();
-  document.querySelectorAll('#presets .tile').forEach((b, i) => b.classList.toggle('on', !!p && ALL_ROWS.every(([k]) => (ap[i].p[k] ?? E.DEFAULTS[k] ?? 0) === p[k]) && (ap[i].p.lut || '') === p.lut));
+  document.querySelectorAll('#presets .tile').forEach((b, i) => b.classList.toggle('on', !!p && !!ap[i] && (ap[i].tone ? Object.entries(ap[i].p).every(([k, v]) => k === 'tv' || JSON.stringify(v) === JSON.stringify(p[k])) : ALL_ROWS.every(([k]) => (ap[i].p[k] ?? E.DEFAULTS[k] ?? 0) === p[k]) && (ap[i].p.lut || '') === p.lut)));
 }
 let thumbT = 0;
 function thumbsSoon() { clearTimeout(thumbT); thumbT = setTimeout(thumbs, 150); }
@@ -888,7 +1010,7 @@ const isMask = () => maskView || (tool === 'subject' && objCutMode()) || (SELT.i
   tool === 'maskadd' || tool === 'masksub' || tool === 'refine' || tool === 'glass';
 let maskView = false, lastMouse = null; vp.addEventListener('pointermove', e => lastMouse = e, true);
 let eraseWarmed = 0;
-function setTool(m) { if (Date.now() - eraseWarmed > 60e3 && ['erase', 'subject', 'maskadd', 'wand', 'rect', 'ellipse', 'lasso', 'plasso', 'pen'].includes(m)) { eraseWarmed = Date.now(); window.native?.eraseWarm?.(); } if (m !== 'move' && lyEdit) lyDone(); if (tool === 'crop' && m !== 'crop') cropEd = null; if (m === 'crop' && tool !== 'crop') cropStart(); if (tool === 'plasso' && m !== 'plasso' && mstroke?.kind === 'plasso') mstroke = null; if (tool === 'patch' && m !== 'patch') patchSt = null; railMark(m); if (m !== 'pen' && penAny()) { pen.subs = []; pen.hover = null; } tool = m; vp.classList.toggle('ztool', m === 'zoom'); document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); document.querySelectorAll('.tbtn').forEach(b => b.classList.toggle('on', b.dataset.m === m)); optsBar();
+function setTool(m) { if (WONLY[work === 'color' ? 'edit' : 'color'].includes(m)) setWork(work === 'color' ? 'edit' : 'color', 'tool'); if (Date.now() - eraseWarmed > 60e3 && ['erase', 'subject', 'maskadd', 'wand', 'rect', 'ellipse', 'lasso', 'plasso', 'pen'].includes(m)) { eraseWarmed = Date.now(); window.native?.eraseWarm?.(); } if (m !== 'move' && lyEdit) lyDone(); if (tool === 'crop' && m !== 'crop') cropEd = null; if (m === 'crop' && tool !== 'crop') cropStart(); if (tool === 'plasso' && m !== 'plasso' && mstroke?.kind === 'plasso') mstroke = null; if (tool === 'patch' && m !== 'patch') patchSt = null; railMark(m); if (m !== 'pen' && penAny()) { pen.subs = []; pen.hover = null; } tool = m; vp.classList.toggle('ztool', m === 'zoom'); document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); document.querySelectorAll('.tbtn').forEach(b => b.classList.toggle('on', b.dataset.m === m)); optsBar();
   if (m === 'subject' && samOK() && im()?.orig) objMap(im()); else if (m !== 'subject' && hover.c) objHide();
   req(); vp.style.cursor = m === 'move' ? 'grab' : 'none'; if (m === 'move') $('cursor').style.display = 'none'; }
 
@@ -899,7 +1021,7 @@ const strength = () => +$('bstr').value / 100;
 let drag = null, spaceDown = false;
 function addOp(op, live, x = im()) { x.ops.push(op); x.opsVer = (x.opsVer || 0) + 1; if (x.prev) applyOp(x.prev, op); x.draft = null; x.hiCanvas = null; invalidateHi(); if (!live) x.cache.dirty = true; req(); }
 vp.addEventListener('pointerdown', e => {
-  if (!im() || e.target === $('handle')) return; vp.setPointerCapture(e.pointerId);
+  if (!im() || e.target === $('handle')) return; $('vmenu').hidden = true; if (e.button === 2 || (e.ctrlKey && !e.altKey && !e.metaKey && !spaceDown && window.native?.platform === 'darwin')) return; /* chuột phải: mở menu, không tô */ vp.setPointerCapture(e.pointerId);
   if (tool === 'zoom' || (spaceDown && (e.metaKey || e.ctrlKey || e.altKey))) { const b = vp.getBoundingClientRect(); zoomAt(zoom * (e.altKey ? 1 / 1.6 : 1.6), e.clientX - b.left, e.clientY - b.top); return; }
   if (e.ctrlKey && e.altKey && !['move', 'subject', 'zoom', 'crop', 'wand', ...SELT].includes(tool)) { drag = { resize: 1, sx: e.clientX, sy: e.clientY, s0: +$('bsize').value, h0: +$('bstr').value }; return; }
   if (tool === 'move' && !spaceDown && e.button === 0 && lyDown(e)) return;
@@ -969,6 +1091,12 @@ function pickFace(e) {
 }
 vp.addEventListener('pointerup', e => { if (drag?.pan && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4 && !spaceDown) pickFace(e); endDrag(); }); vp.addEventListener('pointercancel', () => { if (objSt) { objSt = null; objHide(); reqOv(); return; } endDrag(); });
 vp.addEventListener('pointerleave', () => { $('cursor').style.display = 'none'; objHide(); });
+// Chuột phải trên ảnh: về cỡ vừa khung, xem 100% / 200% ngay chỗ bấm
+{ const m = $('vmenu'), hide = () => { m.hidden = true; }; let at = null;
+  vp.addEventListener('contextmenu', e => { e.preventDefault(); if (!im() || drawing()) return; const b = vp.getBoundingClientRect(); at = [e.clientX - b.left, e.clientY - b.top]; const z = zoom * cv.width / im().fw;
+    for (const q of m.querySelectorAll('button')) q.classList.toggle('on', q.dataset.z === 'fit' ? fitted : !fitted && Math.abs(z - +q.dataset.z) < .005); m.hidden = false; m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + 'px'; });
+  m.addEventListener('click', e => { const q = e.target.closest('button'), x = im(); hide(); if (!q || !x) return; q.dataset.z === 'fit' ? fit() : zoomAt(+q.dataset.z * x.fw / cv.width, ...at); });
+  addEventListener('pointerdown', e => { if (!m.hidden && !e.target.closest('#vmenu')) hide(); }, true); addEventListener('keydown', e => { if (!m.hidden) { hide(); if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } } }, true); addEventListener('blur', hide); addEventListener('wheel', hide, { passive: true }); m.addEventListener('contextmenu', e => e.preventDefault()); }
 vp.addEventListener('dblclick', e => { if (tool !== 'move' || !im()) return; const b = vp.getBoundingClientRect(); fitted ? zoomAt(im().fw / cv.width, e.clientX - b.left, e.clientY - b.top) : fit(); });
 const POINT_TOOLS = ['subject', 'rect', 'ellipse', 'lasso', 'plasso', 'wand', 'crop', 'patch', 'pen', 'cpick', 'lgrad'], mods = { alt: false, shift: false };
 // dấu hiện trong con trỏ: + thêm vùng · − bớt vùng · ◐ vật liệu trong suốt · ◎ chỉ giữ (giống Photoshop)
@@ -1038,9 +1166,10 @@ async function runExport(list) {
   if (nat) { dir = store.get('mira.outdir', ''); if ((ex.dst === 'pick' || list.some(x => !srcOf(x))) && (!dir || (await nat.outCheck(dir, 'a', null, {})).err)) { if (dir) toast('Không thấy thư mục lưu lần trước, anh chọn lại nhé'); dir = await pickOut(); if (!dir) return; } }
   running = true; stopExport = false; dlg.classList.add('run'); $('e-go').disabled = true; $('e-cancel').textContent = 'Dừng'; $('e-prog').hidden = false; $('e-bar').style.width = '0%'; $('e-open').hidden = $('e-retry').hidden = $('e-fail').hidden = true; lastPath = null; exFail = [];
   const cut = ex.fmt === 'pngcut', suf = exSuf(), max = exMax(), quality = ex.q / 100, made = [], keep = images.map(x => x.src).filter(Boolean), opt = () => ({ sub: ex.sub, mode: ex.mode, keep, made });
-  let ok = 0, skip = 0, done = 0, next = 0, dead = ''; const fmts = ex.fmt === 'both' ? ['jpg', 'png'] : [ex.fmt];
+  let ok = 0, skip = 0, done = 0, dead = ''; const fmts = ex.fmt === 'both' ? ['jpg', 'png'] : [ex.fmt];
   try {
-    if (hq.now || hq.q.length) await Promise.race([hqIdle(n => { $('e-msg').textContent = `Chờ AI vẽ thật hơn xong ${n} vùng rồi xuất…`; }), new Promise(r => { const t = setInterval(() => { if (stopExport) { clearInterval(t); r(); } }, 200); setTimeout(() => clearInterval(t), 36e5); })]);
+    const rest = [...list], wx = x => !!(hq.now && !hq.now.off && hq.now.x === x) || hq.q.some(j => !j.off && j.x === x); // ảnh nào AI còn đang vẽ nét thì xuất sau, ảnh khác xuất luôn
+    hq.q.sort((a, b) => list.includes(b.x) - list.includes(a.x)); // ảnh cần xuất được vẽ nét trước
     const t0 = performance.now(), prog = name => { const left = done ? Math.round((performance.now() - t0) / done * (list.length - done) / 1000) : 0; $('e-msg').textContent = `Đang xuất ${Math.min(done + 1, list.length)}/${list.length}: ${name}` + (left ? ` · còn khoảng ${fmtT(left)}` : ''); $('e-bar').style.width = done / list.length * 100 + '%'; nat?.outBusy?.(done / list.length); };
     const one = async (x, w) => {
       const src = srcOf(x), to = nat && ex.dst === 'src' && src ? '@src' : dir, stem = x.name.replace(/\.[^.]+$/, '') + suf, pp = cut ? { ...x.params, bgmode: 'transparent' } : x.params;
@@ -1057,9 +1186,9 @@ async function runExport(list) {
       }
       ok++;
     };
-    const lane = async w => { while (next < list.length && !stopExport && !dead) { const x = list[next++]; prog(x.name); try { await one(x, w); } catch (err) { console.error('xuất', x.name, err); let m = String(err?.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''); if (m.startsWith('STOP:')) { m = m.slice(5); dead = m; } exFail.push({ x, m }); } if (x !== im()) { x.aiW = null; x.lmaskW = null; for (const op of x.ops) if (op.ib) { op.ib.close?.(); op.ib = null; } } done++; prog(x.name); } };
+    const lane = async w => { while (rest.length && !stopExport && !dead) { const k = rest.findIndex(x => !wx(x)); if (k < 0) { $('e-msg').textContent = `Đang xuất ${done}/${list.length}: chờ AI vẽ thật hơn xong ${rest.length} ảnh cuối…`; await new Promise(r => setTimeout(r, 300)); continue; } const x = rest.splice(k, 1)[0]; prog(x.name); try { await one(x, w); } catch (err) { console.error('xuất', x.name, err); let m = String(err?.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''); if (m.startsWith('STOP:')) { m = m.slice(5); dead = m; } exFail.push({ x, m }); } if (x !== im()) { x.aiW = null; x.lmaskW = null; for (const op of x.ops) if (op.ib) { op.ib.close?.(); op.ib = null; } } done++; prog(x.name); } };
     const N = Math.min(xwN(), list.length); while (xws.length < N) xws.push(mkWorker()); await Promise.all(xws.slice(0, N).map(lane));
-    if (dead) for (; next < list.length; next++) exFail.push({ x: list[next], m: dead });
+    if (dead) for (const x of rest.splice(0)) exFail.push({ x, m: dead });
     const secs = Math.round((performance.now() - t0) / 1000); $('e-bar').style.width = '100%';
     $('e-msg').textContent = (stopExport ? 'Đã dừng · ' : '') + `Đã xuất ${ok}/${list.length} ảnh trong ${fmtT(secs)}.` + (skip ? ` Bỏ qua ${skip} ảnh đã có sẵn.` : '') + (exFail.length ? ` ${exFail.length} ảnh chưa xuất được:` : '');
   } catch (err) { console.error(err); $('e-msg').textContent = 'Lỗi khi xuất: ' + err.message; }
@@ -1088,6 +1217,7 @@ addEventListener('keydown', e => {
   const tg = e.target, typing = tg.tagName === 'INPUT' && !['range', 'checkbox'].includes(tg.type);
   if (e.key === 'Escape' && aiBusy && lastGen && !dlg.open && genCancel()) { e.preventDefault(); return; }
   if (typing || dlg.open || $('keys').open || document.querySelector('dialog.about[open],dialog.donate[open],dialog.fb[open]')) { if (e.key === 'Escape' && $('keys').open) $('keys').close(); return; }
+  if (homeOn) { if (e.key === 'Escape' && images.length) homeShow(false); return; } // đang xem danh sách dự án: phím tắt chỉnh ảnh không chạy
   const m = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), code = e.code;
   const hit = (cond, fn) => { if (!cond) return false; e.preventDefault(); fn(); return true; };
   // ⌘ + phím
@@ -1098,7 +1228,7 @@ addEventListener('keydown', e => {
     hit(k === 'o', pickImages) || hit((k === 's' && e.shiftKey) || k === 'e' || (code === 'KeyW' && e.altKey && e.shiftKey), () => openExport()) ||
     hit(k === '=' || k === '+', () => $('zin').click()) || hit(k === '-', () => $('zout').click()) || hit(k === '0', fit) || hit(k === '1', to100) ||
     hit(k === 'm', () => openSec('color', 'curves')) || hit(k === 'u' && !e.shiftKey, () => openSec('color', 'hsl')) || hit(k === 'l', () => openSec('color', 'basic')) || hit(k === 'b', () => openSec('color', 'cbal')) ||
-    hit(k === 'a' && e.shiftKey, () => openSec('color')) || hit(code === 'KeyX' && e.shiftKey, () => setTool('push')) || hit(k === '/', () => $('keys').showModal()) ||
+    hit(k === 'a' && !e.shiftKey && !e.altKey, tickAll) || hit(k === 'a' && e.shiftKey, () => openSec('color')) || hit(code === 'KeyX' && e.shiftKey, () => setTool('push')) || hit(k === '/', () => $('keys').showModal()) ||
     hit(k === 'j' && e.shiftKey, () => $('aiacne').click()) || hit(k === 'j' && !e.shiftKey, () => im()?.gsel?.n ? gselLayer() : layerViaCopy()) || hit(k === 'd', () => { if (im()?.gsel?.n) return gselClear(); const x = im(); if (x?.params.mask?.length) $('mclear').click(); });
     return;
   }
@@ -1108,9 +1238,11 @@ addEventListener('keydown', e => {
   if (mstroke?.kind === 'plasso') { if (e.key === 'Enter') { e.preventDefault(); return plassoClose(); } if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); if (mstroke.pts.length > 2) mstroke.pts.splice(-2, 1); else mstroke = null; return reqOv(); } }
   if ((e.key === 'Escape' || e.key === 'Enter') && lyCur()) { e.preventDefault(); return lyDone(); }
   if (e.key === 'Escape' && im()?.gsel?.n && !aiBusy) { e.preventDefault(); return gselClear(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && tg.tagName !== 'SELECT' && tg.tagName !== 'TEXTAREA' && !tg.isContentEditable) { e.preventDefault(); if (!e.repeat) delKey(); return; }
   if (e.key === ' ' && !e.repeat) { e.preventDefault(); spaceDown = true; vp.style.cursor = 'grab'; $('cursor').style.display = 'none'; return; }
   if (e.key === '\\' && !e.repeat) return cmpOn(true);
   if (e.key === '?') return $('keys').showModal();
+  if (k === 'd' && !e.shiftKey && !e.altKey && !e.repeat) { setWork(work === 'color' ? 'edit' : 'color'); return toast(work === 'color' ? 'Hậu kỳ màu' : 'Hậu kỳ ảnh'); }
   if (e.key === 'Tab') { e.preventDefault(); document.body.classList.toggle('nopanel'); setTimeout(() => fitted ? fit() : scheduleHi(), 50); return; }
   if (tool === 'subject' && objLast(im()?.gsel) && ['[', ']', '-', '=', '+'].includes(k)) { e.preventDefault(); return objSize(k === '[' || k === '-' ? -1 : 1); }
   if (k === '[' || k === ']') { e.preventDefault(); return e.shiftKey ? nudge('bstr', k === ']' ? 10 : -10) : nudge('bsize', k === ']' ? 4 : -4); }
@@ -1133,17 +1265,17 @@ addEventListener('keydown', e => {
   if (k === 'escape' && mstroke?.kind === 'plasso') { mstroke = null; return reqOv(); }
   if (k === 'escape' && patchSt) { patchSt = null; return reqOv(); }
   if (k === 'escape') { setTool('move'); selFace = -1; loadParams(); return req(); }
-  if (k === '=' || k === '+') return $('zin').click(); if (k === '-') return $('zout').click(); if (k === '0') return fit();
-  if (tg.type !== 'range' && (e.key === 'ArrowRight' || e.key === 'ArrowDown') && cur < images.length - 1) return select(cur + 1);
-  if (tg.type !== 'range' && (e.key === 'ArrowLeft' || e.key === 'ArrowUp') && cur > 0) return select(cur - 1);
+  if (k === '=' || k === '+') return $('zin').click(); if (k === '-') return $('zout').click(); if (k === '0' || code === 'Numpad0') return setRating(0);
+  if (tg.type !== 'range' && (e.key === 'ArrowRight' || e.key === 'ArrowDown')) return stepTo(1, e.shiftKey);
+  if (tg.type !== 'range' && (e.key === 'ArrowLeft' || e.key === 'ArrowUp')) return stepTo(-1, e.shiftKey);
   if (tg.type !== 'range' && /^[1-9]$/.test(e.key) && e.altKey) { const i = +e.key - 1; if (im()?.ai?.faces?.[i]) { selFace = i; openSec('portrait', 'face'); loadParams(); req(); } }
 });
 // Bảng tra phím tắt
 const KEYS = [
   ['Công cụ (như Photoshop · ⇧ + phím = đổi công cụ trong nhóm · chuột phải vào nút = danh sách)', [['V / H', 'Di chuyển ảnh, dời lớp (giữ Space để kéo tạm)'], ['M', 'Khung chữ nhật / elip (⇧ = vuông, tròn)'], ['L', 'Lasso / Lasso đa giác'], ['W', 'Chọn vật thể AI / Chọn nhanh / Đũa thần'], ['C', 'Cắt ảnh (Enter áp dụng, Esc hủy)'], ['I', 'Hút màu'], ['J', 'Xóa mụn / Gen Fill / Patch / Mắt đỏ'], ['S', 'Clone Stamp (⌥ bấm = chọn chỗ lấy mẫu)'], ['O', 'Dodge / Burn / Sponge'], ['B', 'Cọ tô mask lớp'], ['G', 'Gradient lớp'], ['P', 'Pen'], ['Z', 'Thu phóng'], ['⇧C', 'So sánh nhiều ảnh'], ['J', 'Xóa mụn thủ công (Spot Healing)'], ['⇧J  hoặc  E', 'AI xóa (Remove Tool) — tô lên chỗ cần xóa'], ['W', 'Chọn nhanh — thêm vùng người (Quick Selection)'], ['R', 'Tinh chỉnh viền tóc (Refine Edge Brush)'], ['P', 'Pen — đường bao chính xác, bấm + kéo tạo đường cong'], ['Enter  /  ⌘Enter', 'Biến đường Pen thành vùng chọn'], ['M', 'Quét khung chữ nhật (Rectangular Marquee)'], ['L', 'Quét tự do (Lasso)'], ['T', 'Vật liệu trong suốt (voan, ren, kính)'], ['⌥ khi tô  /  X', 'Đổi Thêm ↔ Bớt vùng'], ['A', 'Chọn chủ thể — bấm để giữ / bỏ (Object Selection)'], ['⇧⌘X', 'Đẩy dáng (Liquify)'], ['B', 'Phóng to vùng (Bloat)'], ['[  ]', 'Thu nhỏ / phóng to cọ'], ['⇧[  ⇧]', 'Giảm / tăng độ mềm, cường độ cọ'], ['Q', 'Bật/tắt lớp đỏ vùng nền (Quick Mask)'], ['Z', 'Thu phóng — bấm phóng to, ⌥ bấm thu nhỏ'], ['⌃⌥ + kéo', 'Đổi cỡ cọ (ngang) và độ mềm (dọc)'], ['Esc', 'Về công cụ Di chuyển, bỏ chọn khuôn mặt']]],
-  ['Xem ảnh', [['⌘0  /  0', 'Vừa khung'], ['⌘1', 'Xem 100%'], ['C', 'So sánh nhiều ảnh cạnh nhau'], ['⌘+  ⌘−', 'Phóng to / thu nhỏ'], ['Chụm 2 ngón, ⌥ + lăn, ⌘ + lăn', 'Phóng to tại chỗ con trỏ'], ['⌘Space / ⌥Space + bấm', 'Phóng to / thu nhỏ'], ['\\ (giữ)', 'Xem ảnh gốc'], ['Tab  /  F', 'Ẩn / hiện các bảng (chế độ màn hình)'], ['← →', 'Ảnh trước / ảnh sau'], ['⌥1…⌥9', 'Chọn khuôn mặt số 1…9']]],
+  ['Xem ảnh', [['⌘0', 'Vừa khung'], ['⌘1', 'Xem 100%'], ['C', 'So sánh nhiều ảnh cạnh nhau'], ['⌘+  ⌘−', 'Phóng to / thu nhỏ'], ['Chụm 2 ngón, ⌥ + lăn, ⌘ + lăn', 'Phóng to tại chỗ con trỏ'], ['⌘Space / ⌥Space + bấm', 'Phóng to / thu nhỏ'], ['\\ (giữ)', 'Xem ảnh gốc'], ['Tab  /  F', 'Ẩn / hiện các bảng (chế độ màn hình)'], ['← →', 'Ảnh trước / ảnh sau'], ['⌥1…⌥9', 'Chọn khuôn mặt số 1…9']]],
   ['Chỉnh sửa', [['⌘Z', 'Hoàn tác'], ['⇧⌘Z', 'Làm lại'], ['⌥⌘Z', 'Bật/tắt bước cuối'], ['⇧⌘F', 'Tự động làm đẹp'], ['⌘J', 'Tách vùng chọn thành lớp mới (Layer via Copy)'], ['⇧⌘J', 'AI xóa mụn cao cấp'], ['⌘M', 'Đường cong (Curves)'], ['⌘U', 'HSL / Hue-Saturation'], ['⌘L', 'Ánh sáng (Levels)'], ['⌘B', 'Tách tông (Color Balance)'], ['⇧⌘A', 'Bảng màu (Camera Raw)'], ['⌘D', 'Xóa hết nét sửa vùng (Deselect)']]],
-  ['Chỉnh màu & chấm điểm', [['1 – 5', 'Chấm sao (bấm lại để bỏ)'], ['6 / 7 / 8 / 9', 'Nhãn đỏ / vàng / xanh lá / xanh dương'], ['I', 'Hút màu trên ảnh (Color Editor)'], ['K', 'Tô mask lớp cọ vẽ'], ['G', 'Đặt gradient của lớp'], ['⌘B', 'Bánh xe màu']]],
+  ['Chỉnh màu & chấm điểm', [['D', 'Đổi giữa Hậu kỳ màu và Hậu kỳ ảnh'], ['1 – 5', 'Chấm sao'], ['0', 'Bỏ sao'], ['⌘A', 'Chọn / bỏ chọn tất cả ảnh'], ['Delete', 'Bỏ ảnh đang chọn khỏi danh sách (tệp gốc vẫn còn)'], ['Shift + bấm', 'Chọn cả dãy từ ảnh A tới ảnh B'], ['⌘ + bấm', 'Chọn thêm từng ảnh'], ['6 / 7 / 8 / 9', 'Nhãn đỏ / vàng / xanh lá / xanh dương'], ['I', 'Hút màu trên ảnh (Color Editor)'], ['K', 'Tô mask lớp cọ vẽ'], ['G', 'Đặt gradient của lớp'], ['⌘B', 'Bánh xe màu']]],
   ['Tệp', [['⌘O', 'Nhập ảnh'], ['⌘E  /  ⇧⌘S  /  ⌥⇧⌘W', 'Xuất ảnh (Export As)'], ['? hoặc ⌘/', 'Bảng phím tắt này']]]
 ];
 $('keys').innerHTML = `<h3>Phím tắt <small>giống Photoshop</small></h3><div class="kgrid">${KEYS.map(([g, rows]) => `<div><h4>${g}</h4>${rows.map(([kk, d]) => `<div class="krow"><kbd>${kk}</kbd><span>${d}</span></div>`).join('')}</div>`).join('')}</div><div class="acts"><button onclick="this.closest('dialog').close()" class="primary">Đóng</button></div>`;
@@ -2391,6 +2523,7 @@ function railBuild() {
   });
   fly.onclick = e => { const b = e.target.closest('button'); if (!b) return; fly.hidden = true; setTool(b.dataset.m); };
   addEventListener('pointerdown', e => { if (!fly.hidden && !e.target.closest('#flyout') && !e.target.closest('#rail')) fly.hidden = true; }, true);
+  workUI();
 }
 function railMark(m) { try { railMark0(m); } catch {} }
 function railMark0(m) {
@@ -2625,7 +2758,7 @@ function selAlpha(x) { // vùng chọn hiện tại (vùng đang khoanh, không 
   const w = x.prev.width, h = x.prev.height, c = mkC(w, h), g = c.getContext('2d'), id = g.createImageData(w, h), D = id.data;
   let nz = 0; for (let j = 0; j < A.length; j++) { const o = j * 4; D[o] = D[o + 1] = D[o + 2] = A[j]; D[o + 3] = 255; if (A[j] > 127) nz++; } g.putImageData(id, 0, 0); c.nz = nz > A.length * .001; return c;
 }
-function addLayer(inv) {
+function addLayer(inv) { setWork('color', 'layer');
   const x = im(); if (!x) return; const m = selAlpha(x); if (!m || !m.nz) return toast('Chưa có vùng chọn — hãy bấm phím A rồi chọn vật thể trên ảnh trước');
   const id = 'l' + Date.now().toString(36), n = (x.params.layers?.length || 0) + 1; (x.lmask ||= {})[id] = m;
   x.params.layers = [...(x.params.layers || []), { id, name: (inv ? 'Nền ' : 'Lớp ') + n, on: true, inv: !!inv, op: 100, p: E.layerDefaults() }];
@@ -3269,12 +3402,34 @@ function lowData(x, w, h) { const k = (x.shotV || 0) + ':' + w; if (lowC.k !== k
 // ---- Chấm sao, nhãn màu, lọc ảnh ----
 const LBL = ['', '#e5484d', '#e8c62e', '#3fae5a', '#3c72e0'], LBLN = ['', 'đỏ', 'vàng', 'xanh lá', 'xanh dương'];
 const rateTargets = () => { const t = images.filter(y => y.sel); return t.length && t.includes(im()) ? t : im() ? [im()] : []; };
-function setRating(n) { sesSoon(); const t = rateTargets(); if (!t.length) return; const v = t.every(y => (y.rating || 0) === n) ? 0 : n; t.forEach(y => y.rating = v); renderList(); rateUI(); cgridUI(); toast(v ? `${'★'.repeat(v)} cho ${t.length} ảnh` : 'Đã bỏ chấm sao'); }
-function setLabel(n) { sesSoon(); const t = rateTargets(); if (!t.length) return; const v = t.every(y => (y.label || 0) === n) ? 0 : n; t.forEach(y => y.label = v); renderList(); rateUI(); cgridUI(); toast(v ? `Nhãn ${LBLN[v]} cho ${t.length} ảnh` : 'Đã bỏ nhãn màu'); }
+function setRating(n) { sesSoon(); const t = rateTargets(); if (!t.length) return; const v = t.every(y => (y.rating || 0) === n) ? 0 : n; t.forEach(y => y.rating = v); const go = v && t.length === 1 && t[0] === im() && store.get('mira.next', 0) && passFlt(t[0]); keepShown(); renderList(); if (go) stepTo(1); rateUI(); cgridUI(); toast(v ? `${'★'.repeat(v)} cho ${t.length} ảnh` : 'Đã bỏ chấm sao'); }
+function setLabel(n) { sesSoon(); const t = rateTargets(); if (!t.length) return; const v = t.every(y => (y.label || 0) === n) ? 0 : n; t.forEach(y => y.label = v); const go = v && t.length === 1 && t[0] === im() && store.get('mira.next', 0) && passFlt(t[0]); keepShown(); renderList(); if (go) stepTo(1); rateUI(); cgridUI(); toast(v ? `Nhãn ${LBLN[v]} cho ${t.length} ảnh` : 'Đã bỏ nhãn màu'); }
 function rateUI() { const x = im(), r = x?.rating || 0; $('rate').innerHTML = [1, 2, 3, 4, 5].map(i => `<button data-r="${i}" class="${i <= r ? 'on' : ''}">★</button>`).join('') + LBL.slice(1).map((c, i) => `<button data-l="${i + 1}" class="lb ${x?.label === i + 1 ? 'on' : ''}" style="--c:${c}" title="Nhãn ${LBLN[i + 1]} (phím ${i + 6})"></button>`).join(''); }
 $('rate').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.dataset.r ? setRating(+b.dataset.r) : setLabel(+b.dataset.l); });
-const passFlt = y => { const f = $('flt').value; return !f || (f[0] === 'r' ? (y.rating || 0) >= +f[1] : (y.label || 0) === +f[1]); };
-$('flt').onchange = () => { renderList(); const n = images.filter(passFlt).length; toast(`Đang hiện ${n}/${images.length} ảnh`); };
+// Bộ lọc kiểu Capture One: đúng từng mức sao (kể cả chưa chấm) và từng nhãn; ⌘ / ⇧ + bấm để lấy nhiều mức; sao và nhãn cùng bật thì ảnh phải khớp cả hai
+const flt = { r: new Set(), l: new Set() }, fltOn = () => flt.r.size + flt.l.size > 0;
+const passFlt = y => (!flt.r.size || flt.r.has(y.rating || 0)) && (!flt.l.size || flt.l.has(y.label || 0));
+function fltUI() {
+  const on = fltOn(), nm = [...flt.r].sort((a, b) => b - a).map(v => v ? (flt.r.size > 1 ? '★' + v : '★'.repeat(v)) : '☆').join(' '), b = $('flt'); b.classList.toggle('on', on);
+  b.innerHTML = `<span>${on ? nm : 'Tất cả ảnh'}</span>${[...flt.l].sort().map(v => `<i class="fd" style="--c:${v ? LBL[v] : 'transparent'}"></i>`).join('')}`; $('fltx').hidden = !on; const p = $('fltp'); if (p.hidden) return;
+  const nr = [0, 0, 0, 0, 0, 0], nl = [0, 0, 0, 0, 0]; for (const y of images) { nr[y.rating || 0]++; nl[y.label || 0]++; }
+  const row = (g, v, h, n) => `<button data-g="${g}" data-v="${v}" class="${flt[g].has(v) ? 'on' : ''}"><i class="fr"></i>${h}<em>${n}</em></button>`;
+  p.innerHTML = `<b>Đánh giá</b>${[5, 4, 3, 2, 1].map(v => row('r', v, `<span class="fs">${'★'.repeat(v)}</span>`, nr[v])).join('')}${row('r', 0, '<span>Chưa chấm sao</span>', nr[0])}<b>Nhãn màu</b>${[1, 2, 3, 4].map(v => row('l', v, `<i class="fd" style="--c:${LBL[v]}"></i><span>${'Nhãn ' + LBLN[v]}</span>`, nl[v])).join('')}${row('l', 0, '<i class="fd" style="--c:transparent"></i><span>Chưa có nhãn</span>', nl[0])}<p>⌘ + bấm: lọc nhiều mức cùng lúc</p><label class="chk"><input type="checkbox" id="fltnext" ${store.get('mira.next', 0) ? 'checked' : ''}> Chấm xong tự sang ảnh kế</label>`;
+}
+function fltGo() { images.forEach(x => { if (!passFlt(x)) x.sel = false; }); keepShown(); renderList(); fltUI(); const n = shown().length; if (fltOn()) toast(n ? `Đang hiện ${n}/${images.length} ảnh` : 'Không có ảnh nào khớp bộ lọc'); document.querySelector('#list li.cur')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+function fltPick(g, v, add) { const S = flt[g], had = S.has(v), one = S.size === 1; if (add) had ? S.delete(v) : S.add(v); else { S.clear(); if (!had || !one) S.add(v); } fltGo(); }
+// phím mũi tên: đi tới ảnh kế tiếp trong các ảnh đang hiện (đang lọc thì bỏ qua ảnh bị ẩn)
+function stepTo(d, ext) { for (let k = cur + d; k >= 0 && k < images.length; k += d) if (passFlt(images[k])) { if (ext) tickRange(tickAt >= 0 && tickAt < images.length ? tickAt : cur, k); else tickAt = k; return select(k); } } // giữ Shift: nới dãy đang chọn
+// ảnh đang xem vừa bị lọc ra → chuyển sang ảnh gần nhất còn hiện
+function keepShown() { const x = im(); if (!x || passFlt(x)) return; for (let d = 1; d < images.length; d++) for (const k of [cur + d, cur - d]) if (images[k] && passFlt(images[k])) return select(k); }
+$('flt').onclick = () => { const p = $('fltp'); p.hidden = !p.hidden; if (p.hidden) return; fltUI(); const b = $('flt').getBoundingClientRect(); p.style.left = Math.min(b.left, innerWidth - p.offsetWidth - 8) + 'px'; p.style.bottom = innerHeight - b.top + 6 + 'px'; };
+$('fltp').onclick = e => { const b = e.target.closest('button[data-g]'); if (b) fltPick(b.dataset.g, +b.dataset.v, e.metaKey || e.ctrlKey || e.shiftKey); };
+$('fltp').onchange = e => { if (e.target.id === 'fltnext') { store.set('mira.next', e.target.checked ? 1 : 0); e.target.blur(); } };
+$('fltx').onclick = () => { flt.r.clear(); flt.l.clear(); fltGo(); toast('Đang hiện tất cả ảnh'); };
+addEventListener('pointerdown', e => { if (!$('fltp').hidden && !e.target.closest('#fltp,#flt')) $('fltp').hidden = true; }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('fltp').hidden) { $('fltp').hidden = true; e.preventDefault(); e.stopPropagation(); } }, true);
+// chọn xong trong ô xổ xuống thì trả bàn phím lại cho ảnh (không thì phím số, mũi tên lại đổi ô đó)
+document.addEventListener('change', e => { if (e.target.tagName === 'SELECT' && !e.target.closest('dialog')) e.target.blur(); });
 
 // ---- So sánh nhiều ảnh cạnh nhau ----
 let cgOn = false; $('stage').appendChild($('cgrid'));
@@ -3313,8 +3468,8 @@ $('sync').onclick = () => { if (!images.some(y => y.sel && y !== im())) return t
 $('stsave').onclick = () => openCpd('style');
 $('paste').onclick = () => { if (!clip) return; const t = images.filter(y => y.sel); (t.length ? t : [im()]).forEach(y => applyGroups(y, clip, 'Dán thông số')); loadParams(); invalidateHi(); req(); toast(`Đã dán thông số cho ${t.length || 1} ảnh`); };
 
-setTool('move'); renderList(); renderTiles(); bgUI(); histUI(); fillAll();
-{ const t = store.get('mira.tab', 'light'); document.querySelector(`.tabs [data-t=${t}]`)?.click(); }
+fltUI(); workUI(); $('work').onclick = e => { const b = e.target.closest('button'); if (b) setWork(b.dataset.w); }; setTool('move'); renderList(); renderTiles(); bgUI(); histUI(); fillAll();
+{ const t = store.get('mira.tab.' + work, WTAB[work][0]); document.querySelector(`.tabs [data-t=${WTAB[work].includes(t) ? t : WTAB[work][0]}]`)?.click(); }
 document.querySelectorAll('.lygo').forEach(b => b.onclick = () => lpShow(true, true));
 // bảng Lớp riêng (cột cạnh bảng chỉnh): gập/mở bằng nút hoặc phím L, nhớ trạng thái
 function lpShow(on, flash) { document.body.classList.toggle('lpoff', !on); store.set('mira.lp', on ? 1 : 0); setTimeout(() => { fitted ? fit() : scheduleHi(); req(); }, 30);
@@ -3323,10 +3478,11 @@ $('lptog').onclick = () => lpShow(true); $('lpclose').onclick = () => lpShow(fal
 if (!store.get('mira.lp', 1)) document.body.classList.add('lpoff');
 loadAI().catch(err => { console.error(err); toast('Không tải được AI: ' + err.message); });
 startI18n();
-sesRestore().finally(() => { sesReady = true; sesSoon(); });
+// mở app: hiện danh sách dự án (dự án vừa làm nằm đầu); máy chưa có dự án nào thì vào thẳng màn hình nhập ảnh
+projUI(); (async () => { const L = PJ ? await PJ.list().catch(() => []) : []; sesReady = true; if (L.length && !images.length) homeShow(true); })();
 addEventListener('beforeunload', () => { if (sesReady) { clearTimeout(sesT); sesSave(); } });
-window.native?.onFlush?.(async () => { if (!sesReady) return; clearTimeout(sesT); while (sesBusy) await new Promise(r => setTimeout(r, 20)); clearTimeout(sesT); sesAgain = false; await sesSave(); }); // app sắp đóng: lưu nốt
-window.__bs = { needO, stash, heavy, ex, runExport, openExport, expList, batchDo, batchUndo, stripSoon, get exFail() { return exFail; }, setScope(v) { lutScope = v; lutScopeUI(); }, hq, hqIdle, hqAdd, sesSave, sesRestore, get sesMiss() { return sesMiss; }, redo, removeImg, setTool, get tool() { return tool; }, brushOp, wandAt, cropApply, get cropEd() { return cropEd; }, set cropEd(v) { cropEd = v; }, redEye, TOOLBOX, gselLayer, lyCur, lyDone, commitX: commit, undo, pen, penMake, get selMode() { return selMode; }, isMask: () => isMask(), gselStroke, gselPoly, gselRun, gselClear, gselComps, get gpre() { return gpre(); }, nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, samSweep, O, hover, get picking() { return picking; }, objMap, objDo, objSize, objHover, gselCut, gselInvert, layerViaCopy, addLayer, regen, gen, workerJob, px16, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, healSpot, smartMask, wholeObj, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
+window.native?.onFlush?.(async () => { if (!sesReady) return; clearTimeout(sesT); while (sesBusy) await new Promise(r => setTimeout(r, 20)); clearTimeout(sesT); sesAgain = false; if (images.length || proj) await sesSave(); }); // app sắp đóng: lưu nốt
+window.__bs = { projOpen, homeShow, homeDraw, sesFlush, get proj() { return proj; }, fltPick, flt, setWork, get work() { return work; }, stepTo, lazyFile, get cur() { return cur; }, needO, stash, heavy, ex, runExport, openExport, expList, batchDo, batchUndo, stripSoon, get exFail() { return exFail; }, setScope(v) { lutScope = v; lutScopeUI(); }, hq, hqIdle, hqAdd, sesSave, sesRestore, get sesMiss() { return sesMiss; }, redo, removeImg, setTool, get tool() { return tool; }, brushOp, wandAt, cropApply, get cropEd() { return cropEd; }, set cropEd(v) { cropEd = v; }, redEye, TOOLBOX, gselLayer, lyCur, lyDone, commitX: commit, undo, pen, penMake, get selMode() { return selMode; }, isMask: () => isMask(), gselStroke, gselPoly, gselRun, gselClear, gselComps, get gpre() { return gpre(); }, nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, samSweep, O, hover, get picking() { return picking; }, objMap, objDo, objSize, objHover, gselCut, gselInvert, layerViaCopy, addLayer, regen, gen, workerJob, px16, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, healSpot, smartMask, wholeObj, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
 
 railBuild(); railMark(tool);
 $('wtol')?.addEventListener('input', e => $('o-wtol').textContent = e.target.value);

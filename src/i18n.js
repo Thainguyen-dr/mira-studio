@@ -168,8 +168,9 @@ const mo = new MutationObserver(muts => {
     else m.addedNodes.forEach(trNode);
   }
 });
-export function startI18n() { document.documentElement.lang = lang; trNode(document.body); document.title = 'Mira Studio'; mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS }); }
+export function startI18n() { window.native?.uiLang?.(lang); document.documentElement.lang = lang; trNode(document.body); document.title = 'Mira Studio'; mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS }); }
 export function setLang(l) {
+  window.native?.uiLang?.(l);
   lang = l; try { localStorage.setItem('mira.lang', JSON.stringify(l)); } catch {}
   document.documentElement.lang = l; busy = true;
   const walk = n => { if (n.nodeType === 3) { if (orig.has(n)) n.nodeValue = t(orig.get(n)); return; } if (n.nodeType !== 1) return; for (const a of ATTRS) { const k = 'data-o-' + a; if (n.hasAttribute(k)) n.setAttribute(a, t(n.getAttribute(k))); } n.childNodes.forEach(walk); };

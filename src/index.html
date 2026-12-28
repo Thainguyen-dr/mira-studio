@@ -10,10 +10,12 @@
 <body>
 <header id="bar">
   <div class="brand"><img src="logo.svg" alt="" width="22" height="22">Mira Studio<button id="ver" title="Phiên bản đang dùng — bấm để kiểm tra cập nhật"></button></div>
+  <button id="projbtn" title="Tất cả dự án" hidden><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Dự án</span></button>
   <div class="grp">
     <button id="undo" class="ic" title="Hoàn tác (⌘Z)" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button id="redo" class="ic" title="Làm lại (⇧⌘Z)" disabled><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
   </div>
+  <div class="grp" id="work" role="group" aria-label="Không gian làm việc"><button data-w="color" title="Hậu kỳ màu: ánh sáng, màu, chi tiết, LUT, Style, lớp chỉnh màu (phím D)">Hậu kỳ màu</button><button data-w="edit" title="Hậu kỳ ảnh: xóa vật thể, chân dung, vùng chọn, tách nền, lớp ảnh (phím D)">Hậu kỳ ảnh</button></div>
   <div class="grp mid">
     <button id="cmp" title="Giữ để xem ảnh gốc (giữ phím \)">Giữ để so sánh</button>
     <button id="split" aria-pressed="false" title="Chia đôi trước / sau">Trước | Sau</button>
@@ -24,7 +26,7 @@
     <button id="zout" class="ic" title="Thu nhỏ (−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button id="zpct" title="Bấm để chuyển Vừa khung / 100%">100%</button>
     <button id="zin" class="ic" title="Phóng to (+)"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
-    <button id="zfit" title="Vừa khung (0)">Vừa khung</button>
+    <button id="zfit" title="Vừa khung (⌘0)">Vừa khung</button>
   </div>
   <button id="fbbtn" class="ic" title="Góp ý cho tác giả">💬</button>
   <button id="donbtn" class="donbtn" title="Ủng hộ nhà phát triển">☕ Ủng hộ</button>
@@ -83,7 +85,7 @@
   <aside id="lpanel">
     <button id="lptog" title="Ẩn / hiện bảng Lớp (L)"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span>Lớp</span><i id="lpn"></i></button>
     <div class="lphead"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><b>Lớp</b><button id="lpclose" class="ghost sm" title="Thu gọn bảng Lớp (L)">›</button></div>
-    <div id="p-layers"></div>
+    <p class="hint" id="lpnone">Chưa có lớp ảnh. Khoanh một vùng rồi bấm Tạo sinh hoặc Tách lớp (⌘J) để tạo lớp mới.</p><div id="p-layers"></div>
   </aside>
   <aside id="panel">
     <div id="phead"><canvas id="phist" width="680" height="150"></canvas><div id="pinfo"></div></div>
@@ -118,10 +120,10 @@
     <b>Ảnh</b><span id="count">0</span>
     <button id="import" class="primary sm"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nhập ảnh</button>
     <span class="vsep"></span>
-    <label class="flt">Lọc <select id="flt"><option value="">Tất cả ảnh</option><option value="r1">★ 1 sao trở lên</option><option value="r2">★★ 2 sao trở lên</option><option value="r3">★★★ 3 sao trở lên</option><option value="r4">★★★★ 4 sao trở lên</option><option value="r5">★★★★★ 5 sao</option><option value="l1">● Nhãn đỏ</option><option value="l2">● Nhãn vàng</option><option value="l3">● Nhãn xanh lá</option><option value="l4">● Nhãn xanh dương</option></select></label>
-    <span class="rate" id="rate" title="Chấm điểm ảnh đang xem / các ảnh đã tick (phím 1–5, bấm lại để bỏ)"></span>
+    <span class="flt">Lọc <button id="flt" title="Lọc theo sao và nhãn màu"></button><button id="fltx" title="Bỏ lọc, hiện tất cả ảnh" hidden>✕</button></span>
+    <span class="rate" id="rate" title="Chấm điểm ảnh đang xem / các ảnh đã tick (phím 1–5, phím 0 để bỏ sao)"></span>
     <span class="sp"></span>
-    <label class="chk"><input type="checkbox" id="all"> Chọn tất cả</label>
+    <label class="chk" title="⌘A · Shift + bấm: chọn cả dãy · ⌘ + bấm: chọn từng ảnh"><input type="checkbox" id="all"> Chọn tất cả</label>
     <span class="vsep"></span>
     <button id="bundo" class="sm" hidden></button>
     <button id="copy" class="sm" disabled title="Sao chép thông số của ảnh đang xem">Sao chép thông số</button>
@@ -204,6 +206,14 @@
 <dialog id="cpd"><h3>Chọn phần thông số để sao chép / đồng bộ</h3><div class="cpg" id="cpg"></div><p class="note">Vùng chọn, nét sửa tay và lớp tô tay của từng ảnh luôn được giữ nguyên.</p><div class="acts"><button id="cpd-x">Hủy</button><button id="cpd-ok" class="primary">Sao chép</button></div></dialog>
 <div id="cgrid" hidden></div>
 <div id="toast"></div>
+<section id="home" hidden aria-label="Tất cả dự án">
+  <div class="hhead"><h2>Tất cả dự án</h2><span id="hcount"></span><span class="sp"></span><button id="hback" hidden>Quay lại ảnh đang làm</button></div>
+  <div id="hgrid"><div class="pj pjnew"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></svg><b>Dự án mới</b><button id="hfolder" class="primary">Mở thư mục</button><button id="hfiles">Chọn ảnh</button><small>hoặc kéo thả ảnh vào đây</small></div></div>
+</section>
+<div id="pjmenu" hidden><button data-a="ren">Đổi tên</button><button data-a="dup">Nhân bản</button><button data-a="del">Xóa dự án…</button></div>
+<dialog id="pjdel"><h3>Xóa dự án này?</h3><p><b id="pjname"></b></p><p class="note">Phần chỉnh sửa của dự án được chuyển vào Thùng rác. Ảnh gốc và ảnh đã xuất vẫn còn nguyên.</p><div class="acts"><button id="pjno">Hủy</button><button id="pjyes" class="primary">Xóa dự án</button></div></dialog>
+<div id="fltp" hidden></div>
+<div id="vmenu" hidden><button data-z="fit">Vừa khung<kbd>⌘0</kbd></button><button data-z="1">Xem 100%<kbd>⌘1</kbd></button><button data-z="2">Xem 200%</button></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

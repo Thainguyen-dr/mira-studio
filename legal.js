@@ -66,24 +66,34 @@ function setup() {
     copyright: COPYRIGHT, authors: [AUTHOR], website: REPO,
     credits: 'Chỉnh ảnh chân dung bằng AI chạy hoàn toàn trên máy — ảnh không gửi đi đâu.\nAI: MediaPipe, LaMa, MODNet, Segment Anything 2.1, Stable Diffusion 1.5 Inpainting, OSOR / SDXL Inpainting, FLUX.2 klein + erase_v1 (xem Ghi công mã nguồn mở).'
   });
+  menu();
+}
+
+// thanh menu theo ngôn ngữ đang chọn trong app; lúc chưa biết thì theo ngôn ngữ của máy
+const sysVi = () => /^vi/i.test(app.getPreferredSystemLanguages?.()[0] || app.getLocale() || '');
+let vi = null;
+const MENU_EN = {"Mở thư mục ảnh": "Open Photo Folder", "Mở": "Open", "Chọn thư mục lưu ảnh": "Choose a folder to save photos", "Lưu vào đây": "Save Here", "Nhập ảnh": "Import Photos", "Nhập": "Import", "Ảnh": "Photos", "Giới thiệu Mira Studio": "About Mira Studio", "Điều khoản sử dụng": "Terms of Use", "Giấy phép sử dụng": "License", "Chính sách quyền riêng tư": "Privacy Policy", "Ẩn Mira Studio": "Hide Mira Studio", "Ẩn ứng dụng khác": "Hide Others", "Hiện tất cả": "Show All", "Thoát Mira Studio": "Quit Mira Studio", "Sửa": "Edit", "Hoàn tác": "Undo", "Làm lại": "Redo", "Cắt": "Cut", "Sao chép": "Copy", "Dán": "Paste", "Chọn tất cả": "Select All", "Xem": "View", "Toàn màn hình": "Toggle Full Screen", "Cỡ chữ mặc định": "Default Text Size", "Chữ to hơn": "Larger Text", "Chữ nhỏ hơn": "Smaller Text", "Cửa sổ": "Window", "Trợ giúp": "Help", "Chính sách bảo mật": "Security Policy", "Ghi công mã nguồn mở": "Open Source Notices", "Trang dự án trên GitHub": "Project Page on GitHub", "Tải bản mới nhất": "Download the Latest Version", "Báo lỗi bảo mật (riêng tư)": "Report a Security Issue (Private)"};
+const L = s => (vi ?? sysVi()) ? s : MENU_EN[s] || s;
+function setLang(l) { const v = l === 'vi'; if (v === vi) return; vi = v; if (process.platform === 'darwin') menu(); }
+function menu() {
   if (process.platform !== 'darwin') return Menu.setApplicationMenu(null); // Windows: không có thanh menu (Ctrl+W, Ctrl+R của menu mặc định sẽ đóng / nạp lại app)
   const open = k => () => showDoc(k, BrowserWindow.getFocusedWindow());
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Mira Studio', submenu: [
-      { role: 'about', label: 'Giới thiệu Mira Studio' }, { type: 'separator' },
-      { label: 'Điều khoản sử dụng', click: open('terms') }, { label: 'Giấy phép sử dụng', click: open('license') }, { label: 'Chính sách quyền riêng tư', click: open('privacy') },
-      { type: 'separator' }, { role: 'hide', label: 'Ẩn Mira Studio' }, { role: 'hideOthers', label: 'Ẩn ứng dụng khác' }, { role: 'unhide', label: 'Hiện tất cả' },
-      { type: 'separator' }, { role: 'quit', label: 'Thoát Mira Studio' }] },
-    { label: 'Sửa', submenu: [{ role: 'undo', label: 'Hoàn tác' }, { role: 'redo', label: 'Làm lại' }, { type: 'separator' }, { role: 'cut', label: 'Cắt' }, { role: 'copy', label: 'Sao chép' }, { role: 'paste', label: 'Dán' }, { role: 'selectAll', label: 'Chọn tất cả' }] },
-    { label: 'Xem', submenu: [{ role: 'togglefullscreen', label: 'Toàn màn hình' }, { role: 'resetZoom', label: 'Cỡ chữ mặc định' }, { role: 'zoomIn', label: 'Chữ to hơn' }, { role: 'zoomOut', label: 'Chữ nhỏ hơn' }] },
-    { role: 'windowMenu', label: 'Cửa sổ' },
-    { role: 'help', label: 'Trợ giúp', submenu: [
-      { label: 'Giấy phép sử dụng', click: open('license') }, { label: 'Điều khoản sử dụng', click: open('terms') },
-      { label: 'Chính sách quyền riêng tư', click: open('privacy') }, { label: 'Chính sách bảo mật', click: open('security') },
-      { label: 'Ghi công mã nguồn mở', click: open('notices') }, { type: 'separator' },
-      { label: 'Trang dự án trên GitHub', click: () => shell.openExternal(REPO) },
-      { label: 'Tải bản mới nhất', click: () => shell.openExternal(REPO + '/releases/latest') },
-      { label: 'Báo lỗi bảo mật (riêng tư)', click: () => shell.openExternal(REPO + '/security/advisories/new') }] }
+      { role: 'about', label: L('Giới thiệu Mira Studio') }, { type: 'separator' },
+      { label: L('Điều khoản sử dụng'), click: open('terms') }, { label: L('Giấy phép sử dụng'), click: open('license') }, { label: L('Chính sách quyền riêng tư'), click: open('privacy') },
+      { type: 'separator' }, { role: 'hide', label: L('Ẩn Mira Studio') }, { role: 'hideOthers', label: L('Ẩn ứng dụng khác') }, { role: 'unhide', label: L('Hiện tất cả') },
+      { type: 'separator' }, { role: 'quit', label: L('Thoát Mira Studio') }] },
+    { label: L('Sửa'), submenu: [{ role: 'undo', label: L('Hoàn tác') }, { role: 'redo', label: L('Làm lại') }, { type: 'separator' }, { role: 'cut', label: L('Cắt') }, { role: 'copy', label: L('Sao chép') }, { role: 'paste', label: L('Dán') }, { role: 'selectAll', label: L('Chọn tất cả') }] },
+    { label: L('Xem'), submenu: [{ role: 'togglefullscreen', label: L('Toàn màn hình') }, { role: 'resetZoom', label: L('Cỡ chữ mặc định') }, { role: 'zoomIn', label: L('Chữ to hơn') }, { role: 'zoomOut', label: L('Chữ nhỏ hơn') }] },
+    { role: 'windowMenu', label: L('Cửa sổ') },
+    { role: 'help', label: L('Trợ giúp'), submenu: [
+      { label: L('Giấy phép sử dụng'), click: open('license') }, { label: L('Điều khoản sử dụng'), click: open('terms') },
+      { label: L('Chính sách quyền riêng tư'), click: open('privacy') }, { label: L('Chính sách bảo mật'), click: open('security') },
+      { label: L('Ghi công mã nguồn mở'), click: open('notices') }, { type: 'separator' },
+      { label: L('Trang dự án trên GitHub'), click: () => shell.openExternal(REPO) },
+      { label: L('Tải bản mới nhất'), click: () => shell.openExternal(REPO + '/releases/latest') },
+      { label: L('Báo lỗi bảo mật (riêng tư)'), click: () => shell.openExternal(REPO + '/security/advisories/new') }] }
   ]));
 }
 
@@ -93,10 +103,11 @@ async function ensureTerms(win) {
   const f = path.join(app.getPath('userData'), 'terms-accepted.json');
   try { if (JSON.parse(fs.readFileSync(f, 'utf8')).version === TERMS_VERSION) return true; } catch {}
   for (;;) {
-    const r = await dialog.showMessageBox(win, {
-      type: 'info', title: 'Điều khoản sử dụng', message: 'Chào mừng đến với Mira Studio',
-      detail: `${COPYRIGHT}\n\n• Ảnh của bạn được xử lý hoàn toàn trên máy này, không tải lên mạng.\n• Bạn được dùng app để chỉnh ảnh cá nhân và công việc. Không sao chép, bán lại hay đổi tên phần mềm.\n• Không dùng AI để tạo ảnh vi phạm pháp luật, lừa đảo, xúc phạm hoặc chỉnh ảnh người khác khi chưa được đồng ý.\n• Phần mềm được cung cấp "nguyên trạng", không kèm bảo hành.\n\nBấm "Đồng ý" nghĩa là bạn chấp nhận Điều khoản sử dụng, Giấy phép và Chính sách quyền riêng tư.`,
-      buttons: ['Đồng ý', 'Xem đầy đủ…', 'Thoát'], defaultId: 0, cancelId: 2, noLink: true
+    const V = sysVi(), r = await dialog.showMessageBox(win, {
+      type: 'info', title: V ? 'Điều khoản sử dụng' : 'Terms of Use', message: V ? 'Chào mừng đến với Mira Studio' : 'Welcome to Mira Studio',
+      detail: V ? `${COPYRIGHT}\n\n• Ảnh của bạn được xử lý hoàn toàn trên máy này, không tải lên mạng.\n• Bạn được dùng app để chỉnh ảnh cá nhân và công việc. Không sao chép, bán lại hay đổi tên phần mềm.\n• Không dùng AI để tạo ảnh vi phạm pháp luật, lừa đảo, xúc phạm hoặc chỉnh ảnh người khác khi chưa được đồng ý.\n• Phần mềm được cung cấp "nguyên trạng", không kèm bảo hành.\n\nBấm "Đồng ý" nghĩa là bạn chấp nhận Điều khoản sử dụng, Giấy phép và Chính sách quyền riêng tư.`
+        : `© ${YEAR} ${AUTHOR}. All rights reserved.\n\n• Your photos are processed entirely on this computer and are never uploaded.\n• You may use the app to edit personal and professional photos. Do not copy, resell or rename the software.\n• Do not use the AI to create images that are illegal, deceptive or insulting, or to edit photos of other people without their consent.\n• The software is provided "as is", without warranty.\n\nClicking "Agree" means you accept the Terms of Use, the License and the Privacy Policy.`,
+      buttons: V ? ['Đồng ý', 'Xem đầy đủ…', 'Thoát'] : ['Agree', 'Read in full…', 'Quit'], defaultId: 0, cancelId: 2, noLink: true
     });
     if (r.response === 0) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ version: TERMS_VERSION, at: new Date().toISOString() })); return true; }
     if (r.response === 1) { showDoc('terms', win); continue; }
@@ -104,4 +115,4 @@ async function ensureTerms(win) {
   }
 }
 
-module.exports = { setup, ensureTerms, showDoc, AUTHOR, COPYRIGHT };
+module.exports = { L, setup, setLang, ensureTerms, showDoc, AUTHOR, COPYRIGHT };

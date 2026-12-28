@@ -58,7 +58,7 @@ async function readImage(p) {
   const raw = RAW_EXT.includes(ext.slice(1));
   // RAW: rửa bằng bộ xử lý RAW riêng của Mira (số thực, giữ được vùng cháy / vùng tối) — chỉnh lại được ở mục RAW
   if (raw && RAW.available()) {
-    try { const lk = rawLook, r = await RAW.develop(p, { look: lk }, 0); rawOK.add(p); return { name: path.basename(p), type: 'image/jpeg', data: r.data, raw: { path: p, temp: r.info.temp, tint: r.info.tint, fw: r.info.fw, fh: r.info.fh, lk, ...(r.info.lens === false ? { nolens: true } : {}) } }; }
+    try { const lk = rawLook, r = await RAW.quick(p, { look: lk }, 2000); rawOK.add(p); return { name: path.basename(p), type: 'image/jpeg', data: r.data, raw: { path: p, temp: r.info.temp, tint: r.info.tint, fw: r.info.fw, fh: r.info.fh, lk, ...(r.info.lens === false ? { nolens: true } : {}) } }; }
     catch (err) { console.error('mira-raw', err.message); }
   }
   const tmp = path.join(os.tmpdir(), `mira-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
@@ -339,7 +339,7 @@ app.whenReady().then(() => {
   // Chọn thư mục xuất ảnh
   ipcMain.handle('pick-dir', async (e, def) => {
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
-      title: 'Chọn thư mục lưu ảnh', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Lưu vào đây', defaultPath: typeof def === 'string' ? def : undefined
+      title: LEGAL.L('Chọn thư mục lưu ảnh'), properties: ['openDirectory', 'createDirectory'], buttonLabel: LEGAL.L('Lưu vào đây'), defaultPath: typeof def === 'string' ? def : undefined
     });
     return r.canceled ? null : r.filePaths[0];
   });
@@ -385,13 +385,11 @@ app.whenReady().then(() => {
   // Mở ảnh bằng hộp thoại của macOS
   ipcMain.handle('open-images', async (e) => {
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
-      title: 'Nhập ảnh', buttonLabel: 'Nhập', properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Ảnh', extensions: IMG_EXT }]
+      title: LEGAL.L('Nhập ảnh'), buttonLabel: LEGAL.L('Nhập'), properties: ['openFile', 'multiSelections'],
+      filters: [{ name: LEGAL.L('Ảnh'), extensions: IMG_EXT }]
     });
     if (r.canceled) return [];
-    const out = [];
-    for (const p of r.filePaths) { try { out.push({ ...(await readImage(p)), path: p }); } catch (err) { out.push({ name: path.basename(p), error: String(err.message || err) }); } }
-    return out;
+    return r.filePaths.map(p => ({ name: path.basename(p), path: p })); // giao diện tự đọc từng ảnh, có tấm nào hiện tấm đó
   });
   // AI nặng (LaMa vẽ lại vùng, MODNet tách nền)
   ipcMain.handle('ai-available', () => AI.available());
@@ -420,10 +418,19 @@ app.whenReady().then(() => {
 
   // Đọc một ảnh theo đường dẫn (dùng khi kéo thả ảnh HEIC / TIFF mà trình duyệt không tự đọc được)
   ipcMain.handle('read-image', async (_e, p) => ({ ...(await readImage(p)), path: p }));
-  ipcMain.handle('session-save', (_e, json, blobs) => SES.save(String(json), blobs));
-  ipcMain.handle('session-load', () => SES.load());
-  ipcMain.handle('session-blob', (_e, id) => SES.blob(id));
-  ipcMain.handle('session-has', (_e, ids) => (ids || []).filter(SES.has));
+  ipcMain.handle('session-save', (_e, p, json, blobs, info) => SES.save(p, String(json), blobs, info));
+  ipcMain.handle('session-load', (_e, p) => SES.load(p));
+  ipcMain.handle('session-blob', (_e, p, id) => SES.blob(p, id));
+  ipcMain.handle('project-list', () => SES.list());
+  ipcMain.handle('project-make', () => SES.make());
+  ipcMain.handle('project-rename', (_e, p, name) => SES.rename(p, name));
+  ipcMain.handle('project-copy', (_e, p, name) => SES.copy(p, name));
+  ipcMain.handle('project-del', async (_e, p) => { if (!SES.okP(p)) return false; await shell.trashItem(SES.dir(p)); return true; }); // vào Thùng rác, lỡ tay vẫn lấy lại được
+  ipcMain.handle('open-folder', async e => {
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: LEGAL.L('Mở thư mục ảnh'), buttonLabel: LEGAL.L('Mở'), properties: ['openDirectory'] }); if (r.canceled) return null;
+    const d = r.filePaths[0], L = (await fs.readdir(d)).filter(n => n[0] !== '.' && IMG_EXT.includes(path.extname(n).slice(1).toLowerCase())).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+    return { name: path.basename(d), files: L.map(n => ({ name: n, path: path.join(d, n) })) };
+  });
   // Rửa lại ảnh RAW với thông số mới (phơi sáng, cân bằng trắng, kéo vùng sáng / tối, giảm nhiễu…)
   ipcMain.handle('erase-warm', () => { if (ERASE.ready()) ERASE.warm(); else if (GEN.available()) GEN.warm(); });
   ipcMain.handle('raw-look', (_e, v) => { rawLook = [0, 1, 2].includes(v) ? v : 1; });
@@ -433,6 +440,7 @@ app.whenReady().then(() => {
   // tác giả, bản quyền, điều khoản, quyền riêng tư, bảo mật
   LEGAL.setup();
   ipcMain.handle('show-doc', (e, key) => LEGAL.showDoc(key, BrowserWindow.fromWebContents(e.sender)));
+  ipcMain.on('ui-lang', (_e, l) => LEGAL.setLang(String(l)));
   ipcMain.handle('update-check', () => UPD.check());
   ipcMain.handle('donate-info', () => DON.INFO);
   const fbDirOK = d => typeof d === 'string' && path.dirname(d) === app.getPath('downloads') && path.basename(d).startsWith('Mira-gop-y-');

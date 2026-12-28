@@ -31,6 +31,19 @@ async function develop(file, p = {}, max = 0) {
   try { const b = await fsp.readFile(out); return { info, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
   finally { fsp.unlink(out).catch(() => {}); }
 }
+// Mở nhiều ảnh RAW một lúc: vài tiến trình rửa song song (rửa cỡ xem trước), 8 giây không dùng thì tắt để trả bộ nhớ
+const POOL = Math.max(1, Math.min(4, Math.floor(os.cpus().length / 3), Math.floor(os.totalmem() / 4e9))), pool = []; let idle = 0;
+function mk() {
+  const w = { n: 0, q: new Map() }, die = m => { const i = pool.indexOf(w); if (i >= 0) pool.splice(i, 1); for (const x of w.q.values()) x.rej(new Error(m)); w.q.clear(); }; let b = '';
+  w.p = spawn(bin(), [], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); w.p.stdout.setEncoding('utf8'); w.p.stdin.on('error', () => {}); w.p.on('error', () => die('mira-raw không chạy được')); w.p.on('exit', () => die('mira-raw dừng'));
+  w.p.stdout.on('data', d => { b += d; let i; while ((i = b.indexOf('\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 1); try { const m = JSON.parse(l), x = w.q.get(m.id); if (x) { w.q.delete(m.id); m.ok ? x.res(m) : x.rej(new Error(m.error || 'raw')); } } catch {} } });
+  pool.push(w); return w;
+}
+async function quick(file, p = {}, max = 2000) {
+  clearTimeout(idle); let w = pool.reduce((a, c) => !a || c.n < a.n ? c : a, null); if ((!w || w.n) && pool.length < POOL) w = mk(); w.n++; const id = ++seq, out = path.join(os.tmpdir(), `mira-raw-${process.pid}-${id}.jpg`);
+  try { const info = await new Promise((res, rej) => { w.q.set(id, { res, rej }); w.p.stdin.write(JSON.stringify({ id, path: file, out, max, p }) + '\n'); }), b = await fsp.readFile(out); return { info, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
+  finally { w.n--; fsp.unlink(out).catch(() => {}); clearTimeout(idle); idle = setTimeout(() => { for (const x of [...pool]) if (!x.n) x.p.kill(); }, 8000); idle.unref?.(); }
+}
 const send = o => new Promise((res, rej) => { const id = ++seq; wait.set(id, { res, rej }); start().stdin.write(JSON.stringify({ ...o, id }) + '\n'); });
 const tmpBin = () => path.join(os.tmpdir(), `mira-px-${process.pid}-${++seq}.bin`);
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -55,4 +68,4 @@ async function copyMeta(from, file) {
 }
 // Windows: đổi HEIC / TIFF sang JPEG (bản Mac dùng sips)
 const convert = (file, out) => send({ conv: file, out });
-module.exports = { WIN, convert, available, develop, deep, encode16, copyMeta, stop: () => proc?.kill() };
+module.exports = { WIN, convert, available, develop, quick, deep, encode16, copyMeta, stop: () => { proc?.kill(); for (const w of [...pool]) w.p.kill(); } };
