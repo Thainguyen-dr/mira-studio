@@ -27,7 +27,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #bar{display:flex;align-items:center;gap:10px;padding:0 12px 0 84px;border-bottom:1px solid var(--line);background:var(--p1);-webkit-app-region:drag;position:relative}
 #bar button,#uimenu{-webkit-app-region:no-drag}
 html.win #bar{padding:0 150px 0 14px}html.win #uimenu{right:150px}html.win .maconly{display:none}
-html.win,html.win button,html.win select,html.win input,html.win textarea{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif}html.win .brand{white-space:nowrap;flex:none}html.win *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink2) 45%,transparent) transparent}
+html.win body,html.win button,html.win select,html.win input,html.win textarea{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif}html.win .brand{white-space:nowrap;flex:none}html.win *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink2) 45%,transparent) transparent}
 @media (max-width:1400px){html.win #bar{gap:6px;padding-right:142px}html.win #bar .brand{font-size:0;gap:0}html.win #bar .brand #ver{margin-left:8px}}
 .brand{display:flex;gap:8px;align-items:center;font-weight:650;font-size:14px;letter-spacing:-.01em;margin-right:4px}
 .grp{display:flex;gap:2px;padding:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
