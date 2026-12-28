@@ -19,7 +19,7 @@ _Last updated: 2026-12-24 · applies to Mira Studio 1.3.7 and later · © 2026 �
   Links in the app open your own browser.
 - **Files.** The app only reads photos you open and writes files you export, to
   the folder you choose. It never overwrites your original photos.
-- **Local settings.** Presets, language and theme are stored only on your Mac
+- **Local settings.** Presets, language and theme are stored only on your computer
   (app local storage) and can be removed by deleting the app.
 - **Faces.** Facial landmarks are computed in memory for editing only and are
   never stored or shared.

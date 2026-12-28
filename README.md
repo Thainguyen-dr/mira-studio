@@ -1,4 +1,4 @@
-# Mira Studio (bản Mac)
+# Mira Studio (Mac và Windows)
 
 **Tác giả:** Đỗ Quốc Thái Nguyên · © 2026 · Bảo lưu mọi quyền.
 
@@ -9,7 +9,17 @@ Mở được ảnh JPG, PNG, HEIC, TIFF và **RAW** (Sony ARW, Canon CR2/CR3, N
 
 Tải tệp `Mira-Studio-mac-arm64.zip` ở mục **[Releases](https://github.com/Thainguyen-dr/mira-studio/releases/latest)** (Mac chip Apple M1 trở lên), giải nén.
 
-## Mở app
+**Windows 10 / 11 (64-bit):** tải `Mira-Studio-win-x64-setup.exe` ở cùng trang Releases, mở tệp là app tự cài và tự chạy, có biểu tượng ngoài màn hình.
+Bộ cài chưa có chứng chỉ trả phí nên Windows có thể hiện bảng xanh "Windows protected your PC": bấm **More info** → **Run anyway**.
+
+| | Mac (Apple M1 trở lên) | Windows |
+|---|---|---|
+| Làm đẹp da, tách nền, chọn vật thể AI, màu, LUT, lớp, xuất ảnh | có | có |
+| Rửa ảnh RAW | có | có (LibRaw, chưa có sửa méo ống kính) |
+| Mở ảnh HEIC | có | cần cài "HEIF Image Extensions" từ Microsoft Store |
+| Xóa vật thể / Generative Fill | AI tạo sinh, "Vẽ thật hơn" | AI LaMa + dựng lại chất liệu, chưa có AI tạo sinh |
+
+## Mở app (Mac)
 - App: `dist/Mira Studio-darwin-arm64/Mira Studio.app` — kéo vào thư mục Applications.
 - Lần đầu mở: chuột phải → **Open** → **Open** (app chưa ký chứng chỉ Apple).
 

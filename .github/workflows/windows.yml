@@ -64,6 +64,11 @@ jobs:
           timeout 900 "$EXE" > out/log.txt 2>&1 || echo "exit $?"
           cat out/log.txt | cut -c1-2600
           grep -q "OK xóa quả bóng" out/log.txt && ! grep -q "FAIL" out/log.txt
+      - name: Cập nhật đè lên bản đang có
+        run: |
+          (cd dist && ./Mira-Studio-win-x64-setup.exe --updated //S --force-run) ; sleep 25
+          tasklist | grep -i "Mira Studio" | head -3
+          taskkill //F //IM "Mira Studio.exe" > /dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test, path: "out/*.*", retention-days: 3 }
