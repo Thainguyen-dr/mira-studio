@@ -20,6 +20,9 @@ const FBK = require('./feedback');
 const SES = require('./session');
 // tự kiểm thử: dùng thư mục dữ liệu riêng (không đụng phiên làm việc thật của người dùng); BS_USERDATA để thử khôi phục phiên
 if (process.env.BS_SELFTEST) app.setPath('userData', process.env.BS_USERDATA || require('path').join(require('os').tmpdir(), 'mira-selftest-' + process.pid));
+// chỉ cho một Mira chạy trên cùng dữ liệu: mở lần hai (Windows bấm đúp hai lần) thì gọi cửa sổ đang có ra, không để hai app ghi đè dự án của nhau
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
 const rawOK = new Set(), srcOK = new Set(); // chỉ rửa lại những tệp RAW người dùng đã tự mở
 const os = require('os');
 const SIM = !!(process.env.BS_SELFTEST && process.env.MIRA_SIMWIN); // tự kiểm thử trên Mac: giả làm máy Windows (không có AI tạo sinh Core ML)
