@@ -132,7 +132,16 @@ try { lang = JSON.parse(localStorage.getItem('mira.lang')) || 'en'; } catch {}
 const phrases = {}; // các cụm dài trước, để thay từng phần trong câu có số liệu (vd. "Đang xử lý 1/2: …")
 const VI = /[à-ỹÀ-ỸđĐ]/;
 function table(l) { if (phrases[l]) return phrases[l]; const m = { ...EN, ...(DICT[l] || {}) }; const keys = Object.keys(m).filter(k => k.length > 1 && VI.test(k)).sort((a, b) => b.length - a.length); return phrases[l] = { m, keys, res: keys.map(k => new RegExp((/^\p{L}/u.test(k) ? '(?<![\\p{L}])' : '') + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (/\p{L}$/u.test(k) ? '(?![\\p{L}])' : ''), 'gu')) }; }
-export function t(s) {
+// Bản Windows: đổi ký hiệu phím và tên gọi của Mac
+const WIN = !!window.native?.platform && window.native.platform !== 'darwin';
+function forWin(s) {
+  if (!s) return s;
+  if (s.trim() === '⌘') return '⌨';
+  return s.replace(/[⌘⌥⇧⌃]+/g, (k, i) => { const n = s.slice(i + k.length); return [/[⌘⌃]/.test(k) && 'Ctrl', /⌥/.test(k) && 'Alt', /⇧/.test(k) && 'Shift'].filter(Boolean).join('+') + (/^[\p{L}\p{N}+−\-\[\]↵⏎⌫]|^\/(?=$|\s|\))/u.test(n) ? '+' : ''); })
+    .replace(/↵/g, 'Enter').replace(/ ?\(macOS\)/g, '').replace(/\bFinder\b/g, 'Explorer').replace(/máy Mac/g, 'máy tính').replace(/\bMac\b/g, 'PC').replace(/\bmacOS\b/g, 'Windows');
+}
+export const t = s => WIN ? forWin(tr(s)) : tr(s);
+function tr(s) {
   if (lang === 'vi' || !s) return s;
   const { m, keys } = table(lang), k = s.trim();
   if (m[k]) return s.replace(k, m[k]);

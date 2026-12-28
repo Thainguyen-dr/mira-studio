@@ -22,6 +22,7 @@ const SES = require('./session');
 if (process.env.BS_SELFTEST) app.setPath('userData', process.env.BS_USERDATA || require('path').join(require('os').tmpdir(), 'mira-selftest-' + process.pid));
 const rawOK = new Set(), srcOK = new Set(); // chỉ rửa lại những tệp RAW người dùng đã tự mở
 const os = require('os');
+const SIM = !!(process.env.BS_SELFTEST && process.env.MIRA_SIMWIN); // tự kiểm thử trên Mac: giả làm máy Windows (không có AI tạo sinh Core ML)
 const { execFile } = require('child_process');
 // Ảnh RAW của các hãng máy ảnh (Sony ARW, Canon CR2/CR3, Nikon NEF, Fujifilm RAF, Adobe DNG…)
 const RAW_EXT = ['arw', 'srf', 'sr2', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'raf', 'dng', 'orf', 'rw2', 'rwl', 'pef', 'srw', '3fr', 'fff', 'iiq', 'erf', 'mos', 'mrw', 'x3f'];
@@ -62,13 +63,13 @@ async function readImage(p) {
   }
   const tmp = path.join(os.tmpdir(), `mira-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
   // RAW: macOS "rửa" ảnh bằng bộ xử lý RAW có sẵn (giống app Ảnh / Xem trước), giữ đủ độ phân giải, chất lượng JPEG cao nhất
-  const ok = await new Promise(res => execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', raw ? '100' : '95', p, '--out', tmp], { timeout: 120000 }, err => res(!err)));
+  const ok = RAW.WIN ? !raw && await RAW.convert(p, tmp).then(() => true, () => false) : await new Promise(res => execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', raw ? '100' : '95', p, '--out', tmp], { timeout: 120000 }, err => res(!err)));
   if (!ok || !(await fs.stat(tmp).then(s => s.size > 1000).catch(() => false))) {
     if (raw) { // macOS chưa đọc được RAW này → dùng ảnh xem trước nhúng sẵn
       const buf = await fs.readFile(p), j = embeddedJpeg(buf);
-      if (j) { const b = buf.subarray(j.s, j.e); return { name: path.basename(p), type: 'image/jpeg', note: `Không rửa được ${path.basename(p)} (tệp chép dở, bị hỏng, hoặc máy ảnh quá mới với macOS). Đang tạm dùng ảnh xem trước ${j.w}×${j.h} nằm sẵn trong tệp`, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
+      if (j) { const b = buf.subarray(j.s, j.e); return { name: path.basename(p), type: 'image/jpeg', note: `Không rửa được ${path.basename(p)} (tệp chép dở, bị hỏng, hoặc máy ảnh quá mới). Đang tạm dùng ảnh xem trước ${j.w}×${j.h} nằm sẵn trong tệp`, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
     }
-    throw new Error('Không đọc được ảnh ' + path.basename(p) + (raw ? ' (tệp bị hỏng, chép dở, hoặc macOS chưa hỗ trợ máy ảnh này)' : ''));
+    throw new Error('Không đọc được ảnh ' + path.basename(p) + (raw ? ' (tệp bị hỏng, chép dở, hoặc máy ảnh quá mới, app chưa đọc được)' : RAW.WIN && /\.hei[cf]$/.test(ext) ? ': Windows cần thêm bộ đọc ảnh HEIC. Mở Microsoft Store, cài "HEIF Image Extensions" và "HEVC Video Extensions" rồi nhập lại' : ''));
   }
   try { const buf = await fs.readFile(tmp); return { name: path.basename(p), type: 'image/jpeg', data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }; }
   finally { fs.unlink(tmp).catch(() => {}); }
@@ -78,8 +79,8 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1560, height: 960, minWidth: 1180, minHeight: 720,
     backgroundColor: '#0e0e11', title: 'Mira Studio',
-    titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 },
-    webPreferences: { preload: path.join(ROOT, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !!process.env.BS_THROTTLE /* tắt hãm tốc độ khi cửa sổ bị che / thu nhỏ: đang tạo sinh mà mở app khác vẫn chạy nhanh */ }
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 } } : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#b9b9c4', height: 44 }, autoHideMenuBar: true }),
+    webPreferences: { preload: path.join(ROOT, 'preload.js'), additionalArguments: SIM ? ['--mira-sim-win'] : [], contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !!process.env.BS_THROTTLE /* tắt hãm tốc độ khi cửa sổ bị che / thu nhỏ: đang tạo sinh mà mở app khác vẫn chạy nhanh */ }
   });
   win.loadURL('app://local/src/index.html');
   // Chế độ tự kiểm tra: BS_SELFTEST=1 npm start → tải AI, in kết quả rồi thoát
@@ -372,15 +373,15 @@ app.whenReady().then(() => {
   ipcMain.handle('sam-encode', async (_e, key, rgba) => AI.samEncode(key, new Uint8Array(rgba)));
   ipcMain.handle('sam-decode', async (_e, key, pts, box, tight) => AI.samDecode(key, pts, box, tight));
   // AI tạo sinh giống ảnh thật (Stable Diffusion Inpainting, Core ML)
-  ipcMain.handle('gen-status', () => ({ available: GEN.available(), ready: GEN.ready() }));
+  ipcMain.handle('gen-status', () => ({ available: !SIM && GEN.available(), ready: !SIM && GEN.ready() }));
   ipcMain.handle('gen-download', async (e) => GEN.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'download', p }); }));
   ipcMain.handle('gen-cancel', () => { const a = GEN.cancel(), b = ERASE.cancel(); return a || b; });
-  ipcMain.handle('erase-status', () => ({ available: ERASE.available(), ready: ERASE.ready() }));
+  ipcMain.handle('erase-status', () => ({ available: !SIM && ERASE.available(), ready: !SIM && ERASE.ready() }));
   ipcMain.handle('erase-download', async (e) => ERASE.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'download', p }); }));
   ipcMain.handle('erase-fill', async (e, img, mask, seed, init) => ERASE.erase(img, mask, seed, init));
   ipcMain.handle('gen-fill', async (e, img, mask, seed, init, strength, opts) => GEN.fill(img, mask, seed, p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'fill', p }); }, init, strength, opts));
   // AI vẽ thật hơn (FLUX.2 klein): chạy nền sau khi xóa vật
-  ipcMain.handle('hq-status', () => ({ available: HQ.available(), ready: HQ.ready() }));
+  ipcMain.handle('hq-status', () => ({ available: !SIM && HQ.available(), ready: !SIM && HQ.ready() }));
   ipcMain.handle('hq-download', async (e) => HQ.download(p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'hq-dl', p }); }));
   ipcMain.handle('hq-fill', async (e, img, seed) => HQ.fill(img, seed, p => { if (!e.sender.isDestroyed()) e.sender.send('gen-progress', { kind: 'hq', p }); }));
   ipcMain.handle('hq-stop', () => HQ.stop());
@@ -394,7 +395,7 @@ app.whenReady().then(() => {
   ipcMain.handle('session-blob', (_e, id) => SES.blob(id));
   ipcMain.handle('session-has', (_e, ids) => (ids || []).filter(SES.has));
   // Rửa lại ảnh RAW với thông số mới (phơi sáng, cân bằng trắng, kéo vùng sáng / tối, giảm nhiễu…)
-  ipcMain.handle('erase-warm', () => { if (ERASE.ready()) ERASE.warm(); else GEN.warm(); });
+  ipcMain.handle('erase-warm', () => { if (ERASE.ready()) ERASE.warm(); else if (GEN.available()) GEN.warm(); });
   ipcMain.handle('raw-look', (_e, v) => { rawLook = [0, 1, 2].includes(v) ? v : 1; });
   ipcMain.handle('raw-develop', async (_e, p, params, max) => { if (!rawOK.has(p)) throw new Error('Tệp RAW chưa được mở'); const r = await RAW.develop(p, params || {}, Math.max(0, +max || 0)); return { data: r.data, info: r.info }; });
   app.on('will-quit', () => RAW.stop());

@@ -1,0 +1,13 @@
+appId: local.mirastudio.app
+productName: Mira Studio
+copyright: © 2026 Đỗ Quốc Thái Nguyên. All rights reserved.
+directories: { output: dist, buildResources: build }
+electronVersion: 45.8.2
+win: { icon: build/icon.ico, target: nsis }
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Mira-Studio-win-x64-setup.exe
+  shortcutName: Mira Studio
+  createDesktopShortcut: always
+  differentialPackage: false

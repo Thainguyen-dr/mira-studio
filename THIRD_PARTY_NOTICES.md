@@ -39,3 +39,10 @@ https://huggingface.co/spaces/CompVis/stable-diffusion-license
 The object removal model is a modified version of SDXL Inpainting 0.1 with the OSOR weights. Its use is subject to
 the use-based restrictions in Attachment A of the CreativeML Open RAIL++-M license. The full license text is attached to
 the release `ai-xoa-vat-1` and must be passed on, restrictions included, with any copy of the model.
+
+## Windows edition
+- **LibRaw** (https://www.libraw.org), Copyright (C) 2008-2026 LibRaw LLC, used under the Common Development and Distribution
+  License 1.0 (CDDL-1.0, https://opensource.org/license/cddl-1-0). LibRaw is used unmodified; its source code is available from
+  the LibRaw site. It decodes RAW files in `bin/mira-win.exe`.
+- **libjpeg-turbo** (IJG and BSD-3-Clause), **JSON for Modern C++** by Niels Lohmann (MIT).
+- **Microsoft Visual C++ Runtime** files are redistributed under the Visual Studio license terms.

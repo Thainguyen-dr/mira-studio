@@ -66,6 +66,7 @@ function setup() {
     copyright: COPYRIGHT, authors: [AUTHOR], website: REPO,
     credits: 'Chỉnh ảnh chân dung bằng AI chạy hoàn toàn trên máy — ảnh không gửi đi đâu.\nAI: MediaPipe, LaMa, MODNet, Segment Anything 2.1, Stable Diffusion 1.5 Inpainting, OSOR / SDXL Inpainting, FLUX.2 klein + erase_v1 (xem Ghi công mã nguồn mở).'
   });
+  if (process.platform !== 'darwin') return Menu.setApplicationMenu(null); // Windows: không có thanh menu (Ctrl+W, Ctrl+R của menu mặc định sẽ đóng / nạp lại app)
   const open = k => () => showDoc(k, BrowserWindow.getFocusedWindow());
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Mira Studio', submenu: [

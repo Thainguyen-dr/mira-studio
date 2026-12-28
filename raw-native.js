@@ -6,12 +6,14 @@ const fsp = require('fs/promises');
 const os = require('os');
 const { spawn } = require('child_process');
 
-const bin = () => path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), 'bin', 'mira-raw');
-const available = () => process.platform === 'darwin' && fs.existsSync(bin());
+// Windows: bin/mira-win.exe (LibRaw + WIC), cùng giao thức; thông tin chụp và tệp 16-bit do imgio.js lo
+const WIN = process.platform === 'win32', IO = WIN ? require('./imgio') : null;
+const bin = () => path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), 'bin', WIN ? 'mira-win.exe' : 'mira-raw');
+const available = () => (WIN || process.platform === 'darwin') && fs.existsSync(bin());
 let proc = null, buf = '', seq = 0; const wait = new Map();
 function start() {
   if (proc) return proc;
-  proc = spawn(bin(), [], { stdio: ['pipe', 'pipe', 'ignore'] });
+  buf = ''; proc = spawn(bin(), [], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); proc.stdout.setEncoding('utf8'); proc.stdin.on('error', () => {}); proc.on('error', () => { proc = null; for (const w of wait.values()) w.rej(new Error('mira-raw không chạy được')); wait.clear(); });
   proc.stdout.on('data', d => {
     buf += d; let i;
     while ((i = buf.indexOf('\n')) >= 0) {
@@ -40,13 +42,17 @@ async function deep(file, p, raw) {
 }
 // Ghi TIFF / PNG 16-bit từ điểm ảnh thô
 async function encode16(target, buf, w, h, ch, fmt, from) {
+  if (WIN) return IO.encode16(target, Buffer.from(buf), w, h, ch, fmt, from);
   const px = tmpBin(); await fsp.writeFile(px, Buffer.from(buf));
   try { await send({ enc: px, w, h, ch, fmt, out: target, ...(from ? { from } : {}) }); } finally { fsp.unlink(px).catch(() => {}); }
 }
 // Chép thông tin chụp từ ảnh gốc sang ảnh xuất (không nén lại, bỏ GPS). Lỗi thì thôi — ảnh vẫn nguyên.
 async function copyMeta(from, file) {
+  if (WIN) return IO.copyMeta(from, file).catch(e => { console.error('meta', e.message); return 0; });
   if (!available()) return 0; const id = ++seq;
   try { const r = await Promise.race([new Promise((res, rej) => { wait.set(id, { res, rej }); start().stdin.write(JSON.stringify({ id, meta: from, file }) + '\n'); }), new Promise((_, rej) => setTimeout(() => rej(new Error('quá lâu')), 15000))]); return r.n; }
   catch (e) { wait.delete(id); console.error('meta', e.message); return 0; }
 }
-module.exports = { available, develop, deep, encode16, copyMeta, stop: () => proc?.kill() };
+// Windows: đổi HEIC / TIFF sang JPEG (bản Mac dùng sips)
+const convert = (file, out) => send({ conv: file, out });
+module.exports = { WIN, convert, available, develop, deep, encode16, copyMeta, stop: () => proc?.kill() };

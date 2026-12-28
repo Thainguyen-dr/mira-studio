@@ -19,11 +19,11 @@ function copyFirst(dir) {
 }
 async function send(fb = {}) {
   const text = String(fb.text || '').trim(); if (!text) throw new Error('Hãy viết nội dung góp ý');
-  const osname = `macOS ${process.getSystemVersion?.() || os.release()} (${process.arch})`;
+  const osname = `${process.platform === 'win32' ? 'Windows' : 'macOS'} ${process.getSystemVersion?.() || os.release()} (${process.arch})`;
   const lines = [`${KINDS[fb.type] || '💬 Góp ý'} — Mira Studio ${app.getVersion()}`, `Máy: ${osname} · Ngôn ngữ: ${fb.lang || ''}`, `Liên hệ: ${String(fb.contact || '').trim() || '(không để lại)'}`, '', text];
   if (fb.log && fb.logText) lines.push('', '— Nhật ký gần đây —', '```', String(fb.logText).slice(-1500), '```');
   const folder = saveImages(fb.images), copied = folder ? copyFirst(folder) : false;
-  if (folder) lines.push('', `_(${fb.images.length} ảnh chụp lỗi — dán vào đây bằng ⌘V)_`);
+  if (folder) lines.push('', `_(${fb.images.length} ảnh chụp lỗi — dán vào đây bằng ${process.platform === 'win32' ? 'Ctrl+V' : '⌘V'})_`);
   const title = `${KINDS[fb.type] || 'Góp ý'}: ${text.replace(/\s+/g, ' ').slice(0, 70)}`;
   await shell.openExternal(`https://github.com/${REPO}/issues/new?` + new URLSearchParams({ title, body: lines.join('\n').slice(0, 6000) }));
   return { ok: true, folder, copied, images: fb.images?.length || 0 };

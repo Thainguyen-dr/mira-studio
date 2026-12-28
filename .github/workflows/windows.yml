@@ -1,0 +1,72 @@
+name: Windows
+# Đóng gói bản Windows, cài thử trên máy Windows sạch, chạy bài kiểm tra tự động. Có "tag" thì đính bộ cài vào bản phát hành đó.
+on:
+  push:
+    branches: [win]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Đính bộ cài vào bản phát hành (vd. v1.8.5)
+        required: false
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            models
+            C:/vcpkg/installed
+          key: win-models2-libraw-1
+      - run: npm ci
+      - run: sh scripts/get-models.sh
+      - name: LibRaw
+        run: |
+          "$VCPKG_INSTALLATION_ROOT/vcpkg" install "libraw[core,dng-lossy]:x64-windows-static" nlohmann-json:x64-windows-static || "$VCPKG_INSTALLATION_ROOT/vcpkg" install "libraw:x64-windows-static" nlohmann-json:x64-windows-static
+          "$VCPKG_INSTALLATION_ROOT/vcpkg" list | grep -iE "raw|json|jpeg|jasper|lcms"
+      - name: Bộ rửa RAW
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VS=%%i
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat"
+          mkdir bin 2>nul & mkdir vc 2>nul
+          set I=%VCPKG_INSTALLATION_ROOT%\installed\x64-windows-static
+          dir /b "%I%\lib"
+          setlocal enabledelayedexpansion
+          set L=
+          for %%f in ("%I%\lib\*.lib") do set L=!L! "%%f"
+          cl /nologo /std:c++17 /O2 /MT /EHsc /utf-8 /fp:fast /DLIBRAW_NODLL /I"%I%\include" native\mira-win.cpp /Fe:bin\mira-win.exe /Fo:vc\ /link !L! windowscodecs.lib ole32.lib oleaut32.lib ws2_32.lib user32.lib advapi32.lib propsys.lib || exit /b 1
+          copy "%VCToolsRedistDir%x64\Microsoft.VC143.CRT\msvcp140*.dll" vc\ || for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do copy "%%d\msvcp140*.dll" vc\
+          for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do copy "%%d\vcruntime140*.dll" vc\
+          dir vc bin
+      - name: Đóng gói
+        run: |
+          npm run pack:win
+          cp vc/*.dll "dist/Mira Studio-win32-x64/"
+          npx --yes electron-builder@26 --win nsis --x64 --prepackaged "dist/Mira Studio-win32-x64" --config scripts/win-installer.yml --publish never
+          ls -la dist
+      - name: Cài thử và kiểm tra
+        run: |
+          F=dist/Mira-Studio-win-x64-setup.exe; "./$F" //S; sleep 5
+          EXE=$(find "$LOCALAPPDATA/Programs" -name "Mira Studio.exe" | head -1); echo "installed: $EXE"; [ -n "$EXE" ]
+          mkdir -p out; O=$(cygpath -m "$PWD/out"); node scripts/win-assets.js "$O"
+          export BS_SELFTEST=1 BS_TESTOUT="$O" BS_BENCH="$(cygpath -m "$PWD/scripts/win-test.js")"
+          timeout 900 "$EXE" > out/log.txt 2>&1 || echo "exit $?"
+          cat out/log.txt | cut -c1-2600
+          grep -q "OK xóa quả bóng" out/log.txt && ! grep -q "FAIL" out/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test, path: "out/*.*", retention-days: 3 }
+      - name: Đính vào bản phát hành
+        if: inputs.tag != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "${{ inputs.tag }}" dist/Mira-Studio-win-x64-setup.exe --clobber
