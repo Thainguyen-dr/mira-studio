@@ -1053,7 +1053,8 @@ function dropIslands(A, w, h) {
     sizes.push(n);
   }
   const big = Math.max(0, ...sizes); if (!big) return;
-  const drop = sizes.map(s => s > 0 && s < big * .004);
+  const inn = new Uint32Array(sizes.length); for (let i = gw + 1; i < G.length - gw - 1; i++) { const l = L[i]; if (l && L[i - 1] === l && L[i + 1] === l && L[i - gw] === l && L[i + gw] === l) inn[l]++; }
+  const drop = sizes.map((s, l) => s > 0 && (s < big * .004 || (s < big * .03 && inn[l] < s * .65))); // rời hẳn khỏi người mà chỉ là vệt mảnh (cành cây, dây) → nền
   if (!drop.some(Boolean)) return;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = L[((y / st) | 0) * gw + ((x / st) | 0)]; if (l && drop[l]) A[y * w + x] = 0; }
 }

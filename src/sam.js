@@ -127,3 +127,32 @@ export async function autoSubject(x, matte) {
   for (let j = 0; j < U.length; j++) { D[j * 4] = D[j * 4 + 1] = Math.round(U[j] * 255); D[j * 4 + 3] = 255; }
   og.putImageData(id, 0, 0); out.samKeep = keep.length; return out;
 }
+
+// Kiểm lại mặt nạ người (MODNet) bằng SAM: hỏi "mảng này thuộc vật nào". Vật nằm gọn trong vùng người (túi, mũ, áo) → giữ;
+// vật trải rộng ra ngoài vùng người (tường, trời, cành cây) → là nền dính vào, bỏ. Trả về canvas mới, hoặc null nếu không có gì phải bỏ.
+export async function pruneMatte(x, matte, faces) {
+  const Q = 256, c = document.createElement('canvas'); c.width = c.height = Q; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(matte, 0, 0, Q, Q);
+  const d = g.getImageData(0, 0, Q, Q).data, n = Q * Q, M = new Uint8Array(n); let area = 0; for (let j = 0; j < n; j++) area += M[j] = d[j * 4] > 90 ? 1 : 0; if (area < 60) return null;
+  const comps = B => { const L = new Int32Array(n), out = []; for (let i = 0; i < n; i++) if (B[i] && !L[i]) { const q = [i]; L[i] = out.length + 1; for (let k = 0; k < q.length; k++) { const p = q[k], X = p % Q; for (const t of [X ? p - 1 : -1, X < Q - 1 ? p + 1 : -1, p - Q, p + Q]) if (t >= 0 && t < n && B[t] && !L[t]) { L[t] = out.length + 1; q.push(t); } } out.push(q); } return out; };
+  // độ sâu trong vùng người → chọn điểm hỏi nằm giữa mảng, không hỏi ngay mép
+  const dep = new Uint8Array(n); for (let k = 1, A = M; k < 7; k++) { const N1 = new Uint8Array(n); for (let y = 1; y < Q - 1; y++) for (let X = 1; X < Q - 1; X++) { const j = y * Q + X; if (A[j] && A[j - 1] && A[j + 1] && A[j - Q] && A[j + Q]) { N1[j] = 1; dep[j] = k; } } A = N1; }
+  const T = Math.max(9, Math.sqrt(area / 45)), pts = [], at = j => [(j % Q + .5) / Q, ((j / Q | 0) + .5) / Q];
+  const CM = comps(M); for (const q of CM) { const best = new Map(); for (const j of q) { const k = ((j % Q) / T | 0) + ',' + ((j / Q | 0) / T | 0), b = best.get(k); if (b === undefined || dep[j] > dep[b]) best.set(k, j); } for (const j of best.values()) if (dep[j] >= 2 || (q.length < area * .1 && best.size < 6)) pts.push(j); }
+  const P = pts.slice(0, 90), R = await samMulti(x)(P.map(j => ({ pts: [[...at(j), 1]] }))), good = new Uint8Array(n), bad = new Uint8Array(n), add = new Uint8Array(n);
+  for (let k = 0; k < P.length * 3; k++) { if (R.iou[k] < .75) continue; const m = R.masks.subarray(k * n, (k + 1) * n); let a = 0, b = 0; for (let j = 0; j < n; j++) if (m[j] > 0) { a++; b += M[j]; } if (a < 12) continue; const f = b / a, to = f > .8 ? good : f < .5 ? bad : null; if (to) for (let j = 0; j < n; j++) if (m[j] > 0 && M[j]) to[j] = 1; if (f > .8 && R.iou[k] > .85 && a > area * .01) { // chỗ mặt nạ thủng hoặc mờ dở nằm sâu trong vật; mờ quá 1/5 vật thì là voan, kính trong thật → để yên
+      const so = []; for (let y = 2; y < Q - 2; y++) for (let X = 2; X < Q - 2; X++) { const j = y * Q + X; if (m[j] > 0 && d[j * 4] < 235 && (!M[j] || (m[j - 2] > 0 && m[j + 2] > 0 && m[j - 2 * Q] > 0 && m[j + 2 * Q] > 0)) && (M[j] || m[j] > 6)) so.push(j); }
+      if (so.length < a * .2) for (const j of so) add[j] = 1; } }
+  const B = new Uint8Array(n); for (let j = 0; j < n; j++) B[j] = bad[j] && !good[j] ? 1 : 0;
+  for (const f of faces || []) { const a = f[10], b = f[152]; if (!a) continue; const cx = (a.x + b.x) / 2 * Q, cy = (a.y + b.y) / 2 * Q, r = Math.hypot(a.x - b.x, a.y - b.y) * Q * .55; for (let j = 0; j < n; j++) if (Math.hypot(j % Q - cx, (j / Q | 0) - cy) < r) B[j] = 0; } // mặt đã nhận ra thì không bao giờ bỏ
+  const rm = new Uint8Array(n); let cut = 0; for (const q of comps(B)) { if (q.length < Math.max(8, area * .002)) continue; cut += q.length; for (const j of q) rm[j] = 1; }
+  // phần còn thiếu của một vật gần như nằm trọn trong vùng người (lỗ thủng trên mũ, áo; quai túi) → bù vào. Bỏ các viền mảnh 1 điểm vì mép SAM thô hơn mép tóc
+  const core = new Uint8Array(n), fill = new Uint8Array(n); let plus = 0; for (let y = 1; y < Q - 1; y++) for (let X = 1; X < Q - 1; X++) { const j = y * Q + X; if (add[j] && !bad[j] && add[j - 1] && add[j + 1] && add[j - Q] && add[j + Q]) core[j] = 1; }
+  for (const q of comps(core)) if (q.length >= 3) for (const j of q) for (const t of [j, j - 1, j + 1, j - Q, j + Q]) if (!fill[t]) { fill[t] = 1; plus++; }
+  if (cut > area * .5) { cut = 0; rm.fill(0); } if (plus > area * .3) { plus = 0; fill.fill(0); }
+  x.pruned = { hoi: P.length, bo: cut / area, bu: plus / area }; if (!cut && !plus) return null;
+  // nới vùng bỏ ra mép (chỉ lan vào chỗ không phải người chắc chắn), rồi phóng mượt lên cỡ mặt nạ
+  for (let k = 0; k < 3; k++) { const o = rm.slice(); for (let y = 1; y < Q - 1; y++) for (let X = 1; X < Q - 1; X++) { const j = y * Q + X; if (!o[j] && !good[j] && (o[j - 1] || o[j + 1] || o[j - Q] || o[j + Q])) rm[j] = 1; } }
+  const id = g.createImageData(Q, Q); for (let j = 0; j < n; j++) id.data[j * 4 + 3] = rm[j] ? 255 : 0; g.putImageData(id, 0, 0);
+  const o = document.createElement('canvas'); o.width = matte.width; o.height = matte.height; const og = o.getContext('2d'); og.drawImage(matte, 0, 0); og.imageSmoothingQuality = 'high'; if (cut) og.drawImage(c, 0, 0, o.width, o.height);
+  if (plus) { for (let j = 0; j < n; j++) { id.data[j * 4] = id.data[j * 4 + 1] = id.data[j * 4 + 2] = 255; id.data[j * 4 + 3] = fill[j] ? 255 : 0; } g.putImageData(id, 0, 0); og.drawImage(c, 0, 0, o.width, o.height); } return o;
+}

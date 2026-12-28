@@ -2,7 +2,7 @@
 import * as E from './engine.js';
 import { loadAI, analyze } from './ai.js';
 import { loadSelect, selectAt } from './ai-select.js';
-import { samOK, samPrep, samAsk, samCrop, samMulti, samDrop, probCanvas, maskStats, autoSubject } from './sam.js';
+import { samOK, samPrep, samAsk, samCrop, samMulti, samDrop, probCanvas, maskStats, autoSubject, pruneMatte } from './sam.js';
 import * as O from './objsel.js';
 import { startI18n, setLang, LANGS, t, getLang } from './i18n.js';
 
@@ -270,13 +270,26 @@ async function runQueue() {
 }
 let aiChain = Promise.resolve();
 function analyzeImg(x) { if (x.ai) return Promise.resolve(x.ai); return x.aiP ??= aiChain = aiChain.catch(() => {}).then(() => analyzeOne(x)).finally(() => { x.aiP = null; }); }
+// Không thấy mặt (quay nghiêng, quay lưng) nhưng hai AI tách người cùng nhận ra một vùng, và có tóc → vẫn là ảnh người
+function looksPerson(ai) {
+  if (!ai.seg || !ai.matte) return false; const S = 64, rd = c => { const t = mkC(S, S), g = t.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, S, S); return g.getImageData(0, 0, S, S).data; }, a = rd(ai.seg), b = rd(ai.matte);
+  let p = 0, q = 0, m = 0, h = 0; for (let i = 0; i < a.length; i += 4) { p += a[i]; q += b[i]; m += Math.min(a[i], b[i]); h += a[i + 2]; } const n = S * S * 255; return p / n > .05 && m / Math.max(p, q, 1) > .85 && h / n > .012;
+}
+// Kiểm lại vùng người bằng AI thứ hai (xem pruneMatte): chạy ngầm 1 lần cho ảnh đang xem, và bắt buộc trước khi xuất ảnh có đổi nền
+function fixMatte(x) {
+  const ai = x.ai; if (!ai?.matte || x.layerOf || !samOK() || !(ai.faces.length || ai.who)) return Promise.resolve();
+  return ai.mfP ??= pruneMatte(x, ai.matte, ai.faces).then(m => {
+    if (!m || x.ai !== ai || !images.includes(x)) return; ai.matte = m; x.matV = (x.matV || 0) + 1; x.cache = {}; x.draft = null;
+    if (x === im()) { invalidateHi(); subjList(); req(); } if (x.params.bgmode !== 'none') stripSoon(x);
+  }).catch(e => { ai.mfP = null; console.warn('fixMatte', e.message); });
+}
 async function analyzeOne(x) {
   if (x.ai) return x.ai;
   x.aiState = 'run'; renderList(); if (x === im()) refreshAI();
   try { const ai = await analyze(x.orig); ai.faces.sort((a, b) => a[4].x - b[4].x); if (aiNative) { try { ai.matte = await matteFor(x.orig, ai.seg); } catch (e) { console.error('MODNet', e); } }
     if (x.layerOf) ai.matte = alphaMatte(x.orig); // lớp tách từ ⌘J: vùng giữ lại = phần không trong suốt
-    else if (ai.matte && samOK() && !ai.faces.length) { try { const m = await autoSubject(x, ai.matte); if (m) { ai.matte0 = ai.matte; ai.matte = m; ai.samKeep = m.samKeep; } } catch (e) { console.error('SAM', e); } }
-    if (x.objR) { ai.obj = { ...(ai.obj || {}), ...x.objR }; x.objR = null; } x.ai = ai; x.aiState = 'done'; if (samOK() && x === im()) samPrep(x).catch(() => {}); }
+    else if (ai.matte && samOK() && !ai.faces.length && !(ai.who = looksPerson(ai))) { try { const m = await autoSubject(x, ai.matte); if (m) { ai.matte0 = ai.matte; ai.matte = m; ai.samKeep = m.samKeep; } } catch (e) { console.error('SAM', e); } }
+    if (x.objR) { ai.obj = { ...(ai.obj || {}), ...x.objR }; x.objR = null; } x.ai = ai; x.aiState = 'done'; if (samOK() && x === im()) samPrep(x).then(() => fixMatte(x)).catch(() => {}); }
   catch (err) { console.error(err); x.ai = { faces: [], seg: null }; x.aiState = 'error'; toast('AI không phân tích được ảnh ' + x.name); }
   x.cache = {}; x.draft = null; renderList();
   stripSoon(x); if (x === im()) { refreshAI(); invalidateHi(); thumbsSoon(); faceChips(); subjList(); statusLine(); req(); }
@@ -390,7 +403,7 @@ function select(i) {
   layer.style.display = 'block'; $('empty').style.display = 'none';
   statusLine();
   invalidateHi(); fit(); loadParams(); renderList(); refreshAI(); histUI(); thumbsSoon(); req(); runQueue();
-  clearTimeout(samT); if (samOK() && x.ai && !x.samP) samT = setTimeout(() => { if (x === im()) samPrep(x).catch(() => {}); }, 700); // dừng lại ở ảnh này thì đọc sẵn vật thể
+  clearTimeout(samT); if (samOK() && x.ai && !x.samP) samT = setTimeout(() => { if (x === im()) samPrep(x).then(() => fixMatte(x)).catch(() => {}); }, 700); // dừng lại ở ảnh này thì đọc sẵn vật thể
   $('list').children[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 function rebuildPrev(x) { x.prev = cloneID(x.orig); for (const op of x.ops) applyOp(x.prev, op); x.cache = {}; x.draft = null; }
@@ -740,7 +753,7 @@ async function px16(x) { const p = x.raw?.path || x.src; if (!p || !window.nativ
 async function workerJob(x, full = true) {
   if (full && x.raw) await rawFull(x); // xuất ảnh / phóng to: dùng bản rửa RAW độ phân giải gốc mới nhất
   const ops = await Promise.all(x.ops.filter(op => !op.off).map(async op => { if (op.t !== 'patch') return op; const { gl, ...o } = op; return { ...o, ib: undefined, bmp: op.ib || (op.ib = await createImageBitmap(op.bmp)) }; }));
-  const ok = [!!x.ai?.seg, !!x.ai?.matte, Object.keys(x.ai?.obj || {}).join()].join();
+  const ok = [!!x.ai?.seg, !!x.ai?.matte, Object.keys(x.ai?.obj || {}).join(), x.matV || 0].join();
   if (x.ai && x.aiW?.k !== ok) {
     const obj = {}; for (const [k, c] of Object.entries(x.ai.obj || {})) obj[k] = await createImageBitmap(c);
     x.aiW = { k: ok, v: { faces: x.ai.faces, seg: x.ai.seg ? await createImageBitmap(x.ai.seg) : null, matte: x.ai.matte ? await createImageBitmap(x.ai.matte) : null, obj } };
@@ -1002,7 +1015,7 @@ async function runExport(list) {
       const src = srcOf(x), to = nat && ex.dst === 'src' && src ? '@src' : dir, stem = x.name.replace(/\.[^.]+$/, '') + suf, pp = cut ? { ...x.params, bgmode: 'transparent' } : x.params;
       const todo = []; for (const f of fmts) { const t16 = f === 'tif' && !!nat, png = !t16 && (f !== 'jpg' || pp.bgmode === 'transparent'), name = stem + (t16 ? '.tif' : png ? '.png' : '.jpg'); if (todo.some(t => t.name === name)) continue; if (nat) { const c = await nat.outCheck(to, name, src, opt()); if (c.err) throw new Error(c.err); if (ex.mode === 'skip' && c.has) continue; } todo.push({ f, t16, png, name }); }
       if (!todo.length) { skip++; return; }
-      const ai = await analyzeImg(x); if (cut && !ai?.seg && !ai?.matte) throw new Error('AI chưa tách được nền ảnh này');
+      const ai = await analyzeImg(x); if (cut && !ai?.seg && !ai?.matte) throw new Error('AI chưa tách được nền ảnh này'); if (cut || x.params.bgmode !== 'none') await fixMatte(x);
       for (const { f, t16, png, name } of todo) {
         const deep = f === 'png' || cut ? null : await px16(x), job = await workerJob(x, !deep);
         const r = await w.call({ ...job, type: 'export', p: pp, max, mime: png ? 'image/png' : 'image/jpeg', quality, px16: deep, bits: t16 ? 16 : 8 }, deep ? [deep.data] : []);
@@ -2619,7 +2632,7 @@ async function layerViaCopy() {
   const x = im(); if (!x) return; if (!x.ai || !E.personAlpha(x.prev, x.ai, x.params, x.cache)) return toast('Chưa có vùng chọn — hãy chọn chủ thể / vật thể trước khi bấm ⌘J');
   toast('Đang tách vùng chọn thành lớp mới…'); status('⌘J: đang tạo lớp…');
   try {
-    const job = await workerJob(x), r = await rw.call({ ...job, type: 'export', p: { ...x.params, bgmode: 'transparent' }, max: FULLMAX, mime: 'image/png', quality: 1 });
+    await fixMatte(x); const job = await workerJob(x), r = await rw.call({ ...job, type: 'export', p: { ...x.params, bgmode: 'transparent' }, max: FULLMAX, mime: 'image/png', quality: 1 });
     const n = images.filter(q => q.layerOf === x.name).length + 1, name = x.name.replace(/\.[^.]+$/, '') + ` - Lớp ${n}.png`;
     await importFiles([new File([r.buf], name, { type: 'image/png' })], { layerOf: x.name });
     toast(`Đã tạo “${name}” ở dải ảnh — nền trong suốt, đổi nền / chỉnh màu / xuất PNG như một lớp riêng`);
