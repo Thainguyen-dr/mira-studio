@@ -43,7 +43,7 @@ Bộ cài chưa có chứng chỉ trả phí nên Windows có thể hiện bản
 - **MediaPipe** (Google, Apache-2.0): tìm khuôn mặt (kể cả mặt nhỏ trong ảnh toàn thân), 478 điểm mốc, tách vùng da / tóc / người.
 - **LaMa** (Apache-2.0): nút *✦ AI xóa mụn cao cấp* và công cụ *AI xóa* (E) — AI vẽ lại da/nền thật thay vì làm mờ.
 - **Segment Anything 2.1** (Meta, Apache-2.0): AI nhận diện vật thể cho **mọi công cụ chọn**.
-  - *Chọn vật thể (A)*: rê chuột là thấy AI đoán vật thể dưới con trỏ (tô xanh), bấm để chọn.
+  - *Chọn vật thể (A)*: rê chuột là thấy ngay vật sẽ được chọn. Bấm = cả vật, bấm lại = bỏ, quét = mọi vật nét đi qua, khoanh vòng = vật bên trong, ⌥ = bớt, ⇧ = chỉ vật này, `[` `]` = nhỏ lại / lớn ra. Chọn xong dùng ngay: tạo sinh, tách lớp, tách nền, chỉnh màu, đảo vùng.
   - *Marquee / Lasso / Pen / cọ chọn nhanh*: vùng khoanh chỉ là gợi ý — AI tự tìm đúng mép vật thể bên trong (tắt được bằng ô "AI nhận diện vật thể trong vùng khoanh").
   - Ảnh đồ vật (không có người): AI quét cả ảnh, chọn chủ thể chính, bỏ mảnh vụn / nền sót.
 - **Generative Fill (không cần gõ lệnh)** — tô bằng cọ Gen Fill (E) hoặc chọn *✦ Generative Fill* rồi khoanh vùng; AI tự tìm vật trong vùng và vẽ lại:

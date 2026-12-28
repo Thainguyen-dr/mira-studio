@@ -15,10 +15,15 @@ export function samPrep(x) {
   return x.samP = N.samEncode(x.samKey, g.getImageData(0, 0, 1024, 1024).data).then(() => { x.samReady = true; return true; }).catch(e => { x.samP = null; throw e; });
 }
 
+// bộ nhớ tạm chỉ giữ vài ảnh gần nhất → ảnh cũ bị bỏ ra thì đọc lại rồi hỏi tiếp
+async function again(x, go) { const k = x.samKey; try { return await go(); } catch (e) { if (!/chưa được AI/.test(e.message)) throw e; if (x.samKey === k) x.samP = null; await samPrep(x); return go(); } }
+export const samMulti = x => async qs => { await samPrep(x); return again(x, () => N.samMulti(x.samKey, qs)); };
+export const samDrop = x => { if (x.samKey) N.samDrop?.(x.samKey); };
+
 // Hỏi AI: pts [[x, y, 1|0]] (0..1), box [x0, y0, x1, y1] (0..1) → { prob: Float32Array w×h (0..1), w, h, iou }
 export async function samAsk(x, pts, box, long = 1024, tight = false) {
   await samPrep(x);
-  const r = await N.samDecode(x.samKey, pts, box, tight), S = r.size, L = r.logits;
+  const r = await again(x, () => N.samDecode(x.samKey, pts, box, tight)), S = r.size, L = r.logits;
   const k = long / Math.max(x.orig.width, x.orig.height), w = Math.max(8, Math.round(x.orig.width * k)), h = Math.max(8, Math.round(x.orig.height * k));
   // phóng logits 256×256 lên cỡ ảnh (nội suy song tuyến) rồi đổi sang xác suất → viền mượt, bám mép
   const prob = new Float32Array(w * h);

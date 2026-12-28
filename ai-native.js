@@ -70,7 +70,8 @@ async function matte(rgba, w, h) {
 
 // ===== Segment Anything 2.1 (Meta, Apache-2.0): AI nhận diện vật thể =====
 // Mã hóa ảnh một lần (~2 giây), sau đó mỗi lần hỏi "vật thể ở điểm / khung này là gì" chỉ mất ~20 ms.
-const samCache = new Map(); // key → đặc trưng ảnh (giữ 3 ảnh gần nhất)
+const samCache = new Map(); // key → đặc trưng ảnh (giữ 6 ảnh dùng gần nhất)
+const samGet = k => { const e = samCache.get(k); if (e) { samCache.delete(k); samCache.set(k, e); } return e; }, samDrop = k => samCache.delete(k);
 // rgba: ảnh đã co về 1024×1024
 async function samEncode(key, rgba) {
   if (samCache.has(key)) return true;
@@ -87,7 +88,7 @@ async function samEncode(key, rgba) {
 // pts: [[x, y, nhãn]] tọa độ 0..1 (nhãn 1 = thuộc vật thể, 0 = không thuộc); box: [x0, y0, x1, y1] 0..1 hoặc null
 // → { logits: Float32Array 256×256 của mặt nạ tốt nhất, iou }
 async function samDecode(key, pts, box, tight) {
-  const e = samCache.get(key); if (!e) throw new Error('Ảnh chưa được AI nhận diện vật thể');
+  const e = samGet(key); if (!e) throw new Error('Ảnh chưa được AI nhận diện vật thể');
   const s = await session('sam21_bplus_decoder.onnx'), P = [...(pts || [])].map(p => [p[0] * 1024, p[1] * 1024, p[2]]);
   if (box) { P.push([box[0] * 1024, box[1] * 1024, 2], [box[2] * 1024, box[3] * 1024, 3]); }
   else P.push([0, 0, -1]); // điểm đệm khi không có khung
@@ -106,4 +107,18 @@ async function samDecode(key, pts, box, tight) {
   return { logits: r.masks.data.slice(best * HW, (best + 1) * HW), size: r.masks.dims[2], iou: iou[best] };
 }
 
-module.exports = { available: !!ort, inpaint, matte, warm, samEncode, samDecode };
+// Hỏi nhiều câu một lượt: qs = [{ pts, box }] → mỗi câu 3 mặt nạ AI đoán được (mảnh nhỏ → cả vật), logits 256×256 nén thành Int8 (×12)
+async function samMulti(key, qs) {
+  const e = samGet(key); if (!e) throw new Error('Ảnh chưa được AI nhận diện vật thể');
+  const s = await session('sam21_bplus_decoder.onnx'), out = new Int8Array(qs.length * 3 * 65536), iou = new Float32Array(qs.length * 3); let next = 0;
+  const one = async () => { while (next < qs.length) { const q = next++, P = (qs[q].pts || []).map(p => [p[0] * 1024, p[1] * 1024, p[2]]), box = qs[q].box;
+    if (box) P.push([box[0] * 1024, box[1] * 1024, 2], [box[2] * 1024, box[3] * 1024, 3]); else P.push([0, 0, -1]);
+    const n = P.length, c = new Float32Array(n * 2), l = new Float32Array(n); P.forEach((p, i) => { c[i * 2] = p[0]; c[i * 2 + 1] = p[1]; l[i] = p[2]; });
+    const r = await s.run({ image_embed: e.image_embed, high_res_feats_0: e.high_res_feats_0, high_res_feats_1: e.high_res_feats_1, point_coords: new ort.Tensor('float32', c, [1, n, 2]), point_labels: new ort.Tensor('float32', l, [1, n]),
+      mask_input: new ort.Tensor('float32', new Float32Array(65536), [1, 1, 256, 256]), has_mask_input: new ort.Tensor('float32', new Float32Array(1), [1]) });
+    const M = r.masks.data, o = q * 3 * 65536, k = Math.min(3, r.masks.dims[1]); for (let i = 0; i < k * 65536; i++) { const v = M[i] * 12; out[o + i] = v > 127 ? 127 : v < -127 ? -127 : v; } for (let i = 0; i < k; i++) iou[q * 3 + i] = r.iou_predictions.data[i]; } };
+  await Promise.all(Array.from({ length: Math.min(4, qs.length) }, one));
+  return { masks: out, iou };
+}
+
+module.exports = { available: !!ort, inpaint, matte, warm, samEncode, samDecode, samMulti, samDrop };
