@@ -123,6 +123,7 @@
     <span class="sp"></span>
     <label class="chk"><input type="checkbox" id="all"> Chọn tất cả</label>
     <span class="vsep"></span>
+    <button id="bundo" class="sm" hidden></button>
     <button id="copy" class="sm" disabled title="Sao chép thông số của ảnh đang xem">Sao chép thông số</button>
     <button id="paste" class="sm" disabled title="Dán thông số đã sao chép vào ảnh đã chọn">Dán</button>
     <button id="sync" class="sm" disabled title="Chép toàn bộ thông số của ảnh đang xem sang các ảnh đã tick">Đồng bộ thông số</button>
@@ -135,16 +136,21 @@
 
 <dialog id="exp">
   <h3>Xuất ảnh</h3>
-  <div class="field"><span>Ảnh</span><div class="seg" id="e-which"><button data-v="cur" class="on">Ảnh đang xem</button><button data-v="sel">Ảnh đã chọn (<b id="e-n">0</b>)</button><button data-v="all">Tất cả</button></div></div>
-  <div class="field"><span>Định dạng</span><div class="seg" id="e-fmt"><button data-v="jpg" class="on">JPG</button><button data-v="png">PNG</button><button data-v="tif" title="TIFF 16-bit — giữ trọn độ sâu màu để chỉnh tiếp trong Photoshop, Capture One">TIFF 16-bit</button><button data-v="pngcut" title="PNG nền trong suốt — tách nền bằng AI, viền tóc trong suốt từng điểm ảnh">PNG tách nền</button></div></div>
-  <div class="field" id="e-qrow"><span>Chất lượng <output id="o-eq">92</output></span><input type="range" id="eq" min="60" max="100" value="92"></div>
-  <div class="field"><span>Kích thước</span><div class="seg" id="e-size"><button data-v="0" class="on">Gốc</button><button data-v="4096">4096px</button><button data-v="2048">2048px</button><button data-v="1080">1080px</button></div></div>
-  <div class="field"><span>Đuôi tên tệp</span><div class="inline" style="margin:0"><input id="e-suffix" value="-mira" spellcheck="false"></div></div>
-  <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="e-same"> Lưu luôn vào thư mục lần trước: <b id="e-dir">chưa có</b></label>
+  <div class="exb">
+  <div class="field"><span>Ảnh cần xuất</span><div class="seg" id="e-which"><button data-v="cur" class="on">Ảnh đang xem</button><button data-v="sel">Ảnh đã tick (<b id="e-n">0</b>)</button><button data-v="all">Tất cả (<b id="e-na">0</b>)</button></div></div>
+  <div class="field"><span>Định dạng</span><div class="seg" id="e-fmt"><button data-v="jpg" class="on">JPEG</button><button data-v="png">PNG</button><button data-v="both" title="Mỗi ảnh xuất ra 2 tệp: một JPEG, một PNG">JPEG + PNG</button><button data-v="tif" title="TIFF 16-bit — giữ trọn độ sâu màu để chỉnh tiếp trong Photoshop, Capture One">TIFF 16-bit</button><button data-v="pngcut" title="PNG nền trong suốt — tách nền bằng AI, viền tóc trong suốt từng điểm ảnh">PNG tách nền</button></div></div>
+  <div class="field" id="e-qrow"><span>Chất lượng JPEG <output id="o-eq">92</output></span><input type="range" id="eq" min="60" max="100" value="92"></div>
+  <div class="field"><span>Cạnh dài</span><div class="exl"><div class="seg" id="e-size"><button data-v="0" class="on">Gốc</button><button data-v="4096">4096px</button><button data-v="2048">2048px</button><button data-v="1080">1080px</button><button data-v="x">Khác</button></div><input id="e-px" type="number" min="200" max="12000" step="10" placeholder="px" hidden></div></div>
+  <div class="field" id="e-where"><span>Thư mục lưu</span><div class="seg" id="e-dst"><button data-v="pick" class="on">Thư mục tự chọn</button><button data-v="src">Cạnh ảnh gốc</button></div>
+    <div class="exd" id="e-dirrow"><span id="e-dir" title=""></span><button id="e-pick" class="sm">Chọn thư mục…</button></div>
+    <div class="exd"><label for="e-sub">Thư mục con</label><input id="e-sub" placeholder="Không bắt buộc, ví dụ: Giao khách" spellcheck="false" maxlength="80"></div></div>
+  <div class="field exg"><div><span>Đuôi tên tệp</span><input id="e-suffix" value="-mira" spellcheck="false" maxlength="60"></div><div><span>Nếu trùng tên</span><select id="e-mode"><option value="num">Thêm số phía sau</option><option value="over">Ghi đè bản cũ</option><option value="skip">Bỏ qua ảnh đó</option></select></div></div>
   <p class="note" id="e-note"></p>
+  </div>
   <div class="prog" id="e-prog" hidden><div id="e-bar"></div></div>
-  <p class="note" id="e-msg"></p>
-  <div class="acts"><button id="e-cancel">Đóng</button><button id="e-open" hidden>Mở thư mục</button><button id="e-go" class="primary">Chọn thư mục và xuất</button></div>
+  <p class="note" id="e-msg" role="status"></p>
+  <ul class="exf" id="e-fail" hidden></ul>
+  <div class="acts"><button id="e-cancel">Đóng</button><button id="e-open" hidden>Mở thư mục</button><button id="e-retry" hidden></button><button id="e-go" class="primary">Xuất ảnh</button></div>
 </dialog>
 <dialog id="keys"></dialog>
 <dialog id="about" class="about">

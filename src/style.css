@@ -356,3 +356,12 @@ body.lpoff #lptog{display:flex}body.lpoff .lphead,body.lpoff #p-layers{display:n
 #lpanel .lbtns.l3{grid-template-columns:1fr 1fr}#lpanel .lbtns.l3 button{font-size:11.5px}
 
 #p-bg .chk{white-space:normal;align-items:flex-start;max-width:100%}#p-bg .srow{align-items:center}
+
+/* Xuất ảnh hàng loạt */
+#exp{width:min(560px,94vw);max-height:94vh;flex-direction:column}#exp[open]{display:flex}#exp .exb{overflow-y:auto;min-height:0;margin:0 -8px;padding:0 8px}#exp.run .exb{opacity:.45;pointer-events:none}
+#exp .seg button{white-space:nowrap}.exl{display:flex;gap:6px}.exl .seg{flex:1}.exl input{width:84px}
+#exp input:not([type=range]),#exp select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:0 10px;height:30px;font:inherit;min-width:0}
+.exd{display:flex;align-items:center;gap:8px;margin-top:8px}.exd>span,.exd>input{flex:1;min-width:0}.exd>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}.exd label{color:var(--ink2);white-space:nowrap}
+.exg{display:grid;grid-template-columns:1fr 1fr;gap:12px}.exg span{display:block;margin-bottom:6px;color:var(--ink2)}.exg input,.exg select{width:100%;box-sizing:border-box}
+.exf{list-style:none;margin:0 0 10px;padding:8px 10px;max-height:110px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);color:var(--ink2);font-size:12px}.exf[hidden]{display:none}
+.scopehint[hidden]{display:none}

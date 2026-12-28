@@ -34,10 +34,11 @@ Bộ cài chưa có chứng chỉ trả phí nên Windows có thể hiện bản
   - *Lớp:* lớp chỉnh màu từ vùng chọn / cho nền / **cọ vẽ mask (K)** / **gradient thẳng & tròn (G)** / cả ảnh · **giới hạn theo độ sáng (Luma Range)** và **theo màu** · hiện mask lớp · độ mờ lớp. Chọn lớp rồi chỉnh ở các thẻ Ánh sáng / Màu / Chi tiết.
   - *Chân dung:* Tự động làm đẹp · Xóa mụn AI · Mịn da · Nếp nhăn · Quầng thâm · Đều màu da · Trắng da · Chỉnh dáng mặt · Trang điểm (6 bộ dựng sẵn, môi, mắt, má & tạo khối).
   - *Tách nền:* chọn chủ thể / vật thể bằng AI, tinh chỉnh viền, làm mờ / màu đơn / ảnh nền / xóa nền (PNG).
-  - *LUT:* 13 phong cách tự pha + nhập LUT .cube · áp cho ảnh đang xem / ảnh đã tick / tất cả ảnh.
+  - *LUT:* 13 phong cách tự pha + nhập LUT .cube · áp cho ảnh đang xem / ảnh đã tick / tất cả ảnh (thẻ Style và nút Tự động làm đẹp cũng vậy); nút **↶ Lùi cả loạt** trên dải ảnh hoàn tác một lần cho mọi ảnh.
   - *Style:* preset dựng sẵn, lưu preset · **Style** chỉ chứa các nhóm thông số anh chọn, áp cho một hoặc nhiều ảnh.
   - *Lịch sử:* quay lại bất kỳ bước nào.
-- **Dưới:** dải ảnh · **chấm sao 1–5 và nhãn màu (phím 1–9)**, lọc ảnh theo sao / nhãn · **So sánh ảnh** (phím C, xem 2–6 ảnh cạnh nhau) · Sao chép / Dán / Đồng bộ **có chọn nhóm thông số** (RAW, ánh sáng, cân bằng trắng, màu, chi tiết, LUT, chân dung, lớp gradient, phông nền).
+- **Dưới:** dải ảnh hiện luôn màu sau chỉnh · tick nhiều ảnh bằng ⇧ bấm (cả dãy) hoặc ⌘ bấm (từng ảnh) · **chấm sao 1–5 và nhãn màu (phím 1–9)**, lọc ảnh theo sao / nhãn · **So sánh ảnh** (phím C, xem 2–6 ảnh cạnh nhau) · Sao chép / Dán / Đồng bộ **có chọn nhóm thông số** (RAW, ánh sáng, cân bằng trắng, màu, chi tiết, LUT, chân dung, lớp gradient, phông nền).
+- **Xuất ảnh (⌘E):** ảnh đang xem / đã tick / tất cả · JPEG, PNG, **JPEG + PNG cùng lúc**, TIFF 16-bit, PNG tách nền · cỡ gốc hoặc tự nhập cạnh dài · lưu vào thư mục bất kỳ hoặc cạnh ảnh gốc, có thư mục con, đuôi tên tùy ý · ảnh trùng tên thì đánh số / bỏ qua / ghi đè (**không bao giờ ghi đè ảnh gốc**) · ảnh lỗi không làm dừng cả loạt, có nút làm lại riêng các ảnh đó.
 
 ## AI chạy trên máy
 - **MediaPipe** (Google, Apache-2.0): tìm khuôn mặt (kể cả mặt nhỏ trong ảnh toàn thân), 478 điểm mốc, tách vùng da / tóc / người.

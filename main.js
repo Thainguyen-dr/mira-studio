@@ -1,5 +1,5 @@
 // Mira Studio — tiến trình chính của Electron
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { pathToFileURL } = require('url');
@@ -77,7 +77,7 @@ async function readImage(p) {
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1560, height: 960, minWidth: 1180, minHeight: 720,
+    width: 1560, height: 960, minWidth: 1180, minHeight: 720, show: !process.env.BS_HIDE, // chạy thử ngầm: không hiện cửa sổ
     backgroundColor: '#0e0e11', title: 'Mira Studio',
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 } } : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#b9b9c4', height: 44 }, autoHideMenuBar: true }),
     webPreferences: { preload: path.join(ROOT, 'preload.js'), additionalArguments: SIM ? ['--mira-sim-win'] : [], contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !!process.env.BS_THROTTLE /* tắt hãm tốc độ khi cửa sổ bị che / thu nhỏ: đang tạo sinh mà mở app khác vẫn chạy nhanh */ }
@@ -320,6 +320,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
 }
 
+if (process.env.BS_HIDE) app.dock?.hide();
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const u = new URL(req.url);
@@ -338,17 +339,37 @@ app.whenReady().then(() => {
 
   // Ghi một ảnh vào thư mục đã chọn, không ghi đè: tự thêm số nếu trùng tên
   const okSrc = src => typeof src === 'string' && path.isAbsolute(src) && IMG_EXT.includes(path.extname(src).slice(1).toLowerCase());
-  const saveTo = async (dir, name, src, write) => {
-    const safe = path.basename(name).replace(/[\\/:*?"<>|]/g, '_');
-    const ext = path.extname(safe), stem = safe.slice(0, safe.length - ext.length);
-    let target = path.join(dir, safe), n = 1;
-    while (true) { try { await fs.access(target); target = path.join(dir, `${stem}-${n++}${ext}`); } catch { break; } }
-    await write(target);
-    if (okSrc(src)) await RAW.copyMeta(src, target); // giữ máy ảnh, ống kính, ngày chụp
-    return target;
+  // opt: { sub: thư mục con, mode: 'num' | 'over' | 'skip', keep: đường dẫn các ảnh gốc đang mở, made: tệp vừa xuất trong loạt này }
+  const fold = p => path.normalize(p).normalize('NFC').toLowerCase(), busyOut = new Set();
+  const has = p => fs.access(p).then(() => true, () => false);
+  const badName = s => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 120);
+  const outDir = async (dir, src, opt = {}) => {
+    const base = dir === '@src' ? (okSrc(src) ? path.dirname(src) : null) : dir;
+    if (typeof base !== 'string' || !path.isAbsolute(base)) throw new Error('NODIR');
+    if (!await has(base)) throw new Error('NODIR'); // ổ rời đã rút: báo ngay, không tự tạo thư mục ma
+    const sub = badName(String(opt.sub || '').trim()); if (!sub || sub === '..') return base;
+    const d = path.join(base, sub); await fs.mkdir(d, { recursive: true }); return d;
   };
-  ipcMain.handle('write-file', (_e, dir, name, buf, src) => saveTo(dir, name, src, t => fs.writeFile(t, Buffer.from(buf))));
-  ipcMain.handle('write-image16', (_e, dir, name, buf, { w, h, ch, fmt }, src) => saveTo(dir, name, null, t => RAW.encode16(t, buf, w, h, ch, fmt === 'png' ? 'png' : 'tif', okSrc(src) ? src : null)));
+  // tệp này có phải ảnh gốc đang mở không (cả khi khác hoa thường hoặc qua lối tắt)
+  const isOrig = async (t, keep = []) => { const b = fold(path.basename(t)); for (const k of keep) { if (fold(path.basename(k)) !== b) continue; if (fold(k) === fold(t)) return true; try { const [a, c] = await Promise.all([fs.stat(k), fs.stat(t)]); if (a.ino === c.ino && a.dev === c.dev) return true; } catch {} } return false; };
+  const outErr = e => { const c = e?.code || e?.message; return new Error(c === 'ENOSPC' ? 'STOP:Ổ đĩa đã đầy' : c === 'NODIR' || c === 'ENOENT' ? 'STOP:Không thấy thư mục lưu (ổ rời đã rút?)' : c === 'EACCES' || c === 'EPERM' || c === 'EROFS' ? 'STOP:Không được phép ghi vào thư mục này, anh chọn thư mục khác nhé' : e.message); };
+  const saveTo = async (dir, name, src, write, opt = {}, meta = src) => {
+    let hold = null, tmp = null;
+    try {
+      const d = await outDir(dir, src, opt), safe = path.basename(badName(name)), ext = path.extname(safe), stem = safe.slice(0, safe.length - ext.length), made = new Set((opt.made || []).map(fold));
+      let target = path.join(d, safe), n = 1;
+      while (busyOut.has(fold(target)) || await has(target) && !(opt.mode === 'over' && !made.has(fold(target)) && !await isOrig(target, opt.keep))) target = path.join(d, `${stem}-${n++}${ext}`);
+      busyOut.add(hold = fold(target)); tmp = path.join(d, `.${stem}.${process.pid}-${Date.now().toString(36)}.dang-ghi${ext}`); // ghi ra tệp tạm rồi mới đổi tên: mất điện / tắt app giữa chừng không để lại ảnh hỏng
+      await write(tmp); if (okSrc(meta)) await RAW.copyMeta(meta, tmp); // giữ máy ảnh, ống kính, ngày chụp
+      await fs.rename(tmp, target); tmp = null; return target;
+    } catch (e) { throw outErr(e); }
+    finally { if (hold) busyOut.delete(hold); if (tmp) fs.unlink(tmp).catch(() => {}); }
+  };
+  ipcMain.handle('write-file', (_e, dir, name, buf, src, opt) => saveTo(dir, name, src, t => fs.writeFile(t, Buffer.from(buf)), opt));
+  ipcMain.handle('write-image16', (_e, dir, name, buf, { w, h, ch, fmt }, src, opt) => saveTo(dir, name, src, t => RAW.encode16(t, buf, w, h, ch, fmt === 'png' ? 'png' : 'tif', okSrc(src) ? src : null), opt, null));
+  // trước khi xử lý từng ảnh: thư mục còn đó không, ảnh này đã có sẵn (chế độ bỏ qua) chưa
+  ipcMain.handle('out-check', async (_e, dir, name, src, opt = {}) => { try { const t = path.join(await outDir(dir, src, opt), path.basename(badName(name))); return { has: await has(t) && !(opt.made || []).map(fold).includes(fold(t)) }; } catch (e) { return { err: outErr(e).message }; } });
+  let awake = null; ipcMain.handle('out-busy', (e, v) => { const w = BrowserWindow.fromWebContents(e.sender); w?.setProgressBar(v == null ? -1 : v); if (v != null && awake == null) awake = powerSaveBlocker.start('prevent-app-suspension'); if (v == null && awake != null) { powerSaveBlocker.stop(awake); awake = null; } });
   // điểm ảnh 16-bit của ảnh đã mở (RAW, TIFF, PNG, HEIC) — chỉ dùng lúc xuất
   ipcMain.handle('px16', (_e, p, params) => rawOK.has(p) ? RAW.deep(p, params || {}, true) : srcOK.has(p) ? RAW.deep(p, null, false) : null);
 
