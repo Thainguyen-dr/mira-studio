@@ -51,6 +51,7 @@ jobs:
       - name: Đóng gói
         run: |
           npm run pack:win
+          npx --yes @electron/asar list "dist/Mira Studio-win32-x64/resources/app.asar" | grep -cE "onnxruntime-node.dist|models"
           cp vc/*.dll "dist/Mira Studio-win32-x64/"
           npx --yes electron-builder@26 --win nsis --x64 --prepackaged "dist/Mira Studio-win32-x64" --config scripts/win-installer.yml --publish never
           ls -la dist

@@ -109,7 +109,7 @@ static void shrink(Raw& r, int m) { // thu nhỏ bằng trung bình vùng
 static std::shared_ptr<Raw> load(const string& path, int maxSide, bool exact = true) {
   string key = path + "|" + std::to_string(maxSide); for (auto it = cache.begin(); it != cache.end(); ++it) if (it->first == key) { cache.splice(cache.begin(), cache, it); return cache.front().second; }
   if (GetFileAttributesW(wide(path).c_str()) == INVALID_FILE_ATTRIBUTES) throw std::runtime_error("missing");
-  auto L = std::make_unique<LibRaw>(); auto& P = L->imgdata.params; P.output_bps = 16; P.gamm[0] = P.gamm[1] = 1; P.no_auto_bright = 1; P.use_camera_wb = 1; P.output_color = 1; P.highlight = 2; P.user_qual = 3; P.use_camera_matrix = 1;
+  auto L = std::make_unique<LibRaw>(); auto& P = L->imgdata.params; P.output_bps = 16; P.gamm[0] = P.gamm[1] = 1; P.no_auto_bright = 1; P.use_camera_wb = 1; P.output_color = 1; P.highlight = 2; P.user_qual = 3; P.use_camera_matrix = 1; P.adjust_maximum_thr = .95f;
   if (L->open_file(wide(path).c_str()) != LIBRAW_SUCCESS) throw std::runtime_error("unsupported");
   int fw = L->imgdata.sizes.iwidth, fh = L->imgdata.sizes.iheight; if (L->imgdata.sizes.flip & 4) std::swap(fw, fh); P.half_size = maxSide > 0 && max(fw, fh) / 2 >= maxSide;
   if (L->unpack() != LIBRAW_SUCCESS) throw std::runtime_error("decode"); if (L->dcraw_process() != LIBRAW_SUCCESS) throw std::runtime_error("decode");
@@ -120,7 +120,8 @@ static std::shared_ptr<Raw> load(const string& path, int maxSide, bool exact = t
   const USHORT* s = (const USHORT*)im->data; int nc = im->colors; R->px.resize((size_t)R->w * R->h * 3); par(R->h, [&](int a, int b) { for (size_t i = (size_t)a * R->w; i < (size_t)b * R->w; i++) for (int c = 0; c < 3; c++) R->px[i*3+c] = s[i*nc + (nc < 3 ? 0 : c)] / 65535.f * k; });
   LibRaw::dcraw_clear_mem(im); shrink(*R, maxSide);
   // ma trận máy ảnh để đổi nhiệt độ màu sau khi rửa
-  for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { R->cam[i][j] = C.rgb_cam[i][j]; R->xc[i][j] = C.cam_xyz[i][j]; } double cm[3] = { C.cam_mul[0], C.cam_mul[1], C.cam_mul[2] }; if (!(cm[0] > 0 && cm[1] > 0 && cm[2] > 0)) for (int c = 0; c < 3; c++) cm[c] = C.pre_mul[c];
+  for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { R->cam[i][j] = C.rgb_cam[i][j]; R->xc[i][j] = C.cam_xyz[i][j]; } double sum = 0; for (auto& r : R->xc) for (double v : r) sum += std::fabs(v); if (sum < 1e-6) { int q = 0; for (int i = 0; i < 2; i++) { double t = 0; for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) t += std::fabs(C.dng_color[i].colormatrix[a][b]); if (t > 1e-6) q = i; } for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) R->xc[i][j] = C.dng_color[q].colormatrix[i][j]; } // tệp DNG: ma trận nằm trong tệp
+  double cm[3] = { C.cam_mul[0], C.cam_mul[1], C.cam_mul[2] }; if (!(cm[0] > 0 && cm[1] > 0 && cm[2] > 0)) for (int c = 0; c < 3; c++) cm[c] = C.pre_mul[c];
   M3 xi; if (cm[0] > 0 && cm[1] > 0 && cm[2] > 0 && L->imgdata.idata.colors == 3 && inv(R->xc, xi) && inv(R->cam, R->camI)) { double X[3] = { 0, 0, 0 }; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) X[i] += xi[i][j] / cm[j]; if (X[1] > 0 && X[0] > 0 && X[2] > 0) { for (int i = 2; i >= 0; i--) X[i] /= X[1]; fromXYZ(X, R->temp, R->tint); for (int c = 0; c < 3; c++) R->mul[c] = cm[c] / cm[1]; R->wb = true; } }
   cache.emplace_front(key, R); int big = 0; for (auto it = cache.begin(); it != cache.end();) { bool b = it->second->px.size() > 24000000u; big += b; it = (b && big > 1) || std::distance(cache.begin(), it) > 5 ? cache.erase(it) : std::next(it); } return R;
 }
