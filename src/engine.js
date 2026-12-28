@@ -55,7 +55,13 @@ const fullView = (w, h) => ({ W: w, H: h, ox: 0, oy: 0 });
 const ref = V => Math.min(V.W, V.H);
 
 // ---------- Làm mờ hộp 2 lượt (xấp xỉ Gauss) ----------
-function boxH(s,d,w,h,r){const k=1/(r+r+1),m=w-1;for(let y=0;y<h;y++){const o=y*w*4;for(let c=0;c<3;c++){let a=s[o+c]*(r+1);for(let x=0;x<r;x++)a+=s[o+Math.min(x,m)*4+c];for(let x=0;x<w;x++){a+=s[o+Math.min(x+r,m)*4+c]-s[o+Math.max(x-r-1,0)*4+c];d[o+x*4+c]=a*k}}}}
+function boxH(s, d, w, h, r) { // chia ba đoạn (mép trái, giữa, mép phải) để đoạn giữa khỏi phải kiểm mép ở từng điểm
+  const k = 1 / (r + r + 1), m = w - 1, q = r * 4, A = Math.min(w, r + 1), Z = Math.max(A, w - r);
+  for (let y = 0; y < h; y++) { const o = y * w * 4; let a = s[o] * (r + 1), b = s[o + 1] * (r + 1), c = s[o + 2] * (r + 1); for (let x = 0; x < r; x++) { const i = o + Math.min(x, m) * 4; a += s[i]; b += s[i + 1]; c += s[i + 2]; }
+    const step = (x, p, n) => { a += s[p] - s[n]; b += s[p + 1] - s[n + 1]; c += s[p + 2] - s[n + 2]; const i = o + x * 4; d[i] = a * k; d[i + 1] = b * k; d[i + 2] = c * k; };
+    for (let x = 0; x < A; x++) step(x, o + Math.min(x + r, m) * 4, o);
+    for (let i = o + A * 4, e = o + Z * 4; i < e; i += 4) { const p = i + q, n = p - q - q - 4; a += s[p] - s[n]; b += s[p + 1] - s[n + 1]; c += s[p + 2] - s[n + 2]; d[i] = a * k; d[i + 1] = b * k; d[i + 2] = c * k; }
+    for (let x = Z; x < w; x++) step(x, o + m * 4, o + Math.max(x - r - 1, 0) * 4); } }
 function boxV(s, d, w, h, r) { // đi theo HÀNG (giữ tổng của từng cột) → nhanh gấp nhiều lần so với đi dọc từng cột, kết quả y hệt
   const k = 1 / (r + r + 1), m = h - 1, st = w * 4, A = new Float64Array(st);
   for (let i = 0; i < st; i++) A[i] = s[i] * (r + 1);
@@ -71,7 +77,8 @@ export const getDeep = (g, w, h) => { const d = g.getImageData(0, 0, w, h, F16).
 export function blur(s,w,h,r){const a=likeArr(s,s.length),b=likeArr(s,s.length);boxH(s,a,w,h,r);boxV(a,b,w,h,r);boxH(b,a,w,h,r);boxV(a,b,w,h,r);return b}
 function blur1(m, w, h, r) { // làm mờ một kênh Float32
   const t = new Float32Array(m.length), o = new Float32Array(m.length), k = 1 / (2 * r + 1);
-  for (let y = 0; y < h; y++) { let a = 0; const b = y * w; for (let x = -r; x <= r; x++) a += m[b + clamp(x, 0, w - 1)]; for (let x = 0; x < w; x++) { t[b + x] = a * k; a += m[b + Math.min(x + r + 1, w - 1)] - m[b + Math.max(x - r, 0)]; } }
+  const A0 = Math.min(w, r), Z0 = Math.max(A0, w - r - 1);
+  for (let y = 0; y < h; y++) { let a = 0; const b = y * w; for (let x = -r; x <= r; x++) a += m[b + clamp(x, 0, w - 1)]; for (let x = 0; x < A0; x++) { t[b + x] = a * k; a += m[b + Math.min(x + r + 1, w - 1)] - m[b]; } for (let i = b + A0, e = b + Z0; i < e; i++) { t[i] = a * k; a += m[i + r + 1] - m[i - r]; } for (let x = Z0; x < w; x++) { t[b + x] = a * k; a += m[b + Math.min(x + r + 1, w - 1)] - m[b + Math.max(x - r, 0)]; } }
   const A = new Float64Array(w); for (let y = -r; y <= r; y++) { const q = clamp(y, 0, h - 1) * w; for (let x = 0; x < w; x++) A[x] += t[q + x]; }
   for (let y = 0; y < h; y++) { const p = Math.min(y + r + 1, h - 1) * w, q = Math.max(y - r, 0) * w, b = y * w; for (let x = 0; x < w; x++) { o[b + x] = A[x] * k; A[x] += t[p + x] - t[q + x]; } }
   return o;
@@ -346,26 +353,42 @@ function skinLike(C, w, h, G, M, hair) {
 // rồi lấp bằng màu da của vùng xung quanh đã được làm sạch.
 // Mỗi nốt là MỘT đốm riêng có độ nổi riêng: thanh trượt quyết định xóa nốt nào, đã xóa thì xóa sạch hẳn (không để lại bóng mờ).
 //   cov = độ phủ của đốm (0..1) · con = độ nổi của đốm · nốt ruồi (tối đậm) mang dấu âm để có thể giữ lại
+// Các khung chữ nhật rời nhau bao hết chỗ a > t, nới thêm pad; khung nào chạm nhau thì gộp
+function areas(As, t, w, h, F, pad, q) {
+  const Al = Array.isArray(As) ? As : [As];
+  const c = Math.max(8, Math.round(F * .5)), W = Math.ceil(w / c), H = Math.ceil(h / c), m = new Uint8Array(W * H), box = [];
+  for (let y = 0; y < h; y++) { const r = (y / c | 0) * W, o = y * w; for (let X = 0; X < W; X++) { if (m[r + X]) continue; const e = Math.min(w, (X + 1) * c); for (const a of Al) for (let x = X * c; x < e; x++) if (a[o + x] > t) { m[r + X] = 1; break; } } }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y * W + x]) box.push([Math.max(0, x * c - pad), Math.max(0, y * c - pad), Math.min(w, (x + 1) * c + pad), Math.min(h, (y + 1) * c + pad)]);
+  for (let ch = true; ch;) { ch = false; for (let i = 0; i < box.length; i++) for (let k = i + 1; k < box.length; k++) { const A = box[i], B = box[k]; if (A[0] < B[2] && B[0] < A[2] && A[1] < B[3] && B[1] < A[3]) { box[i] = [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])]; box.splice(k, 1); k = i; ch = true; } } }
+  const L = box.map(([x0, y0, x1, y1]) => { x0 -= x0 % q; y0 -= y0 % q; return { x0, y0, w: x1 - x0, h: y1 - y0 }; }); return L.reduce((s, o) => s + o.w * o.h, 0) > w * h * .85 ? [{ x0: 0, y0: 0, w, h }] : L;
+}
+// Làm mờ chỉ trong các khung L (nới 2r nên kết quả trong khung y hệt làm mờ cả ảnh); from = giá trị cho chỗ ngoài khung
+function blurIn(s, w, h, r, L, from) {
+  if (!L || (L.length === 1 && L[0].w === w && L[0].h === h)) return blur(s, w, h, r); const D = from ? from.slice() : likeArr(s, s.length), e = 2 * r + 2;
+  for (const b of L) { const x0 = Math.max(0, b.x0 - e), y0 = Math.max(0, b.y0 - e), t = { x0, y0, w: Math.min(w, b.x0 + b.w + e) - x0, h: Math.min(h, b.y0 + b.h + e) - y0 }, T = blur(cutTile(s, w, t), t.w, t.h, r); for (let y = 0; y < b.h; y++) { const o = ((b.y0 - y0 + y) * t.w + b.x0 - x0) * 4; D.set(T.subarray(o, o + b.w * 4), ((b.y0 + y) * w + b.x0) * 4); } }
+  return D;
+}
 function blemishData(src, C, w, h, F, M) {
   const n = w * h, cov = new Float32Array(n), con = new Float32Array(n), K = new Float32Array(n), SS = M.segSkin;
   if (M.face && !M.faceIn) M.faceIn = faceInner(M.face, M.oval, w, h, F);
   // mặt nào AI tách da bị hụt (mặt nhỏ, ngược sáng, tranh vẽ) thì tin vào khung khuôn mặt, không để sót cả mặt
   const sum = new Float64Array(256), cnt = new Float64Array(256), FI = M.faceI; if (SS && FI) for (let j = 0; j < n; j++) if (FI[j] && M.face[j] > .8) { sum[FI[j]] += SS[j]; cnt[FI[j]]++; }
   for (let j = 0; j < n; j++) K[j] = M.oval && M.oval[j] > .02 ? M.faceIn[j] * (SS && !(FI && FI[j] && sum[FI[j]] < cnt[FI[j]] * .6) ? clamp(SS[j] * 1.6, 0, 1) : 1) : M.skin[j];
-  findSpots(src.data, w, h, F, K, M.naso, cov, con, M.oval);
+  const cutO = (a, o) => { const t = new Float32Array(o.w * o.h); for (let y = 0; y < o.h; y++) t.set(a.subarray((o.y0 + y) * w + o.x0, (o.y0 + y) * w + o.x0 + o.w), y * o.w); return t; };
+  // chỉ quét quanh chỗ có da (ảnh lớn mà người nhỏ thì nhanh gấp nhiều lần); ô bắt đầu đúng bội số q để lưới thu nhỏ trùng với khi quét cả ảnh
+  for (const o of areas(K, .3, w, h, F, Math.round(F * .3) + 8, Math.max(1, Math.floor(F / 340)))) { if (o.w === w && o.h === h) { findSpots(src.data, w, h, F, K, M.naso, cov, con, M.oval); break; }
+    const c = new Float32Array(o.w * o.h), e = new Float32Array(o.w * o.h); findSpots(cutTile(src.data, w, o), o.w, o.h, F, cutO(K, o), M.naso && cutO(M.naso, o), c, e, M.oval && cutO(M.oval, o));
+    for (let y = 0; y < o.h; y++) { cov.set(c.subarray(y * o.w, (y + 1) * o.w), (o.y0 + y) * w + o.x0); con.set(e.subarray(y * o.w, (y + 1) * o.w), (o.y0 + y) * w + o.x0); } }
   for (const o of C.odd || []) {
     const cut = a => { const t = new Float32Array(o.w * o.h); for (let y = 0; y < o.h; y++) t.set(a.subarray((o.y0 + y) * w + o.x0, (o.y0 + y) * w + o.x0 + o.w), y * o.w); return t; }, c2 = new Float32Array(o.w * o.h), n2 = new Float32Array(o.w * o.h);
     findSpots(cutTile(src.data, w, o), o.w, o.h, o.F, cut(K), M.naso && cut(M.naso), c2, n2, M.oval && cut(M.oval));
     for (let y = 0, k = 0; y < o.h; y++) for (let x = 0; x < o.w; x++, k++) if (oddW(o, x, y) > .5) { const j = (o.y0 + y) * w + o.x0 + x; cov[j] = c2[k]; con[j] = n2[k]; }
   }
-  // chỉ tính trong khung bao các nốt (ảnh lớn mà mặt nhỏ thì nhanh hơn nhiều)
-  let bx0 = w, by0 = h, bx1 = 0, by1 = 0; for (let y = 0, j = 0; y < h; y++) for (let x = 0; x < w; x++, j++) if (cov[j] > 0) { if (x < bx0) bx0 = x; if (x >= bx1) bx1 = x + 1; if (y < by0) by0 = y; by1 = y + 1; }
-  if (bx1 <= bx0) return { cov, con, heal: src.data };
-  const pd = Math.round(F * .12) + 8, bo = { x0: Math.max(0, bx0 - pd), y0: Math.max(0, by0 - pd) }; bo.w = Math.min(w, bx1 + pd) - bo.x0; bo.h = Math.min(h, by1 + pd) - bo.y0;
-  const cutO = (a, o) => { const t = new Float32Array(o.w * o.h); for (let y = 0; y < o.h; y++) t.set(a.subarray((o.y0 + y) * w + o.x0, (o.y0 + y) * w + o.x0 + o.w), y * o.w); return t; };
-  const H = likeArr(src.data, src.data.length); { const q = healCore(cutTile(src.data, w, bo), bo.w, bo.h, cutO(cov, bo), F, null, cutO(K, bo)); for (let y = 0; y < bo.h; y++) H.set(q.subarray(y * bo.w * 4, (y + 1) * bo.w * 4), ((bo.y0 + y) * w + bo.x0) * 4); }
+  // chỉ vá trong khung bao từng cụm nốt
+  const box = areas(cov, 0, w, h, F, Math.round(F * .12) + 8, 1); if (!box.length) return { cov, con, heal: src.data, box };
+  const H = likeArr(src.data, src.data.length); for (const bo of box) { const q = healCore(cutTile(src.data, w, bo), bo.w, bo.h, cutO(cov, bo), F, null, cutO(K, bo)); for (let y = 0; y < bo.h; y++) H.set(q.subarray(y * bo.w * 4, (y + 1) * bo.w * 4), ((bo.y0 + y) * w + bo.x0) * 4); }
   for (const o of C.odd || []) { const q = healCore(cutTile(src.data, w, o), o.w, o.h, cutO(cov, o), o.F, null, cutO(K, o)); for (let y = 0, k = 0; y < o.h; y++) for (let x = 0; x < o.w; x++, k += 4) if (oddW(o, x, y) > .5) { const i = ((o.y0 + y) * w + o.x0 + x) * 4; H[i] = q[k]; H[i + 1] = q[k + 1]; H[i + 2] = q[k + 2]; } }
-  return { cov, con, heal: H };
+  return { cov, con, heal: H, box };
 }
 // Dò đốm trên ảnh thu về cỡ mặt ~340–680 điểm ảnh (đủ thấy mụn cám, nhanh với ảnh lớn)
 function findSpots(s, w, h, F, K0, naso, cov, con, oval) {
@@ -1273,6 +1296,7 @@ export function composite(dst, seg, p, bgImg, cc, src, V, obj, fast) {
 
 // ---------- Toàn bộ quy trình ----------
 // env: { bgImg, cubes }  ·  cache: bộ nhớ đệm của bản xem trước  ·  V: vị trí mảnh trong cả ảnh
+const grown = (L, e, w, h) => L.map(b => { const x0 = Math.max(0, b.x0 - e), y0 = Math.max(0, b.y0 - e); return { x0, y0, w: Math.min(w, b.x0 + b.w + e) - x0, h: Math.min(h, b.y0 + b.h + e) - y0 }; });
 function spotApply(base, BL, M, p) {
   const s = base.data, n = base.width * base.height, H = BL.heal, ac = p.acne / 100, bo = p.body / 100, A = ac > 0 ? spotThr(ac) : 1e9, Bt = bo > 0 ? spotThr(bo) : 1e9, mole = p.keepMole ?? 1; let d = null, D = null;
   for (let j = 0; j < n; j++) { const cv = BL.cov[j]; if (!(cv > 0)) continue; const cn = BL.con[j]; if (cn < 0 && mole) continue;
@@ -1299,10 +1323,10 @@ export function render(base, ai, p, env = {}, cache, V) {
   let img = base, CC = c.C;
   if (p.acne > 0 || p.body > 0) {
     const hk = [p.acne, p.body, p.keepMole ?? 1].join(); if (!c.BL) { c.BL = blemishData(base, c.C, w, h, c.C.fw, c.M); c.H = null; }
-    if (!c.H || c.H.k !== hk) { const d = spotApply(base, c.BL, c.M, p); c.H = { k: hk, img: d, C: d === base ? c.C : caches(d.data, w, h, V, fw, ai?.faces) }; }
+    if (!c.H || c.H.k !== hk) { const d = spotApply(base, c.BL, c.M, p); c.H = { k: hk, img: d, C: d === base ? c.C : c.C.odd.length ? caches(d.data, w, h, V, fw, ai?.faces) : { r: c.C.r, rs: c.C.rs, fw: c.C.fw, odd: c.C.odd, B: blurIn(d.data, w, h, c.C.r, grown(c.BL.box, 2 * c.C.r + 2, w, h), c.C.B), Sm: blurIn(d.data, w, h, c.C.rs, grown(c.BL.box, 2 * c.C.rs + 2, w, h), c.C.Sm) } }; }
     img = c.H.img; CC = c.H.C;
   }
-  const band = (k, a, b, hi) => { if (CC[k]) return; CC[k] = blur(img.data, w, h, clamp(Math.round(CC.fw * a), b, hi)); perFace(img.data, CC[k], w, h, CC.odd, f => clamp(Math.round(f * a), b, hi)); };
+  const band = (k, a, b, hi) => { if (CC[k]) return; CC[k] = blurIn(img.data, w, h, clamp(Math.round(CC.fw * a), b, hi), p.skinOnly && c.M.skin ? c.M.box ||= areas([c.M.skin, c.M.oval].filter(Boolean), 0, w, h, CC.fw, 2, 1) : null); perFace(img.data, CC[k], w, h, CC.odd, f => clamp(Math.round(f * a), b, hi)); };
   if (p.db > 0 || p.wrinkle > 0 || p.shine > 0) band('BB', .06, 4, 120);
   if (p.smooth > 0 || p.db > 0 || p.wrinkle > 0) band('M2', .011, 1, 30); // dải tần số giữa cho mịn da / dodge & burn
   if (p.sculpt > 0 && !CC.SC) CC.SC = env.sc ? { ...env.sc, st: env.sc.st * V.W / env.sc.w, ox: V.ox, oy: V.oy } : sculptMap(img.data, w, h, c.M, ai?.faces, V, CC.fw && ai?.faces?.length ? CC.fw : 0);

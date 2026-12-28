@@ -725,7 +725,7 @@ const TONES = [
     ['Đêm tiệc', { contrast: 16, highlights: -20, blacks: -8, sat: -12, tint: 2, clarity: 6, lvOW: 1 }, { orange: [2, -12, 6], yellow: [-6, -26, 0], blue: [8, -28, -6], purple: [6, -22, 0], magenta: [0, -14, 0], green: [-15, -40, -20] }],
     ['Khói tím', { exposure: 2, contrast: 4, highlights: -18, shadows: 8, sat: -14, warm: -3, tint: 4, lvOW: 1, glow: 8 }, { green: [-10, -40, -18], yellow: [6, -36, 0], aqua: [10, -30, 0], blue: [18, -22, 6], purple: [0, -6, 6], magenta: [-4, -8, 6], orange: [0, -8, 6], red: [2, -10, 4] }, { shH: 275, shS: 5, hiH: 35, hiS: 3 }],
     ['Sảnh cổ điển', { contrast: 12, highlights: -20, shadows: 4, blacks: -4, sat: -8, warm: 6, lvOW: 1, vig: 6 }, { orange: [0, -10, 4], yellow: [-6, -26, 0], red: [2, -12, -4], green: [-16, -36, -26], aqua: [0, -45, -10], blue: [0, -38, -8] }, { shH: 25, shS: 5, hiH: 45, hiS: 4 }],
-    ['Cưới đen trắng', { contrast: 14, highlights: -14, blacks: -8, lut: 'bw-100', lutAmt: 100, lvOW: 3 }, {}]]],
+    ['Cưới đen trắng', { contrast: 16, highlights: -6, whites: 8, blacks: -8, lut: 'bw-100', lutAmt: 100 }, {}]]],
   ['Kiểu Leica', [
     ['Leica cổ điển', { contrast: 8, highlights: -12, clarity: 10, sat: -4, warm: 3, vig: 10, lut: 'de-classic', lutAmt: 70 }, { green: [-10, -18, -12], blue: [-6, -14, -14], red: [-3, 6, -6] }],
     ['Leica tự nhiên', { contrast: 8, highlights: -18, shadows: 6, clarity: 8, sat: -5, warm: 2 }, { green: [-8, -14, -8], blue: [-4, -8, -8], orange: [0, -5, 3] }],
@@ -1198,7 +1198,7 @@ $('e-cancel').onclick = () => running ? exStop() : dlg.close();
 dlg.addEventListener('cancel', e => { if (running) e.preventDefault(); }); // đang xuất thì Esc không đóng hộp thoại
 $('e-go').onclick = () => runExport(expList()); $('e-retry').onclick = () => runExport(exFail.map(f => f.x).filter(x => images.includes(x)));
 // Luồng xuất ảnh riêng: 2 ảnh cùng lúc khi máy đủ mạnh, không đụng tới luồng vẽ của màn hình
-const xws = []; const xwN = () => Math.min(ex.par || 9, (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 8) >= 8 ? 2 : 1);
+const xws = []; const xwN = () => Math.min(ex.par || 9, (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 8) >= 8 ? 2 : 1); // 4 luồng nhanh gấp đôi nhưng RAW 33 triệu điểm có làm da thì hết bộ nhớ (đã đo: 4/6 ảnh lỗi)
 const fmtT = s => `${s >= 60 ? Math.floor(s / 60) + ' phút ' : ''}${s % 60} giây`;
 async function runExport(list) {
   if (running || !list.length) return; let dir = 'browser'; const nat = window.native;
