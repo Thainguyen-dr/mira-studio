@@ -173,7 +173,6 @@ dialog h3{margin:0 0 16px;font-size:16px;font-weight:600}
 kbd{font:600 11.5px -apple-system,sans-serif;background:var(--p3);border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap;min-width:84px;text-align:center}
 .krow span{color:var(--ink2)}
 body.nopanel{grid-template-rows:48px 38px minmax(0,1fr) 0}
-body.nopanel main{grid-template-columns:0 minmax(0,1fr) 0}
 body.nopanel #rail,body.nopanel #panel,body.nopanel #strip{display:none}
 
 /* thanh tùy chọn công cụ (giống Options Bar của Photoshop) */
@@ -339,7 +338,7 @@ dialog.fb textarea,dialog.fb input[type=text]{width:100%;box-sizing:border-box;b
 /* ===== 1.4.3 — bảng Lớp tách riêng thành một cột (luôn thấy, gập/mở được) ===== */
 main{grid-template-columns:62px minmax(0,1fr) 286px 392px}
 body.lpoff main{grid-template-columns:62px minmax(0,1fr) 40px 392px}
-body.nopanel main{grid-template-columns:0 minmax(0,1fr) 0 0}
+body.nopanel main,body.nopanel.lpoff main{grid-template-columns:minmax(0,1fr)}
 body.nopanel #lpanel{display:none}
 #lpanel{background:var(--p1);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .lphead{display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;height:40px;border-bottom:1px solid var(--line);flex:none}

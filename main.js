@@ -10,7 +10,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 const ROOT = __dirname;
-const AI = require('./ai-native');
+const AI = require('./ai-proc');
 const GEN = require('./gen-native'); const ERASE = require('./erase-native'), HQ = require('./hq-native');
 const LEGAL = require('./legal');
 const RAW = require('./raw-native');
@@ -75,12 +75,19 @@ async function readImage(p) {
   finally { fs.unlink(tmp).catch(() => {}); }
 }
 
+let quitting = false; app.on('before-quit', () => { quitting = true; });
 function createWindow() {
   const win = new BrowserWindow({
     width: 1560, height: 960, minWidth: 1180, minHeight: 720, show: !process.env.BS_HIDE, // chạy thử ngầm: không hiện cửa sổ
     backgroundColor: '#0e0e11', title: 'Mira Studio',
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 } } : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#b9b9c4', height: 44 }, autoHideMenuBar: true }),
     webPreferences: { preload: path.join(ROOT, 'preload.js'), additionalArguments: SIM ? ['--mira-sim-win'] : [], contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !!process.env.BS_THROTTLE /* tắt hãm tốc độ khi cửa sổ bị che / thu nhỏ: đang tạo sinh mà mở app khác vẫn chạy nhanh */ }
+  });
+  // đóng cửa sổ / thoát app: chờ giao diện lưu xong phiên rồi mới tắt, để không mất thao tác vừa làm
+  let saved = false; win.on('close', e => {
+    if (saved || win.webContents.isCrashed() || win.webContents.isLoading()) return; e.preventDefault(); if (win._closing) return; win._closing = true;
+    const quit = quitting, done = () => { if (saved) return; saved = true; clearTimeout(t); ipcMain.removeListener('flushed', on); if (win.isDestroyed()) return; win.destroy(); if (quit || quitting) app.quit(); }, on = ev => { if (ev.sender === win.webContents) done(); }, t = setTimeout(done, 3000);
+    ipcMain.on('flushed', on); win.webContents.send('flush');
   });
   win.loadURL('app://local/src/index.html');
   // Chế độ tự kiểm tra: BS_SELFTEST=1 npm start → tải AI, in kết quả rồi thoát
@@ -387,7 +394,7 @@ app.whenReady().then(() => {
     return out;
   });
   // AI nặng (LaMa vẽ lại vùng, MODNet tách nền)
-  ipcMain.handle('ai-available', () => AI.available);
+  ipcMain.handle('ai-available', () => AI.available());
   ipcMain.handle('ai-inpaint', async (_e, rgba, mask) => AI.inpaint(new Uint8Array(rgba), new Uint8Array(mask)));
   ipcMain.handle('ai-matte', async (_e, rgba, w, h) => AI.matte(new Uint8Array(rgba), w, h));
   // AI nhận diện vật thể (Segment Anything 2.1)

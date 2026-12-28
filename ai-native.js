@@ -13,35 +13,41 @@ const opts = () => ({ executionProviders: ['cpu'], intraOpNumThreads: Math.max(2
   enableCpuMemArena: false });
 // Chip đồ họa (WebGPU/Metal): nhanh hơn CPU 4–5 lần, kết quả giống hệt. Chỉ dùng cho các mô hình đã đo khớp (MODNet chạy GPU ra sai → giữ CPU).
 // An toàn: lỗi hoặc kết quả bất thường → tự chuyển hẳn về CPU; lần trước app văng giữa lúc thử GPU (còn tệp đánh dấu) → không thử lại.
-const GPU = new Set(['lama_fp32.onnx', 'sam21_bplus_encoder.onnx']);
-const markFile = () => path.join(require('electron').app.getPath('userData'), 'gpu-ai.try'), fss = require('fs');
+const DEC = 'sam21_bplus_decoder.onnx', GPU = new Set(['lama_fp32.onnx', 'sam21_bplus_encoder.onnx', DEC]);
+const thr = n => n === DEC ? { intraOpNumThreads: Math.max(2, Math.round(os.cpus().length * .4)) } : {}; // mô hình nhỏ: ít luồng + 2 câu song song nhanh hơn dồn hết luồng cho 1 câu
+const fss = require('fs'), markFile = () => process.env.MIRA_MARK || path.join(require('electron').app.getPath('userData'), 'gpu-ai.try'), ver = () => process.env.MIRA_VER || require('electron').app.getVersion();
+// tệp đánh dấu: "phiên bản|số lần sập" — sập 2 lần liền mới bỏ hẳn chip đồ họa (mất điện, buộc thoát một lần thì không tính)
+const strikes = () => { try { const [v, n] = fss.readFileSync(markFile(), 'utf8').split('|'); return v === ver() ? +n || 1 : 0; } catch { return 0; } };
+let past = null, open_ = 0;
 let gpuOK = null, gpuProved = new Set();
 function gpuOn() {
   if (gpuOK !== null) return gpuOK;
   if (process.env.BS_CPU || process.platform !== 'darwin' || process.arch !== 'arm64') return gpuOK = false;
-  try { return gpuOK = !(fss.existsSync(markFile()) && fss.readFileSync(markFile(), 'utf8') === require('electron').app.getVersion()); } catch { return gpuOK = false; } // bản mới → được thử lại
+  past = strikes(); return gpuOK = past < 2; // bản mới → được thử lại
 }
-const mark = on => { try { on ? fss.writeFileSync(markFile(), require('electron').app.getVersion()) : fss.rmSync(markFile(), { force: true }); } catch {} };
-function gpuDrop(e) { console.error('AI trên chip đồ họa không dùng được, chuyển về CPU:', e?.message || e); gpuOK = false; for (const n of GPU) delete sessions[n]; } // giữ tệp đánh dấu → lần sau dùng CPU luôn
+const mark = on => { open_ = Math.max(0, open_ + (on ? 1 : -1)); try { open_ ? fss.writeFileSync(markFile(), ver() + '|' + ((past || 0) + 1)) : fss.rmSync(markFile(), { force: true }); } catch {} };
+function gpuDrop(e) { console.error('AI trên chip đồ họa không dùng được, chuyển về CPU:', e?.message || e); gpuOK = false; try { fss.writeFileSync(markFile(), ver() + '|2'); } catch {} for (const n of GPU) delete sessions[n]; } // giữ tệp đánh dấu → lần sau dùng CPU luôn
 // đọc mô hình thành bộ nhớ (chạy được cả khi app đã đóng gói trong app.asar)
 const sessions = {};
 async function session(name) {
   if (!ort) throw new Error('Bộ chạy AI chưa sẵn sàng');
   return sessions[name] ??= (async () => { const b = await fs.readFile(path.join(MODELS, name));
     if (GPU.has(name) && gpuOn()) { mark(true); try { const s = await ort.InferenceSession.create(b, { ...opts(), executionProviders: ['webgpu', 'cpu'] }); mark(false); return s; } catch (e) { gpuDrop(e); } }
-    return ort.InferenceSession.create(b, opts()); })()
+    return ort.InferenceSession.create(b, { ...opts(), ...thr(name) }); })()
     .catch(e => { delete sessions[name]; throw e; });
 }
 // chạy mô hình có thể nằm trên GPU: ok(kết quả) = false hoặc lỗi → chạy lại bằng CPU
 async function runGPU(name, feeds, fetches, ok) {
   const go = async () => { const s = await session(name), f = fetches?.(); const r = f ? (await s.run(feeds(), f), f) : await s.run(feeds()); return r; };
   if (!gpuOn()) return go();
-  try { if (!gpuProved.has(name)) { await session(name); mark(true); } const r = await go(); if (gpuOK && !ok(r)) throw new Error('kết quả bất thường'); if (gpuOK && !gpuProved.has(name)) { gpuProved.add(name); mark(false); } return r; }
+  try { await session(name); if (!gpuProved.has(name)) { gpuProved.add(name); mark(true); try { const r = await go(); if (gpuOK && !ok(r)) throw new Error('kết quả bất thường'); if (gpuOK) mark(false); return r; } catch (e) { gpuProved.delete(name); throw e; } } const r = await go(); if (gpuOK && !ok(r)) throw new Error('kết quả bất thường'); return r; }
   catch (e) { if (!gpuOK) throw e; gpuDrop(e); return go(); }
 }
 
+const decRun = F => runGPU(DEC, F, null, r => { const a = r.iou_predictions.data, m = r.masks.data; if (!a.length || a.some(v => !Number.isFinite(v))) return false; for (let i = 0; i < m.length; i += 997) if (!Number.isFinite(m[i])) return false; return true; });
+
 // Có thể nạp trước cho nhanh lần dùng đầu
-function warm() { if (ort) { session('modnet.onnx').catch(() => {}); setTimeout(() => session('lama_fp32.onnx').catch(() => {}), 3000); setTimeout(() => { session('sam21_bplus_encoder.onnx').catch(() => {}); session('sam21_bplus_decoder.onnx').catch(() => {}); }, 6000); } }
+async function warm(names) { if (ort) for (const n of names) await session(n); }
 
 // rgba: Uint8Array 512×512×4 (ảnh), mask: Uint8Array 512×512 (>127 = vùng cần vẽ lại) → Uint8Array RGBA 512×512
 async function inpaint(rgba, mask) {
@@ -89,14 +95,14 @@ async function samEncode(key, rgba) {
 // → { logits: Float32Array 256×256 của mặt nạ tốt nhất, iou }
 async function samDecode(key, pts, box, tight) {
   const e = samGet(key); if (!e) throw new Error('Ảnh chưa được AI nhận diện vật thể');
-  const s = await session('sam21_bplus_decoder.onnx'), P = [...(pts || [])].map(p => [p[0] * 1024, p[1] * 1024, p[2]]);
+  const P = [...(pts || [])].map(p => [p[0] * 1024, p[1] * 1024, p[2]]);
   if (box) { P.push([box[0] * 1024, box[1] * 1024, 2], [box[2] * 1024, box[3] * 1024, 3]); }
   else P.push([0, 0, -1]); // điểm đệm khi không có khung
   const n = P.length, c = new Float32Array(n * 2), l = new Float32Array(n);
   P.forEach((p, i) => { c[i * 2] = p[0]; c[i * 2 + 1] = p[1]; l[i] = p[2]; });
-  const r = await s.run({ image_embed: e.image_embed, high_res_feats_0: e.high_res_feats_0, high_res_feats_1: e.high_res_feats_1,
+  const r = await decRun(() => ({ image_embed: e.image_embed, high_res_feats_0: e.high_res_feats_0, high_res_feats_1: e.high_res_feats_1,
     point_coords: new ort.Tensor('float32', c, [1, n, 2]), point_labels: new ort.Tensor('float32', l, [1, n]),
-    mask_input: new ort.Tensor('float32', new Float32Array(256 * 256), [1, 1, 256, 256]), has_mask_input: new ort.Tensor('float32', new Float32Array([0]), [1]) });
+    mask_input: new ort.Tensor('float32', new Float32Array(256 * 256), [1, 1, 256, 256]), has_mask_input: new ort.Tensor('float32', new Float32Array([0]), [1]) }));
   const iou = [...r.iou_predictions.data], k = r.masks.dims[1], HW = r.masks.dims[2] * r.masks.dims[3];
   // một điểm đơn thì mơ hồ (áo hay cả người?) → ưu tiên mặt nạ lớn hơn khi điểm số gần nhau
   let best = 0; for (let i = 1; i < k; i++) if (iou[i] > iou[best] + (box ? 0 : .04)) best = i;
@@ -110,14 +116,14 @@ async function samDecode(key, pts, box, tight) {
 // Hỏi nhiều câu một lượt: qs = [{ pts, box }] → mỗi câu 3 mặt nạ AI đoán được (mảnh nhỏ → cả vật), logits 256×256 nén thành Int8 (×12)
 async function samMulti(key, qs) {
   const e = samGet(key); if (!e) throw new Error('Ảnh chưa được AI nhận diện vật thể');
-  const s = await session('sam21_bplus_decoder.onnx'), out = new Int8Array(qs.length * 3 * 65536), iou = new Float32Array(qs.length * 3); let next = 0;
+  const out = new Int8Array(qs.length * 3 * 65536), iou = new Float32Array(qs.length * 3); let next = 0;
   const one = async () => { while (next < qs.length) { const q = next++, P = (qs[q].pts || []).map(p => [p[0] * 1024, p[1] * 1024, p[2]]), box = qs[q].box;
     if (box) P.push([box[0] * 1024, box[1] * 1024, 2], [box[2] * 1024, box[3] * 1024, 3]); else P.push([0, 0, -1]);
     const n = P.length, c = new Float32Array(n * 2), l = new Float32Array(n); P.forEach((p, i) => { c[i * 2] = p[0]; c[i * 2 + 1] = p[1]; l[i] = p[2]; });
-    const r = await s.run({ image_embed: e.image_embed, high_res_feats_0: e.high_res_feats_0, high_res_feats_1: e.high_res_feats_1, point_coords: new ort.Tensor('float32', c, [1, n, 2]), point_labels: new ort.Tensor('float32', l, [1, n]),
-      mask_input: new ort.Tensor('float32', new Float32Array(65536), [1, 1, 256, 256]), has_mask_input: new ort.Tensor('float32', new Float32Array(1), [1]) });
+    const r = await decRun(() => ({ image_embed: e.image_embed, high_res_feats_0: e.high_res_feats_0, high_res_feats_1: e.high_res_feats_1, point_coords: new ort.Tensor('float32', c, [1, n, 2]), point_labels: new ort.Tensor('float32', l, [1, n]),
+      mask_input: new ort.Tensor('float32', new Float32Array(65536), [1, 1, 256, 256]), has_mask_input: new ort.Tensor('float32', new Float32Array(1), [1]) }));
     const M = r.masks.data, o = q * 3 * 65536, k = Math.min(3, r.masks.dims[1]); for (let i = 0; i < k * 65536; i++) { const v = M[i] * 12; out[o + i] = v > 127 ? 127 : v < -127 ? -127 : v; } for (let i = 0; i < k; i++) iou[q * 3 + i] = r.iou_predictions.data[i]; } };
-  await Promise.all(Array.from({ length: Math.min(4, qs.length) }, one));
+  await Promise.all(Array.from({ length: Math.min(2, qs.length) }, one));
   return { masks: out, iou };
 }
 

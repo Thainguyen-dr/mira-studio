@@ -23,7 +23,9 @@ export const samDrop = x => { if (x.samKey) N.samDrop?.(x.samKey); };
 // Hỏi AI: pts [[x, y, 1|0]] (0..1), box [x0, y0, x1, y1] (0..1) → { prob: Float32Array w×h (0..1), w, h, iou }
 export async function samAsk(x, pts, box, long = 1024, tight = false) {
   await samPrep(x);
-  const r = await again(x, () => N.samDecode(x.samKey, pts, box, tight)), S = r.size, L = r.logits;
+  const r = await again(x, () => N.samDecode(x.samKey, pts, box, tight)); return toProb(x, r.logits, r.size, r.iou, long);
+}
+function toProb(x, L, S, iou, long, q = 1) {
   const k = long / Math.max(x.orig.width, x.orig.height), w = Math.max(8, Math.round(x.orig.width * k)), h = Math.max(8, Math.round(x.orig.height * k));
   // phóng logits 256×256 lên cỡ ảnh (nội suy song tuyến) rồi đổi sang xác suất → viền mượt, bám mép
   const prob = new Float32Array(w * h);
@@ -32,10 +34,10 @@ export async function samAsk(x, pts, box, long = 1024, tight = false) {
     for (let xx = 0; xx < w; xx++) {
       const fx = Math.min(S - 1, Math.max(0, (xx + .5) * S / w - .5)), x0 = fx | 0, x1 = Math.min(S - 1, x0 + 1), tx = fx - x0;
       const v = (L[y0 * S + x0] * (1 - tx) + L[y0 * S + x1] * tx) * (1 - ty) + (L[y1 * S + x0] * (1 - tx) + L[y1 * S + x1] * tx) * ty;
-      prob[y * w + xx] = 1 / (1 + Math.exp(-v * 1.6));
+      prob[y * w + xx] = 1 / (1 + Math.exp(-v * 1.6 * q));
     }
   }
-  return { prob, w, h, iou: r.iou };
+  return { prob, w, h, iou };
 }
 
 // Vật nhỏ: cắt riêng một ô vuông quanh chỗ cần chọn, AI nhìn ô đó ở độ nét đầy đủ (thay vì cả ảnh đã co nhỏ)
@@ -74,8 +76,10 @@ export function maskStats(m, pts) {
 export async function autoSubject(x, matte) {
   const W = matte.width, H = matte.height, cands = [];
   const GY = [.1, .22, .34, .46, .58, .7, .82, .92], GX = [.06, .16, .26, .36, .46, .56, .66, .76, .86, .95];
-  for (const gy of GY) for (const gx of GX) {
-    const m = await samAsk(x, [[gx, gy, 1]], null, 256); if (m.iou < .78) continue;
+  const Q = GY.flatMap(gy => GX.map(gx => [gx, gy])), R = await samMulti(x)(Q.map(p => ({ pts: [[...p, 1]] }))); // hỏi cả lưới một lượt (4 câu song song)
+  for (const [qi, [gx, gy]] of Q.entries()) {
+    const I = R.iou.subarray(qi * 3, qi * 3 + 3); let b = 0; for (let i = 1; i < 3; i++) if (I[i] > I[b] + .04) b = i; if (I[b] < .78) continue;
+    const m = toProb(x, R.masks.subarray((qi * 3 + b) * 65536, (qi * 3 + b + 1) * 65536), 256, I[b], 256, 1 / 12); if (!(qi % 16)) await new Promise(r => setTimeout(r));
     const { w, h, prob } = m; let n = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0; const edge = [0, 0, 0, 0];
     for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (prob[y * w + xx] > .5) { n++; sx += xx; sy += y; if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; if (!y) edge[0]++; if (y === h - 1) edge[1]++; if (!xx) edge[2]++; if (xx === w - 1) edge[3]++; }
     const area = n / (w * h), borders = (edge[0] > w * .04) + (edge[1] > w * .04) + (edge[2] > h * .04) + (edge[3] > h * .04);

@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('native', {
   platform: process.argv.includes('--mira-sim-win') ? 'win32' : process.platform,
+  onFlush: (cb) => ipcRenderer.on('flush', async () => { try { await cb(); } finally { ipcRenderer.send('flushed'); } }),
   pickDir: (def) => ipcRenderer.invoke('pick-dir', def),
   writeFile: (dir, name, buf, src, opt) => ipcRenderer.invoke('write-file', dir, name, buf, src, opt),
   outCheck: (dir, name, src, opt) => ipcRenderer.invoke('out-check', dir, name, src, opt),
