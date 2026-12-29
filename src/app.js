@@ -1,4 +1,5 @@
 // Mira Studio — giao diện: dải ảnh, phóng to/kéo, bảng chỉnh chân dung & màu, LUT, phông nền, preset, xuất ảnh
+import { mkAgent } from './agent.js';
 import * as E from './engine.js';
 import { loadAI, analyze } from './ai.js';
 import { loadSelect, selectAt } from './ai-select.js';
@@ -1279,13 +1280,13 @@ const fmtT = s => `${s >= 60 ? Math.floor(s / 60) + ' phút ' : ''}${s % 60} gi�
 async function runExport(list) {
   if (running || !list.length) return; let dir = 'browser'; const nat = window.native;
   if (nat) { dir = store.get('mira.outdir', ''); if ((ex.dst === 'pick' || list.some(x => !srcOf(x))) && (!dir || (await nat.outCheck(dir, 'a', null, {})).err)) { if (dir) toast('Không thấy thư mục lưu lần trước, anh chọn lại nhé'); dir = await pickOut(); if (!dir) return; } }
-  running = true; stopExport = false; dlg.classList.add('run'); $('e-go').disabled = true; $('e-cancel').textContent = 'Dừng'; $('e-prog').hidden = false; $('e-bar').style.width = '0%'; $('e-open').hidden = $('e-retry').hidden = $('e-fail').hidden = true; lastPath = null; exFail = [];
+  running = true; stopExport = false; dlg.classList.add('run'); $('e-go').disabled = true; $('e-cancel').textContent = 'Dừng'; $('e-prog').hidden = false; $('e-bar').style.width = '0%'; $('e-open').hidden = $('e-retry').hidden = $('e-fail').hidden = true; lastPath = null; exFail = []; agExport('start', 0, list.length);
   const cut = ex.fmt === 'pngcut', suf = exSuf(), max = exMax(), quality = ex.q / 100, made = [], keep = images.map(x => x.src).filter(Boolean), opt = () => ({ sub: ex.sub, mode: ex.mode, keep, made });
   let ok = 0, skip = 0, done = 0, dead = ''; const fmts = ex.fmt === 'both' ? ['jpg', 'png'] : [ex.fmt];
   try {
     const rest = [...list], wx = x => !!(hq.now && !hq.now.off && hq.now.x === x) || hq.q.some(j => !j.off && j.x === x); // ảnh nào AI còn đang vẽ nét thì xuất sau, ảnh khác xuất luôn
     hq.q.sort((a, b) => list.includes(b.x) - list.includes(a.x)); // ảnh cần xuất được vẽ nét trước
-    const t0 = performance.now(), prog = name => { const left = done ? Math.round((performance.now() - t0) / done * (list.length - done) / 1000) : 0; $('e-msg').textContent = `Đang xuất ${Math.min(done + 1, list.length)}/${list.length}: ${name}` + (left ? ` · còn khoảng ${fmtT(left)}` : ''); $('e-bar').style.width = done / list.length * 100 + '%'; nat?.outBusy?.(done / list.length); };
+    const t0 = performance.now(), prog = name => { const left = done ? Math.round((performance.now() - t0) / done * (list.length - done) / 1000) : 0; $('e-msg').textContent = `Đang xuất ${Math.min(done + 1, list.length)}/${list.length}: ${name}` + (left ? ` · còn khoảng ${fmtT(left)}` : ''); $('e-bar').style.width = done / list.length * 100 + '%'; nat?.outBusy?.(done / list.length); agExport('step', done, list.length); };
     const one = async (x, w) => {
       const src = srcOf(x), to = nat && ex.dst === 'src' && src ? '@src' : dir, stem = x.name.replace(/\.[^.]+$/, '') + suf, pp = cut ? { ...x.params, bgmode: 'transparent' } : x.params;
       const todo = []; for (const f of fmts) { const t16 = f === 'tif' && !!nat, png = !t16 && (f !== 'jpg' || pp.bgmode === 'transparent'), name = stem + (t16 ? '.tif' : png ? '.png' : '.jpg'); if (todo.some(t => t.name === name)) continue; if (nat) { const c = await nat.outCheck(to, name, src, opt()); if (c.err) throw new Error(c.err); if (ex.mode === 'skip' && c.has) continue; } todo.push({ f, t16, png, name }); }
@@ -1308,7 +1309,7 @@ async function runExport(list) {
     $('e-msg').textContent = (stopExport ? 'Đã dừng · ' : '') + `Đã xuất ${ok}/${list.length} ảnh trong ${fmtT(secs)}.` + (skip ? ` Bỏ qua ${skip} ảnh đã có sẵn.` : '') + (exFail.length ? ` ${exFail.length} ảnh chưa xuất được:` : '');
   } catch (err) { console.error(err); $('e-msg').textContent = 'Lỗi khi xuất: ' + err.message; }
   for (const w of xws.splice(0)) w.end(); // trả bộ nhớ
-  nat?.outBusy?.(null); running = false; dlg.classList.remove('run'); expUI(); $('e-cancel').textContent = 'Đóng'; $('e-open').hidden = !lastPath || !nat;
+  agExport('end', ok > 0 && !stopExport, !exFail.length); nat?.outBusy?.(null); running = false; dlg.classList.remove('run'); expUI(); $('e-cancel').textContent = 'Đóng'; $('e-open').hidden = !lastPath || !nat;
   if (exFail.length) { $('e-fail').hidden = false; $('e-fail').replaceChildren(...exFail.slice(0, 200).map(f => Object.assign(document.createElement('li'), { textContent: `${f.x.name}: ${f.m}` }))); $('e-retry').hidden = false; $('e-retry').textContent = `Làm lại ${exFail.length} ảnh lỗi`; }
 }
 
@@ -3035,9 +3036,10 @@ if (window.native?.updateCheck) {
   setTimeout(again, 5000); setInterval(again, 3600e3);
   addEventListener('focus', () => { if (updAt && Date.now() - updAt > 18e5) updCheck(false); }); addEventListener('online', () => setTimeout(() => updCheck(false), 3000));
 }
+let aiAcneOn = false;
 async function aiAcne() {
   const x = im(); if (!x || aiBusy) return; if (!x.ai?.faces?.length) return toast('AI chưa thấy khuôn mặt nào trong ảnh');
-  aiBusy = true; $('aiacne').disabled = true; const ops = [];
+  aiBusy = aiAcneOn = true; $('aiacne').disabled = true; const ops = [];
   try {
     const full = await hiBase(x), W = full.width, H = full.height, fg = full.getContext('2d', { willReadFrequently: true }), g = ++group;
     for (let n = 0; n < x.ai.faces.length; n++) {
@@ -3054,7 +3056,7 @@ async function aiAcne() {
     }
     if (x === im()) { if (ops.length) { ops.forEach(op => addOp(op)); commit(); setTool('move'); toast(`Đã xóa mụn bằng AI trên ${ops.length} khuôn mặt`); } else toast('AI không thấy nốt mụn rõ nào'); }
   } catch (err) { console.error(err); toast('AI xóa mụn gặp lỗi: ' + err.message); }
-  aiBusy = false; renderList();
+  aiBusy = aiAcneOn = false; renderList();
 }
 $('aiacne').onclick = aiAcne;
 document.querySelectorAll('.tbtn').forEach(b => b.onclick = () => setTool(tool === b.dataset.m ? 'move' : b.dataset.m));
@@ -3768,6 +3770,28 @@ $('lyref').onclick = () => { const x = im(), L = curLayer(x); if (!L) return; co
 { const root = document.documentElement.style, Z = store.get('mira.c1size', {}), put = () => { for (const [k, v, a, b] of [['cw', '--cw', 300, 620], ['lh', '--lh', 150, 720], ['sw', '--sw', 150, 520]]) if (Z[k]) root.setProperty(v, clampN(Z[k], a, Math.min(b, k === 'lh' ? innerHeight * .62 : innerWidth * .42)) + 'px'); else root.removeProperty(v); };
   const grip = (id, host, k, get) => { const g = el('div', { id, className: 'grip', title: 'Kéo để đổi cỡ · nhấp đúp để về mặc định' }); host.append(g); let on = false; g.addEventListener('pointerdown', e => { on = true; g.setPointerCapture(e.pointerId); g.classList.add('on'); e.preventDefault(); }); g.addEventListener('pointermove', e => { if (!on) return; Z[k] = Math.round(get(e)); put(); dispatchEvent(new Event('resize')); }); g.addEventListener('pointerup', () => { on = false; g.classList.remove('on'); store.set('mira.c1size', Z); drawCurve(); }); g.addEventListener('dblclick', () => { delete Z[k]; put(); store.set('mira.c1size', Z); dispatchEvent(new Event('resize')); }); return g; };
   grip('gripw', $('panel'), 'cw', e => e.clientX - $('panel').getBoundingClientRect().left); const gl = grip('gripl', $('panel'), 'lh', e => e.clientY - $('p-layers').getBoundingClientRect().top); grip('grips', $('strip'), 'sw', e => innerWidth - e.clientX); put(); addEventListener('resize', put); void gl; }
+
+// ================= Bé Mira làm việc trong lúc AI chạy =================
+// Chỉ theo dõi trạng thái có sẵn của app mỗi 200 ms, không xen vào việc của AI. Việc xong dưới 1/4 giây thì không hiện, đỡ chớp nháy
+const agSt = { cur: null, want: '', since: 0, skin: 0 }, agOn = () => store.get('mira.agent', true) !== false;
+const agSkin = () => { agSt.skin = performance.now(); }; // vừa bấm làm da: hiện tới khi ảnh nét vẽ xong
+for (const id of ['skinw', 'auto']) $(id).addEventListener('click', () => { if (im()) agSkin(); });
+$('presets')?.addEventListener('click', e => { if (e.target.closest('.tile') && im() && work === 'beauty') agSkin(); });
+function agKind() { // việc đang chạy → cảnh
+  if (running || dlg.open) return ''; const s = $('st-work').textContent; if (aiAcneOn) return 'skin'; if (/tách|nét viền/i.test(s)) return 'cut'; if (picking || /nhận diện/i.test(s)) return 'scan'; if (aiBusy || /Generative|chi tiết|Patch|Đang tải mô hình|AI đang vẽ/i.test(s)) return 'paint'; if (wbBusy || toneBusy) return 'scan';
+  const x = im(); if (x?.aiState === 'run' || x?.aiState === 'wait') return 'scan'; if (agSt.skin) { const t = performance.now() - agSt.skin; if (t < 1500 || (hiBusy && t < 15000)) return 'skin'; agSt.skin = 0; } if (hq.now && !hq.now.off && hq.now.x === x) return 'paint mini'; return '';
+}
+function agTick() {
+  const k = agOn() && !document.hidden && !document.body.classList.contains('home') ? agKind() : '', now = performance.now(), c = agSt.cur; if (k !== agSt.want) { agSt.want = k; agSt.since = now; }
+  if (c && c.job !== k) { if (now - c.born > 700 && now - agSt.since > (k && !k.includes('mini') ? 0 : 250)) { agSt.cur = null; k && !k.includes('mini') ? c.off() : c.job.includes('mini') ? c.off() : c.end(true); } }
+  if (!agSt.cur && k && now - agSt.since > (k.includes('mini') ? 1800 : 250)) { document.querySelectorAll('#stage > .agent').forEach(q => q.remove()); const [a, m] = k.split(' '); agSt.cur = mkAgent(a, $('stage'), m || ''); agSt.cur.job = k; }
+  if (agSt.cur) { const m = $('st-work').textContent.match(/(\d+)\s*%/); agSt.cur.say(m ? +m[1] / 100 : null); }
+}
+setInterval(agTick, 200);
+// Xuất ảnh: xưởng đóng gói ngay trong bảng xuất
+let agPack = null;
+const agExport = (on, done, all) => { if (on === 'start') { agPack?.off(); agPack = agOn() ? mkAgent('pack', $('exag'), 'inl') : null; agPack?.say(null, '0/' + all); } else if (on === 'step') agPack?.say(null, done + '/' + all); else if (on === 'end' && agPack) { const a = agPack; agPack = null; if (done) { a.say(null, '✓'); a.end(true, all ? 'Xong rồi nè, giao khách thôi!' : 'Xong rồi, còn vài ảnh cần làm lại'); } else a.end(false); } };
+$('agon').checked = agOn(); $('agon').onchange = e => { store.set('mira.agent', e.target.checked); if (!e.target.checked) { agSt.cur?.off(); agSt.cur = null; agPack?.off(); agPack = null; } };
 
 window.__bs = { env, presetP: n => allPresets().find(t => t.n === n)?.p, projOpen, homeShow, homeDraw, sesFlush, get proj() { return proj; }, fltPick, flt, setWork, get work() { return work; }, stepTo, lazyFile, get cur() { return cur; }, needO, stash, heavy, ex, runExport, openExport, expList, batchDo, batchUndo, stripSoon, get exFail() { return exFail; }, setScope(v) { lutScope = v; lutScopeUI(); }, hq, hqIdle, hqAdd, sesSave, sesRestore, get sesMiss() { return sesMiss; }, redo, removeImg, setTool, get tool() { return tool; }, brushOp, wandAt, cropApply, get cropEd() { return cropEd; }, set cropEd(v) { cropEd = v; }, redEye, TOOLBOX, gselLayer, lyCur, lyDone, commitX: commit, undo, pen, penMake, get selMode() { return selMode; }, isMask: () => isMask(), gselStroke, gselPoly, gselRun, gselClear, gselComps, get gpre() { return gpre(); }, nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, samSweep, O, hover, get picking() { return picking; }, objMap, objDo, objSize, objHover, gselCut, gselInvert, layerViaCopy, addLayer, regen, gen, workerJob, px16, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, healSpot, smartMask, wholeObj, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
 
