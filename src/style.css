@@ -519,3 +519,6 @@ body.wk-color #s-lmask:not(.show){display:none!important}
 .agent.done{border-color:#6dffb880;box-shadow:0 12px 34px #0009,0 0 26px #6dffb833}.agent.done .ag-bob{animation:agj .4s ease-out infinite}@keyframes agj{50%{transform:translateY(-10px)}}.agent.done :is(.ag-eyes,.ag-hard,.ag-mouth,.ag-spot,.ag-run,.ag-zap,.ag-heat,.ag-las,.ag-ray,.ag-spk,.ag-cur){display:none}.agent.done :is(.ag-happy,.ag-smile){display:block}
 .agent.done .ag-say{color:#6dffb8}.agent.done .ag-al .ag-sw{animation:none;transform:rotate(140deg)}.agent.done .ag-ar .ag-sw{animation:none;transform:rotate(-140deg)}.agent.done :is(.ag-belt,.ag-line,.ag-dash){animation:none}.agent.done .ag-px{animation:none;opacity:.92}
 .agent.calm *{animation:none!important}.agent.calm .ag-run{display:none}.agent.calm .ag-px{opacity:.9}
+
+/* mức làm đẹp từng người */
+#befaces{margin:10px 0 4px}.bef{display:flex;align-items:center;gap:8px;margin-bottom:6px}.bef canvas{width:32px;height:32px;border-radius:50%;background:var(--line);flex:none}.bef input{flex:1;min-width:0}.bef output{width:26px;text-align:right;font-variant-numeric:tabular-nums;color:var(--mute)}

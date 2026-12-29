@@ -65,6 +65,22 @@ function upOK(f, hs, w, h) {
   const T = f[10], C = f[152], dx = (T.x - C.x) * w, dy = (T.y - C.y) * h, at = (p, k, l) => { const x = p.x * w + dx * k - dy * l | 0, y = p.y * h + dy * k + dx * l | 0; return x < 0 || y < 0 || x >= w || y >= h ? 0 : hs[y * w + x]; };
   let s = 0; for (const k of [.1, .2, .3]) for (const l of [-.15, 0, .15]) s += at(T, k, l) - at(C, -k, l); return s / 9;
 }
+// Mặt cúi / ngửa / nghiêng: khung chân mày hay nằm lệch khỏi chân mày thật → dịch cả khung tới chỗ tối nhất quanh đó (chỉ khi rõ ràng tốt hơn chỗ cũ)
+const BROWS = [[70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 285, 295, 282, 283, 276]];
+function snapBrow(src, f, W, H) {
+  const X = i => f[i].x * W, Y = i => f[i].y * H, ht = Math.hypot(X(10) - X(152), Y(10) - Y(152)); if (ht < 60) return;
+  const dx = (X(152) - X(168)), dy = (Y(152) - Y(168)), l = Math.hypot(dx, dy) || 1, d = [dx / l, dy / l], e = [d[1], -d[0]];
+  for (const B of BROWS) {
+    const px = B.map(X), py = B.map(Y), m = ht * .13, x0 = Math.min(...px) - m, y0 = Math.min(...py) - m, w = Math.max(...px) + m - x0, h = Math.max(...py) + m - y0; if (x0 < 0 || y0 < 0 || x0 + w > W || y0 + h > H || Math.max(w, h) < ht * .3) continue;
+    const c = crop(src, x0, y0, w, h, 160), k = c.width / w, kh = c.height / h, D = c.data, at = (x, y) => { const u = Math.round((x - x0) * k), v = Math.round((y - y0) * kh); if (u < 0 || v < 0 || u >= c.width || v >= c.height) return 0; const j = (v * c.width + u) * 4; return D[j] * .299 + D[j + 1] * .587 + D[j + 2] * .114; };
+    // giữa khung chân mày: 5 cặp điểm trên / dưới
+    const mid = [], th = []; for (let i = 0; i < 5; i++) { const a = i, b = 9 - i; mid.push([(px[a] + px[b]) / 2, (py[a] + py[b]) / 2]); th.push(Math.hypot(px[a] - px[b], py[a] - py[b])); }
+    const t = Math.max(ht * .022, th.reduce((a, b) => a + b, 0) / 5 * .5), sc = (u, v) => { let inn = 0, up = 0, lo = 0; for (const p of mid) { const x = p[0] + d[0] * v + e[0] * u, y = p[1] + d[1] * v + e[1] * u; for (const o of [-.45, 0, .45]) inn += at(x + d[0] * t * o, y + d[1] * t * o) / 3; up += at(x - d[0] * t * 1.9, y - d[1] * t * 1.9); lo += at(x + d[0] * t * 1.9, y + d[1] * t * 1.9); } return (Math.min(up, lo) * .7 + (up + lo) * .15 - inn) / 5; };
+    const s0 = sc(0, 0); let bs = -1e9, bu = 0, bv = 0; for (let v = -.045; v <= .0601; v += .0075) for (let u = -.03; u <= .0301; u += .01) { const s = sc(u * ht, v * ht) - (Math.abs(v) + Math.abs(u)) * 110; if (s > bs) { bs = s; bu = u * ht; bv = v * ht; } }
+    if (bs < (s0 < 0 && Math.abs(bv) < ht * .035 ? 8 : 14) || bs < s0 * 1.25 + 5) continue;
+    for (const i of B) { f[i].x += (e[0] * bu + d[0] * bv) / W; f[i].y += (e[1] * bu + d[1] * bv) / H; }
+  }
+}
 // Tìm các cụm "da mặt" trong mặt nạ AI (vùng liền nhau), trả về khung bao theo tỉ lệ 0..1
 function faceBlobs(fs, mw, mh) {
   const step = Math.max(1, Math.round(Math.max(mw, mh) / 256)), w = Math.ceil(mw / step), h = Math.ceil(mh / step), m = new Uint8Array(w * h), lab = new Uint8Array(w * h), boxes = [];
@@ -151,6 +167,7 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
     if (fsk) for (const [a, b, c, d, n] of faceBlobs(fsk, mw, mh)) { if (n < 40 || found.some(it => { const B = boxOf(it.f), ix = Math.min(c, B[2]) - Math.max(a, B[0]), iy = Math.min(d, B[3]) - Math.max(b, B[1]); return ix > 0 && iy > 0 && ix * iy > (c - a) * (d - b) * .25; })) continue;
       for (const q of [1, 3, 2]) { const L = detectRot(face, bitmap, W, H, [a, b, c, d], q).filter(f => upOK(f, hsk, mw, mh) > 0); if (L.length) { for (const f of L) found.push({ f, s: (c - a) * W * (d - b) * H * 4 }); break; } } }
     const faces = merge(found).filter(f => !fsk || realFace(f, fsk, bsk, mw, mh) || reCheck(seg, bitmap, f, W, H));
+    for (const f of faces) snapBrow(bitmap, f, W, H);
     if (mask && faces.length) hairZoom(seg, bitmap, faces, mask, W, H);
     bitmap.close?.();
     self.postMessage({ id, ok: true, faces, mask }, mask ? [mask.d.buffer] : []);
