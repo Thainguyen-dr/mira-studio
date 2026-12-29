@@ -40,7 +40,7 @@ function detectIn(face, src, W, H, x, y, w, h, size) {
   x = Math.max(0, x); y = Math.max(0, y); w = Math.min(W - x, w); h = Math.min(H - y, h);
   if (w < 16 || h < 16) return [];
   const r = face.detect(crop(src, x, y, w, h, size));
-  return (r.faceLandmarks || []).map(f => f.map(p => ({ x: (x + p.x * w) / W, y: (y + p.y * h) / H })));
+  return (r.faceLandmarks || []).map(f => f.map(p => ({ x: (x + p.x * w) / W, y: (y + p.y * h) / H, z: (p.z || 0) * w / W }))); // z: chiều sâu, cùng đơn vị với x
 }
 // Gộp các mặt trùng nhau (cùng một người được dò nhiều lần) — giữ cái được dò ở vùng nhỏ nhất (chi tiết nhất)
 function merge(list) {
@@ -58,7 +58,7 @@ const boxOf = f => { let a = 1, b = 1, c = 0, d = 0; for (const p of f) { a = Ma
 function detectRot(face, src, W, H, [a, b, c, d], q) {
   const cx = (a + c) / 2 * W, cy = (b + d) / 2 * H, side = Math.max((c - a) * W, (d - b) * H) * 2.2, S = 640, k = S / side, cv = new OffscreenCanvas(S, S), g = cv.getContext('2d', { willReadFrequently: true }), t = q * Math.PI / 2; if (side < 24) return [];
   g.fillStyle = '#777'; g.fillRect(0, 0, S, S); g.imageSmoothingQuality = 'high'; g.translate(S / 2, S / 2); g.rotate(t); g.scale(k, k); g.drawImage(src, -cx, -cy);
-  const co = Math.cos(-t), si = Math.sin(-t); return (face.detect(g.getImageData(0, 0, S, S)).faceLandmarks || []).map(f => f.map(p => { const X = (p.x - .5) * side, Y = (p.y - .5) * side; return { x: (cx + X * co - Y * si) / W, y: (cy + X * si + Y * co) / H }; }));
+  const co = Math.cos(-t), si = Math.sin(-t); return (face.detect(g.getImageData(0, 0, S, S)).faceLandmarks || []).map(f => f.map(p => { const X = (p.x - .5) * side, Y = (p.y - .5) * side; return { x: (cx + X * co - Y * si) / W, y: (cy + X * si + Y * co) / H, z: (p.z || 0) * side / W }; }));
 }
 // > 0: tóc nằm phía trán (đúng chiều); < 0: tóc nằm phía cằm (dò ngược)
 function upOK(f, hs, w, h) {
