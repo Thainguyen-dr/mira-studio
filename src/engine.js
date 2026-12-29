@@ -229,13 +229,17 @@ export function buildMakeup(w, h, faces, V) {
     // phấn mắt: mí trên đến gần chân mày, trừ con mắt
     shadow: layer(x => { G.forEach(g => { for (const U of [UPA, UPB]) { const a = U.map(g.P), b = a.map(p => up(g, p, g.eyeW * .5)).reverse(); poly(x, [...a, ...b]); x.fill(); } }); x.filter = 'none'; x.fillStyle = '#000'; G.forEach(g => { for (const E of [LM.eyeA, LM.eyeB]) { poly(x, E.map(g.P)); x.fill(); } }); }, .025),
     // kẻ mắt: đường mí trên + đuôi mắt hất nhẹ
-    liner: layer(x => G.forEach(g => { for (const [U, outer, inner] of [[UPA, 33, 133], [UPB, 263, 362]]) { const pts = U.map(g.P), o = g.P(outer), n = g.P(inner), dir = norm([o[0] - n[0], o[1] - n[1]]), wing = [o[0] + dir[0] * g.eyeW * .22 - g.down[0] * g.eyeW * .1, o[1] + dir[1] * g.eyeW * .22 - g.down[1] * g.eyeW * .1]; line(x, U[0] === 33 ? [wing, ...pts] : [wing, ...pts], g.eyeW * .07); } }), .006),
+    liner: layer(x => G.forEach(g => { for (const [U, outer, inner] of [[UPA, 33, 133], [UPB, 263, 362]]) { const a = U.map(g.P), o = g.P(outer), n = g.P(inner), dir = norm([o[0] - n[0], o[1] - n[1]]), N = a.length - 1, tip = [o[0] + dir[0] * g.eyeW * .2 - g.down[0] * g.eyeW * .085, o[1] + dir[1] * g.eyeW * .2 - g.down[1] * g.eyeW * .085]; // nét thon: mảnh ở khóe trong, dày dần ra ngoài rồi vuốt nhọn ở đuôi
+      const top = a.map((p, i) => up(g, p, g.eyeW * (.018 + .062 * (1 - i / N) ** .8))), low = a.map(p => up(g, p, -g.eyeW * .012)); x.beginPath(); x.moveTo(tip[0], tip[1]); x.quadraticCurveTo(mid(top[0], tip, .35)[0], mid(top[0], tip, .35)[1], top[1][0], top[1][1]); for (const q of top.slice(2)) x.lineTo(q[0], q[1]); for (const q of low.reverse()) x.lineTo(q[0], q[1]); x.closePath(); x.fill(); } }), .003),
     brow: layer(x => G.forEach(g => { for (const B of [LM.browA, LM.browB]) { poly(x, B.map(g.P)); x.fill(); } }), .012),
     // lòng môi: vùng giữa môi (son loang kiểu Hàn), viền ngoài môi (lip liner)
     lipin: layer(x => G.forEach(g => { const c = [(g.P(13)[0] + g.P(14)[0]) / 2, (g.P(13)[1] + g.P(14)[1]) / 2]; ell(x, c, g.mouthW * .3, g.mouthW * .14, Math.atan2(g.down[1], g.down[0]) - Math.PI / 2); }), .03),
     lipline: layer(x => G.forEach(g => { x.lineWidth = Math.max(1, g.mouthW * .035); poly(x, LM.lipOut.map(g.P)); x.stroke(); }), .004),
     // chuốt mi: dọc mí trên (đậm ở đuôi) + mí dưới nhẹ
-    lash: layer(x => G.forEach(g => { for (const [U, L] of [[UPA, LM.lowA], [UPB, LM.lowB]]) { line(x, U.map(g.P), g.eyeW * .05); x.globalAlpha = .4; line(x, L.map(g.P), g.eyeW * .03); x.globalAlpha = 1; } }), .004),
+    lash: layer(x => G.forEach(g => { for (const [U, L] of [[UPA, LM.lowA], [UPB, LM.lowB]]) { const a = U.map(g.P), o = a[0], n = a[a.length - 1], dir = norm([o[0] - n[0], o[1] - n[1]]); line(x, a, g.eyeW * .045);
+      for (let q = 0, N = 22; q < N; q++) { const t = q / (N - 1) * .86 * (a.length - 1), c = Math.min(a.length - 2, t | 0), p = mid(a[c], a[c + 1], t - c), k = 1 - q / (N - 1), ln = g.eyeW * (.07 + .12 * k) * (q % 3 ? 1 : .8), out = (k - .35) * .9; // từng sợi mi, dài dần về đuôi mắt
+        x.lineWidth = Math.max(.8, g.eyeW * .02); x.beginPath(); x.moveTo(p[0], p[1]); x.quadraticCurveTo(p[0] + dir[0] * ln * out * .7 - g.down[0] * ln * .35, p[1] + dir[1] * ln * out * .7 - g.down[1] * ln * .35, p[0] + dir[0] * ln * out - g.down[0] * ln, p[1] + dir[1] * ln * out - g.down[1] * ln); x.stroke(); }
+      x.globalAlpha = .4; line(x, L.map(g.P), g.eyeW * .03); x.globalAlpha = 1; } }), .0025),
     // bọng mắt cười (aegyo-sal): dải mảnh ngay dưới mí dưới
     aegyo: layer(x => G.forEach(g => { for (const L of [LM.lowA, LM.lowB]) { const a = L.map(g.P).map(p => [p[0] + g.down[0] * g.eyeW * .1, p[1] + g.down[1] * g.eyeW * .1]); line(x, a.slice(1, -1), g.eyeW * .16); } }), .012),
     // tạo khối: dưới gò má, quai hàm, hai bên sống mũi
@@ -836,12 +840,16 @@ function ivoryMap(s, w, h, M, F) {
   const wa = [], wb = []; let seen = 0; for (let y = 0, qs = Math.max(1, Math.round(Math.min(w, h) / 160)); y < h; y += qs) for (let x = 0; x < w; x += qs) { const j = y * w + x; seen++; if (T[j] > .05) continue; const a = toLab(s[j * 4], s[j * 4 + 1], s[j * 4 + 2]); if (a[0] > 70 && a[0] < 97 && Math.hypot(a[1], a[2]) < 16) { wa.push(a[1]); wb.push(a[2]); } }
   const med = a => a.sort((x, y) => x - y)[a.length >> 1] || 0, wk = clamp(wa.length / seen / .1, 0, 1) * .62, oa = clamp(med(wa) + 1, -1, 4) * wk, ob = clamp(med(wb) - 2.2, -1, 9) * wk; // trời lạnh ngả xanh: da không lạnh theo
   const G = [0, 1, 2].map(() => new Float32Array(n)), W = new Float32Array(n);
+  // độ sáng mới: thu hẹp khoảng cách sáng tối giữa các vùng da; trên mặt thu ít (giữ khối), ở tay / cổ / ngực thu nhiều hơn
+  const lift = (L, face) => { const df = Lr - L, k = .2 + .3 * (1 - face); return L + up + (df > 0 ? k * (df < 20 ? df : 20 + (df - 20) * .15) : .3 * df) + (1 - face) * 1.2; };
+  // cả tay lẫn cổ vẫn tối hơn mặt thì nâng thêm phần còn thiếu (chỗ bóng sâu nâng ít để không bạc)
+  const Lb = []; let bw = 0; for (let c = 0; c < n; c++) if (A[3][c] > 0 && A[4][c] < A[3][c] * .1) { Lb.push([toLab(A[0][c] / A[3][c], A[1][c] / A[3][c], A[2][c] / A[3][c])[0], A[3][c]]); bw += A[3][c]; }
+  const more = Ls.length > 6 && bw > tot * .03 ? clamp((lift(pct(Ls, .5), 1) - lift(pct(Lb, .5), 0) - 1) * .8, 0, 5) : 0;
   for (let c = 0; c < n; c++) { if (!(Bb[3][c] > 0)) continue; const m = at(Bs, c), z = at(Bb, c), a = toLab(...m), d = toLab(...z), face = Bs[3][c] > 0 ? clamp(Bs[4][c] / (Bs[3][c] + 1e-6) * 1.2, 0, 1) : 0;
-    // sáng: thu hẹp khoảng cách sáng tối giữa các vùng da; trên mặt thu ít (giữ khối), ở tay / cổ / ngực thu nhiều hơn
-    const df = Lr - a[0], k = .2 + .3 * (1 - face), e = df > 0 ? k * (df < 20 ? df : 20 + (df - 20) * .15) : .3 * df, L = clamp(a[0] + up + e + (1 - face) * 1.2, 0, 95);
+    const L = clamp(lift(a[0], face) + more * (1 - face) * clamp((a[0] - 22) / 25, 0, 1), 0, 95);
     // màu: độ đậm theo độ sáng, sắc kem ở người và trán, còn giữ lại một phần hồng của má
     const C = lerpT(SKC, L), H = (50 - 4 * face) / 57.2958, keep = .5, ta = C * Math.cos(H) + oa + clamp(a[1] - d[1], -4, 9) * keep, tb = C * Math.sin(H) + ob + clamp(a[2] - d[2], -4, 4) * keep * .5;
-    let da = ta - a[1], db = Math.max(tb, ta * .8) - a[2]; // không để da ngả tím const l2 = Math.hypot(da, db); const mx = l2 > 7 ? 7 + (l2 - 7) * .72 : l2; if (l2 > 0) { da *= Math.min(mx, 13) / l2; db *= Math.min(mx, 13) / l2; } // da ngăm / ánh sáng màu: kéo vừa phải, còn là da của chính người đó
+    let da = ta - a[1], db = Math.max(tb, ta * .8) - a[2]; /* không để da ngả tím */ const l2 = Math.hypot(da, db); const own = clamp((a[2] / Math.max(1, a[1]) - .2) / .4, 0, 1), mx = Math.min(l2 > 7 ? 7 + (l2 - 7) * .85 : l2, 16), lim = l2 > 0 ? 1 - own * (1 - mx / l2) : 1; da *= lim; db *= lim; /* da hồng tím vì đèn sân khấu: không giới hạn, đó là màu đèn chứ không phải màu da */ // da ngăm / ánh sáng màu: kéo vừa phải, còn là da của chính người đó
     const o = fromLab(L, a[1] + da, a[2] + db); for (let v = 0; v < 3; v++) G[v][c] = clamp(Math.log(o[v] / Math.max(4, m[v])), -.5, .5); W[c] = (m[0] - m[2]) / (.299 * m[0] + .587 * m[1] + .114 * m[2]); }
   return { G, W, gw, gh, st };
 }
@@ -853,7 +861,7 @@ export function sculptOf(base, ai) { const w = base.width, h = base.height, V = 
 const spotThr = v => 15 - 12.5 * v ** .7; // thanh trượt → độ nổi tối thiểu của nốt bị xóa
 export function process(src, C, M, p, dst, grid, V) {
   const { width: w, height: h, data: s } = src, D = dst.data, { B, Sm } = C, deep = isDeep(D);
-  const tex = (p.texture ?? 60) / 100, sgr = (p.skinGrain || 0) / 100 * 14, MK = M.mk, mk = MK ? { lip: p.mkLip / 100, gl: p.mkGloss / 100, bl: p.mkBlush / 100, sh: p.mkShadow / 100, li: p.mkLiner / 100, br: p.mkBrow / 100, co: p.mkContour / 100, hi: p.mkHigh / 100, L: hex3(p.mkLipC || '#c8324a'), Bc: hex3(p.mkBlushC || '#f2788c'), Sc: hex3(p.mkShadowC || '#b46e5a'), Br: hex3(p.mkBrowC || '#4a3428'), om: (p.mkOmbre || 0) / 100, ll: (p.mkLipLine || 0) / 100, la: (p.mkLash || 0) / 100, ae: (p.mkAegyo || 0) / 100 } : null,
+  const tex = (p.texture ?? 60) / 100, sgr = (p.skinGrain || 0) / 100 * 14, MK = M.mk, mk = MK ? { lip: p.mkLip / 100, gl: p.mkGloss / 100, bl: p.mkBlush / 100, sh: p.mkShadow / 100, li: p.mkLiner / 100, br: p.mkBrow / 100, co: p.mkContour / 100, hi: p.mkHigh / 100, L: hex3(p.mkLipC || '#c8324a'), Bc: hex3(p.mkBlushC || '#f2788c'), Sc: hex3(p.mkShadowC || '#b46e5a'), Br: hex3(p.mkBrowC || '#4a3428'), om: (p.mkOmbre || 0) / 100, ll: (p.mkLipLine || 0) / 100, la: (p.mkLash || 0) / 100, ae: (p.mkAegyo || 0) / 100 } : null, /* màu son, phấn mắt trầm thì phải tối theo, không thì thành hồng chói */ mkDk = (C, a, e, lo, up) => clamp((.299 * C[0] + .587 * C[1] + .114 * C[2]) / a, lo, up) ** e,
     dbA = (p.db || 0) / 100 * .75, clr = (p.clear || 0) / 100, BB = C.BB, sm = p.smooth / 100, wr = p.wrinkle / 100, dk = p.dark / 100, ev = p.even / 100, shn = p.shine / 100,
     ws = p.whiten / 100, ro = p.rosy / 100, gl = p.glow / 100 * .45, sh = p.sharp / 100 * 1.6, cl = p.clarity / 100 * .9,
     hl = p.highlights / 100, sd = p.shadows / 100, dh = (p.dehaze || 0) / 100, nl = (p.nrL || 0) / 100, nc = (p.nrC || 0) / 100, eb = p.eyebright / 100, tw = p.teeth / 100, lc = p.lipcolor / 100,
@@ -862,6 +870,7 @@ export function process(src, C, M, p, dst, grid, V) {
   const VT = vg > 0 ? vigTable(w, h, V) : null, Sk = M.skin, Tn = M.tone || M.skin, UI = M.underI, UR = M.underRef, FI = M.faceI, FR = M.faceRef, F = M.face, U = M.under, N = M.naso, T = M.teeth, E = M.eyes, Lp = M.lips, only = p.skinOnly;
   const N1 = GN - 1, sc = N1 / 255, M2 = C.M2, FW = C.fw || 800;
   // tách tần số: HF = lỗ chân lông (luôn giữ) · M1 = vân / sần nhỏ · MB = loang màu, mảng sáng tối nhỏ · B = khối mặt (giữ)
+  if (mk) { mk.ld = mkDk(mk.L, 108, .85, .5, 1.35); mk.sd = mkDk(mk.Sc, 140, .7, .5, 1); }
   const smT = 2 * (8 + 7 * sm) ** 2, k1max = .7 * sm * (1 - tex), kBmax = .85 * sm, dbT = 2 * 14 ** 2, dbM = (p.db || 0) / 100;
   const hk = hl < 0 && (p.tv || 1) >= 2 ? (1 / (1 + .33 * hl)) ** 4 - 1 : 0; // hạ vùng sáng: nén mềm, chỗ sáng hơn luôn vẫn sáng hơn (không thành mảng xám)
   const lam = Math.max(1, FW * .0028), gAmp = sgr > 0 ? (p.skinGrain || 0) / 100 * 2.4 : 0;
@@ -921,18 +930,18 @@ export function process(src, C, M, p, dst, grid, V) {
     if (mk) {
       const tint = (C, q, ls) => { if (q <= 0) return; const l = .299 * r + .587 * g + .114 * b, lc = .299 * C[0] + .587 * C[1] + .114 * C[2] + 1, s = l * ls / lc; r += (C[0] * s - r) * q; g += (C[1] * s - g) * q; b += (C[2] * s - b) * q; };
       const lpm = MK.lipOff ? lpv * (1 - MK.lipOff[j]) : lpv;
-      if (mk.lip && Lp) { const q = lpm * mk.lip; tint(mk.L, q * .9, .92); }
+      if (mk.lip && Lp) { const q = lpm * mk.lip; tint(mk.L, q * .9, .92 * mk.ld); }
       const gq = lpm * mk.gl;
-      if (mk.om && Lp) tint(mk.L, lpm * MK.lipin[j] * mk.om * .9, .78);
+      if (mk.om && Lp) tint(mk.L, lpm * MK.lipin[j] * mk.om * .9, .78 + .1 * Math.max(0, 1 - mk.ld));
       // bóng môi: vệt sáng ướt mọc từ chỗ môi vốn bắt sáng (so với vùng môi quanh nó, không theo ngưỡng cứng) → môi sẫm hay sáng đều có
       if (gq > 0) { const l0 = .299 * Sm[i] + .587 * Sm[i + 1] + .114 * Sm[i + 2], lb = .299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2], l1 = .299 * s[i] + .587 * s[i + 1] + .114 * s[i + 2], t = clamp((l0 * .6 + l1 * .4 - lb * .86) / (lb * .36 + 1), 0, 1), sp = t * t * gq * .5, dp = (1 - t) * gq * .06; r += (255 - r) * sp - r * dp; g += (255 - g) * sp - g * dp; b += (255 - b) * sp - b * dp; }
       if (mk.ll) { const q = MK.lipline[j] * mk.ll * .7; tint(mk.L, q, .62); }
       if (mk.bl) tint(mk.Bc, MK.blush[j] * mk.bl * .42, 1);
-      if (mk.la) { const q = MK.lash[j] * mk.la; r *= 1 - q * .7; g *= 1 - q * .72; b *= 1 - q * .7; }
+      if (mk.la) { const q = MK.lash[j] * mk.la; r *= 1 - q * .85; g *= 1 - q * .86; b *= 1 - q * .85; }
       if (mk.ae) { const q = MK.aegyo[j] * mk.ae * .5; r += (255 - r) * q * .32; g += (255 - g) * q * .26; b += (255 - b) * q * .28; }
-      if (mk.sh) tint(mk.Sc, MK.shadow[j] * mk.sh * .55, .86);
-      if (mk.li) { const q = MK.liner[j] * mk.li * .8; r *= 1 - q * .85; g *= 1 - q * .87; b *= 1 - q * .87; }
-      if (mk.br) { const q = MK.brow[j] * mk.br; tint(mk.Br, q * .5, .78); r *= 1 - q * .18; g *= 1 - q * .2; b *= 1 - q * .2; }
+      if (mk.sh) tint(mk.Sc, MK.shadow[j] * mk.sh * .9, .9 * mk.sd);
+      if (mk.li) { const q = MK.liner[j] * mk.li * 1.05; r *= 1 - q * .85; g *= 1 - q * .87; b *= 1 - q * .87; }
+      if (mk.br) { const q = MK.brow[j] * mk.br; tint(mk.Br, q * .6, .74); r *= 1 - q * .22; g *= 1 - q * .24; b *= 1 - q * .24; }
       if (mk.co) { const q = MK.contour[j] * mk.co * .2; r *= 1 - q * .9; g *= 1 - q; b *= 1 - q * 1.05; }
       if (mk.hi) { const q = MK.high[j] * mk.hi * .16; r += (255 - r) * q; g += (255 - g) * q; b += (255 - b) * q * .95; }
     }
