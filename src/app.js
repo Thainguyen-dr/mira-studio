@@ -20,7 +20,7 @@ const MK_G = [['theme', 'Trang điểm chủ đề', []], ['brow', 'Lông mày',
 // thứ tự và cách gom mục theo các app retouch hàng loạt: khuyết điểm → làm mịn → dáng mặt → mắt → răng môi → trang điểm
 const PORTRAIT = [
   ['clean', 'Khuyết điểm', [['acne', 'Xóa mụn AI', 0, 100], ['body', 'Xóa khuyết điểm da cơ thể', 0, 100], ['shine', 'Giảm bóng dầu', 0, 100], ['wrinkle', 'Xóa nếp nhăn, rãnh cười', 0, 100, 1], ['dark', 'Xóa quầng thâm', 0, 100, 1]]],
-  ['skin', 'Làm mịn da', [['db', 'Đều sáng tối da (dodge & burn)', 0, 100], ['smooth', 'Mịn da', 0, 100], ['texture', 'Giữ kết cấu da', 0, 100], ['skinGrain', 'Hạt da tự nhiên', 0, 100], ['even', 'Đều màu da', 0, 100], ['ivory', 'Da kem hồng (mặt, cổ, tay cùng một tông)', 0, 100], ['clear', 'Da trong (bớt vàng, sáng trong)', 0, 100], ['whiten', 'Trắng da', 0, 100], ['rosy', 'Hồng hào', 0, 100], ['sculpt', 'Đánh khối da (gò má, sống mũi, quai hàm, cơ thể)', 0, 100]]],
+  ['skin', 'Làm mịn da', [['db', 'Đều sáng tối da (dodge & burn)', 0, 100], ['smooth', 'Mịn da', 0, 100], ['texture', 'Giữ kết cấu da', 0, 100], ['skinGrain', 'Hạt da tự nhiên', 0, 100], ['even', 'Đều màu da', 0, 100], ['ivory', 'Da kem hồng (mặt, cổ, tay cùng một tông)', 0, 100], ['skinKeep', 'Màu da: kem ↔ giữ màu thật', -100, 100], ['clear', 'Da trong (bớt vàng, sáng trong)', 0, 100], ['whiten', 'Trắng da', 0, 100], ['rosy', 'Hồng hào', 0, 100], ['sculpt', 'Đánh khối da (gò má, sống mũi, quai hàm, cơ thể)', 0, 100]]],
   ['face', 'Định hình khuôn mặt', FACE_ROWS, 1],
   ['eyes', 'Mắt', [['eyebright', 'Mắt sáng', 0, 100, 1]], 1],
   ['teeth', 'Răng, môi', [['teeth', 'Trắng răng', 0, 100, 1], ['lipcolor', 'Môi tươi', 0, 100, 1]], 1],
@@ -704,10 +704,19 @@ function putPreset(y, obj) {
 }
 $('auto').onclick = () => { const x = im(); if (!x) return; const n = batchDo('Tự động làm đẹp', y => Object.assign(y.params, AUTO)); loadParams(); invalidateHi(); req(); toast(n > 1 ? `Đã tự động làm đẹp ${n} ảnh` : x.ai?.faces.length ? 'Đã tự động làm đẹp' : 'Đã làm đẹp da · chưa thấy khuôn mặt nên bỏ qua chỉnh dáng'); };
 
+// Loại da từng người: AI đo một lần trên bản thu nhỏ, Da studio dựa vào đó để chỉnh riêng cho mỗi người
+let kindT = 0;
+function kindShow(x, faces) {
+  const el = $('skkind') || (() => { $('aiinfo').insertAdjacentHTML('afterend', '<p class="hint" id="skkind" hidden></p>'); return $('skkind'); })(); clearTimeout(kindT);
+  if (!faces) { el.hidden = true; return; }
+  const draw = () => { const L = (x.kinds || []).map((k, i) => k && [i, k]).filter(Boolean); el.hidden = !L.length; el.innerHTML = '<span>Loại da AI nhận:</span> ' + L.slice(0, 6).map(([i, k]) => `<span>Mặt ${i + 1}</span> <b>${k.t < .25 ? 'da sáng' : k.t < .31 ? 'da trung bình' : 'da ngăm'}</b>${k.h < 40 ? ' <span>(ánh hồng)</span>' : k.h > 51 ? ' <span>(ánh vàng)</span>' : ''}`).join(' · ') + (L.length > 6 ? ' …' : ''); };
+  if (x.kinds && x.kindF === x.ai.faces) return draw(); x.kinds = null; el.hidden = true;
+  kindT = setTimeout(async () => { try { await needO(x); if (im() !== x || !x.orig || x.aiState !== 'done') return; const z = Math.min(1, 720 / Math.max(x.orig.width, x.orig.height)), w = Math.max(8, Math.round(x.orig.width * z)), h = Math.max(8, Math.round(x.orig.height * z)), a = mkC(x.orig.width, x.orig.height), b = mkC(w, h), g = b.getContext('2d', { willReadFrequently: true }); a.getContext('2d').putImageData(x.orig, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(a, 0, 0, w, h); const F = x.ai.faces; x.kinds = E.skinKinds(g.getImageData(0, 0, w, h), x.ai); x.kindF = F; if (im() === x) draw(); } catch (e) { console.error(e); } }, 350);
+}
 function refreshAI() {
   const x = im(), faces = x?.aiState === 'done' ? x.ai.faces.length : 0;
   $('aiinfo').textContent = !x ? '' : x.aiState === 'done' ? (faces ? `AI thấy ${faces} khuôn mặt trong ảnh.` : 'AI không thấy khuôn mặt rõ: các mục chỉnh mặt sẽ không có tác dụng.') : x.aiState === 'error' ? 'AI gặp lỗi với ảnh này.' : 'AI đang phân tích ảnh…';
-  document.querySelectorAll('.row[data-ai]').forEach(r => r.classList.toggle('dim', !faces));
+  kindShow(x, faces); document.querySelectorAll('.row[data-ai]').forEach(r => r.classList.toggle('dim', !faces));
   document.querySelectorAll('.aitag').forEach(t => t.textContent = !x || x.aiState !== 'done' ? 'AI…' : faces ? `AI · ${faces} mặt` : 'AI · không thấy mặt');
   $('bgneed').textContent = !x ? '' : x.aiState === 'done' ? (x.ai.seg ? 'AI đã tách người khỏi nền, không cần tô tay.' : 'Không tách được nền ảnh này.') : 'AI đang phân tích ảnh…';
 }
