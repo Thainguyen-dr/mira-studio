@@ -357,7 +357,7 @@ export const EN2 = {
  "Không tự thay được app ở vị trí hiện tại — hãy tải bản mới từ trang GitHub": "The app can't update itself from its current location — please download the new version from GitHub",
  "Tải bản mới thất bại (": "Downloading the update failed (",
  "Da": "Skin", "Tóc": "Hair", "Bóng tóc": "Hair shine", "Tóc đậm ↔ sáng": "Hair darker ↔ lighter", "Sợi tóc mềm ↔ rõ": "Strands softer ↔ crisper", "Che tóc bạc": "Cover grey hair", "Nhuộm màu tóc": "Hair dye", "Chỉnh tóc cho": "Edit hair of", "Chọn người chỉnh tóc": "Choose whose hair to edit", "Bấm để bật / tắt chỉnh tóc cho người này": "Click to turn hair edits on / off for this person", "Màu tóc": "Hair color",
- "Màu da: kem ↔ giữ màu thật": "Skin color: ivory ↔ keep natural", "Loại da AI nhận:": "Skin types found:", "da sáng": "light skin", "da trung bình": "medium skin", "da ngăm": "tan skin", "(ánh hồng)": "(pinkish)", "(ánh vàng)": "(golden)",
+ "Giữ màu da khi đổi màu": "Protect skin color", "Màu da: kem ↔ giữ màu thật": "Skin color: ivory ↔ keep natural", "Loại da AI nhận:": "Skin types found:", "da sáng": "light skin", "da trung bình": "medium skin", "da ngăm": "tan skin", "(ánh hồng)": "(pinkish)", "(ánh vàng)": "(golden)",
  "Tệp tải về bị thiếu, hãy thử lại": "The download is incomplete, please try again",
  "Gói cập nhật bị hỏng": "The update package is damaged",
  "Gói cập nhật không có app": "The update package has no app inside",

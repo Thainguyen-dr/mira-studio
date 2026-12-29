@@ -40,7 +40,7 @@ const COLOR = [
 ];
 // Các mục chỉnh chuyên sâu kiểu Capture One (đặt sau Đường cong / HSL)
 const PRO = [
-  ['skintone', 'Tông da đồng đều (Skin Tone)', [['stHue', 'Đều sắc da (bớt loang vàng / đỏ)', 0, 100], ['stSat', 'Đều độ đậm màu da', 0, 100], ['stLig', 'Đều độ sáng da', 0, 100]]],
+  ['skintone', 'Tông da đồng đều (Skin Tone)', [['skinGuard', 'Giữ màu da khi đổi màu', 0, 100], ['stHue', 'Đều sắc da (bớt loang vàng / đỏ)', 0, 100], ['stSat', 'Đều độ đậm màu da', 0, 100], ['stLig', 'Đều độ sáng da', 0, 100]]],
   ['levels', 'Levels', [['lvB', 'Điểm đen đầu vào', 0, 100], ['lvW', 'Điểm trắng đầu vào', 0, 100], ['lvG', 'Trung tính (gamma)', -100, 100], ['lvOB', 'Nâng đen đầu ra (matte)', 0, 100], ['lvOW', 'Hạ trắng đầu ra', 0, 100]]]
 ];
 const ALL_ROWS = [...PORTRAIT, ...COLOR, ...PRO].flatMap(s => s[2]);
@@ -48,11 +48,11 @@ const BEAUTY = [
   ['Gốc', {}],
   ['Tự nhiên', { acne: 50, smooth: 25, db: 45, dark: 30, wrinkle: 20, even: 25, clear: 25, whiten: 5, rosy: 5, sharp: 12, eyebright: 15, teeth: 20 }],
   ['Studio', { acne: 70, body: 40, smooth: 35, db: 65, sculpt: 35, clear: 35, wrinkle: 45, dark: 55, even: 35, shine: 40, whiten: 15, sharp: 22, contrast: 10, clarity: 10, eyebright: 30, teeth: 35, lipcolor: 15 }],
-  ['Hàn Quốc', { acne: 70, smooth: 40, db: 60, wrinkle: 35, dark: 50, even: 40, clear: 50, whiten: 20, rosy: 15, glow: 20, exposure: 6, contrast: -8, sat: -8, warm: -5, slim: 8, vline: 6, eyes: 6, lut: 'kr-pastel', lutAmt: 60 }],
+  ['Hàn Quốc', { acne: 70, smooth: 40, db: 60, wrinkle: 35, dark: 50, even: 40, clear: 50, whiten: 20, rosy: 15, glow: 20, exposure: 6, contrast: -8, sat: -8, warm: -5, slim: 8, vline: 6, eyes: 6, lut: 'kr-pastel', lutAmt: 60, skinGuard: 100 }],
   ['Trong veo', { acne: 60, smooth: 45, dark: 35, whiten: 25, exposure: 10, contrast: 5, vibrance: 10, warm: -15, glow: 15, eyebright: 25 }],
-  ['Cưới sang', { acne: 70, body: 50, smooth: 40, db: 65, sculpt: 35, clear: 40, wrinkle: 40, dark: 50, even: 40, shine: 50, whiten: 20, glow: 20, highlights: -20, shadows: 15, lut: 'cream', lutAmt: 70 }],
-  ['Kỷ yếu', { acne: 60, smooth: 45, dark: 40, even: 30, whiten: 20, rosy: 10, vibrance: 15, exposure: 5, lut: 'jp-portrait', lutAmt: 60 }],
-  ['Film ấm', { acne: 50, smooth: 30, lut: 'gold', lutAmt: 85, grain: 25, vig: 20 }],
+  ['Cưới sang', { acne: 70, body: 50, smooth: 40, db: 65, sculpt: 35, clear: 40, wrinkle: 40, dark: 50, even: 40, shine: 50, whiten: 20, glow: 20, highlights: -20, shadows: 15, lut: 'cream', lutAmt: 70, skinGuard: 100 }],
+  ['Kỷ yếu', { acne: 60, smooth: 45, dark: 40, even: 30, whiten: 20, rosy: 10, vibrance: 15, exposure: 5, lut: 'jp-portrait', lutAmt: 60, skinGuard: 100 }],
+  ['Film ấm', { acne: 50, smooth: 30, lut: 'gold', lutAmt: 85, skinGuard: 70, grain: 25, vig: 20 }],
   ['Đen trắng', { acne: 60, smooth: 35, lut: 'de-mono', lutAmt: 100, vig: 20, grain: 15 }]
 ];
 // Tự động làm đẹp kiểu retouch Trung Quốc: da đều màu đều sáng tối, trong, giữ lỗ chân lông, không bóp méo khuôn mặt
@@ -792,7 +792,7 @@ const TONES = [
 const SKIN_W = { acne: 70, body: 55, smooth: 42, texture: 52, db: 70, sculpt: 50, wrinkle: 40, dark: 50, even: 45, shine: 45, clear: 0, whiten: 0, rosy: 0, ivory: 75, eyebright: 20, teeth: 25, lipcolor: 10 };
 let toneSkin = store.get('mira.toneskin', false);
 const TONE_LIST = TONES.flatMap(([g, L], q) => L.map(([n, p, h, gd]) => ({ n, g, p, h, gd, wed: !q })));
-function toneP(t) { const D = E.DEFAULTS, o = {}; for (const [k, , keys] of CPG) if (['light', 'wb', 'color', 'detail', 'lut'].includes(k)) for (const q of keys) if (q !== 'nrL' && q !== 'nrC' && q !== 'sharp' && D[q] !== undefined) o[q] = clone(D[q]); Object.assign(o, t.p); for (const k in t.h) o.hsl[k] = t.h[k].slice(); if (t.gd) Object.assign(o.grade, t.gd); return o; }
+function toneP(t) { const D = E.DEFAULTS, o = {}; for (const [k, , keys] of CPG) if (['light', 'wb', 'color', 'detail', 'lut'].includes(k)) for (const q of keys) if (q !== 'nrL' && q !== 'nrC' && q !== 'sharp' && D[q] !== undefined) o[q] = clone(D[q]); o.skinGuard = 100; Object.assign(o, t.p); for (const k in t.h) o.hsl[k] = t.h[k].slice(); if (t.gd) Object.assign(o.grade, t.gd); return o; }
 const allPresets = () => [{ n: 'Da cưới studio', p: SKIN_W, style: 1, tone: 'Làn da', skin: 1 }, ...TONE_LIST.map(t => { t.full ||= toneP(t); return { n: t.n, p: t.wed && toneSkin ? t.both ||= { ...t.full, ...SKIN_W } : t.full, style: 1, tone: t.g }; }), ...BEAUTY.map(([n, p]) => ({ n, p })), ...userPresets.map((u, i) => ({ n: u.name, p: u.params, u: i, style: u.style }))];
 function renderTiles() {
   $('luts').innerHTML = lutList().map(l => `<button class="tile" data-g="${l.cube ? 'cube' : l.g || ''}" data-lut="${esc(l.id)}" title="${esc(l.desc || (l.cube ? 'LUT đã nhập' : ''))}"><canvas width="90" height="120"></canvas>${esc(l.name)}${l.cube ? '<span class="x" title="Xóa LUT này">×</span>' : ''}</button>`).join('');
@@ -3563,7 +3563,7 @@ $('cmpv').onclick = () => toggleCg();
 
 // ---- Sao chép / đồng bộ có chọn lọc + Style ----
 const CPG = [['raw', 'Rửa RAW', ['raw']], ['light', 'Ánh sáng, Levels, Đường cong', ['tv', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'dehaze', 'lvB', 'lvW', 'lvG', 'lvOB', 'lvOW', 'curves']], ['wb', 'Cân bằng trắng', ['warm', 'tint']],
-  ['color', 'Màu: độ rực, HSL, Color Editor, bánh xe màu, tông da', ['vibrance', 'sat', 'hsl', 'ce', 'grade', 'stHue', 'stSat', 'stLig']], ['detail', 'Chi tiết & giảm nhiễu', ['clarity', 'sharp', 'glow', 'fade', 'vig', 'grain', 'nrL', 'nrC']], ['lut', 'LUT', ['tv', 'lut', 'lutAmt']],
+  ['color', 'Màu: độ rực, HSL, Color Editor, bánh xe màu, tông da', ['vibrance', 'sat', 'hsl', 'ce', 'grade', 'skinGuard', 'stHue', 'stSat', 'stLig']], ['detail', 'Chi tiết & giảm nhiễu', ['clarity', 'sharp', 'glow', 'fade', 'vig', 'grain', 'nrL', 'nrC']], ['lut', 'LUT', ['tv', 'lut', 'lutAmt']],
   ['portrait', 'Chân dung & trang điểm', [...PORTRAIT.flatMap(s => s[2].map(r => r[0])), ...Object.keys(MK0), 'mkLook', 'mkAmt', 'mkLipC', 'mkBlushC', 'mkShadowC', 'mkBrowC', 'hairC', 'skinOnly', 'keepMole']], ['layers', 'Lớp gradient / cả ảnh', ['layers']], ['bg', 'Phông nền', ['bgmode', 'bgblur', 'bgcolor', 'feather', 'edge']]];
 let cpSel = new Set(store.get('mira.cpg', CPG.map(g => g[0]))), cpMode = 'copy';
 $('cpg').innerHTML = CPG.map(([k, n]) => `<label class="chk"><input type="checkbox" data-g="${k}"> ${n}</label>`).join('');
