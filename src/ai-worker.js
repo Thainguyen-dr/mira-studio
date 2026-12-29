@@ -94,6 +94,23 @@ function reCheck(seg, src, f, W, H) {
   const r = seg.segment(crop(src, x, y, w, h, 384)), m = r.confidenceMasks; if (!m || m.length < 4) { r.close?.(); return true; }
   const ok = realFace(f.map(p => ({ x: (p.x * W - x) / w, y: (p.y * H - y) / h })), m[3].getAsFloat32Array(), m[2].getAsFloat32Array(), m[0].width, m[0].height); r.close?.(); return ok;
 }
+// Tóc: cả ảnh chỉ được mô hình nhìn ở cỡ nhỏ nên hay sót lọn, lem mép → cắt riêng từng cái đầu, phóng to, hỏi lại rồi hòa vào mặt nạ
+function hairZoom(seg, src, faces, mask, W, H) {
+  const { w: mw, h: mh, d } = mask, L = faces.map(f => { const [a, b, c, e] = boxOf(f), s = Math.max((c - a) * W, (e - b) * H); return { x: (a + c) / 2 * W - (f[152].x - f[10].x) * W * .15, y: (b + e) / 2 * H - (f[152].y - f[10].y) * H * .15, s }; }).filter(q => q.s > 24 && q.s * 3.2 < Math.max(W, H) * .85).sort((a, b) => b.s - a.s).reduce((l, q) => { if (l.length < 6 && !l.some(o => Math.hypot(o.x - q.x, o.y - q.y) < o.s * 1.05 - q.s * .35 && q.s > o.s * .55)) l.push(q); return l; }, []); // mặt nằm gọn trong ô của mặt lớn hơn thì dùng chung
+  if (!L.length) return; const S = new Float32Array(mw * mh), K = new Float32Array(mw * mh);
+  for (const q of L) {
+    const x0 = Math.max(0, q.x - q.s * 1.6), y0 = Math.max(0, q.y - q.s * 1.6), w = Math.min(W, q.x + q.s * 1.6) - x0, h = Math.min(H, q.y + q.s * 1.6) - y0; if (w < 24 || h < 24) continue;
+    const r = seg.segment(crop(src, x0, y0, w, h, 256)), m = r.confidenceMasks; if (!m || m.length < 4) { r.close?.(); continue; }
+    const hr = m[1].getAsFloat32Array(), cw = m[1].width, ch = m[1].height;
+    for (let y = Math.max(0, y0 / H * mh | 0); y < Math.min(mh, (y0 + h) / H * mh); y++) for (let x = Math.max(0, x0 / W * mw | 0); x < Math.min(mw, (x0 + w) / W * mw); x++) {
+      const X = (x + .5) / mw * W, Y = (y + .5) / mh * H, t = Math.max(0, Math.min(1, (1.5 - Math.hypot(X - q.x, Y - q.y) / q.s) / .45)); if (!(t > 0)) continue;
+      const u = Math.max(0, Math.min(cw - 1.001, (X - x0) / w * cw - .5)), v = Math.max(0, Math.min(ch - 1.001, (Y - y0) / h * ch - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * cw + i, k = t / (.05 + (Math.hypot(X - q.x, Y - q.y) / q.s) ** 2), c = y * mw + x;
+      S[c] += k * ((hr[o] * (1 - a) + hr[o + 1] * a) * (1 - b) + (hr[o + cw] * (1 - a) + hr[o + cw + 1] * a) * b); K[c] += k; if (t < 1) { S[c] += (1 - t) * d[c * 4 + 2] / 255; K[c] += 1 - t; }
+    }
+    r.close?.();
+  }
+  for (let c = 0; c < S.length; c++) if (K[c] > 0) d[c * 4 + 2] = S[c] / K[c] * 255;
+}
 self.onmessage = async ({ data: { id, type, bitmap } }) => {
   try {
     const { face, seg } = await load();
@@ -134,6 +151,7 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
     if (fsk) for (const [a, b, c, d, n] of faceBlobs(fsk, mw, mh)) { if (n < 40 || found.some(it => { const B = boxOf(it.f), ix = Math.min(c, B[2]) - Math.max(a, B[0]), iy = Math.min(d, B[3]) - Math.max(b, B[1]); return ix > 0 && iy > 0 && ix * iy > (c - a) * (d - b) * .25; })) continue;
       for (const q of [1, 3, 2]) { const L = detectRot(face, bitmap, W, H, [a, b, c, d], q).filter(f => upOK(f, hsk, mw, mh) > 0); if (L.length) { for (const f of L) found.push({ f, s: (c - a) * W * (d - b) * H * 4 }); break; } } }
     const faces = merge(found).filter(f => !fsk || realFace(f, fsk, bsk, mw, mh) || reCheck(seg, bitmap, f, W, H));
+    if (mask && faces.length) hairZoom(seg, bitmap, faces, mask, W, H);
     bitmap.close?.();
     self.postMessage({ id, ok: true, faces, mask }, mask ? [mask.d.buffer] : []);
   } catch (err) {

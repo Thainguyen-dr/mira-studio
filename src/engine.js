@@ -835,6 +835,19 @@ const headsOf = (faces, V) => (faces || []).map(f => { const g = geo(f, V), p = 
 const SKC = [[35, 19], [50, 19.5], [62, 17.5], [72, 15.2], [80, 12.8], [90, 8.5]]; // độ sáng → độ đậm màu của da studio
 // Loại da của một người, đo ở phần da được chiếu sáng trên mặt. t = độ đậm màu so với độ sáng: gần như không đổi khi ảnh thiếu sáng, nên da trắng trong bóng râm không bị nhầm là da ngăm
 const skinKind = (L, a, b, oa, ob) => { const t = Math.hypot(a - oa, b - ob) / (L + 16), q = clamp((t - .235) / .085, 0, 1); return { L, a, b, t, g: q * q * (3 - 2 * q), h: Math.atan2(b - ob, Math.max(1, a - oa)) * 57.2958 }; };
+// Màu đèn của cảnh, đo ở những chỗ sáng nhất ngoài da (váy, tường, đèn). Trả về mức lệch của từng kênh (log); trong khoảng ánh sáng thường gặp thì coi như không lệch
+function lightTint(s, w, h, T) {
+  const q = Math.max(1, Math.round(Math.min(w, h) / 200)), m = [0, 0, 0]; let k = 0, n = 0;
+  for (let y = 0; y < h; y += q) for (let x = 0; x < w; x += q) { const j = y * w + x, i = j * 4; if (T[j] > .05 || Math.max(s[i], s[i + 1], s[i + 2]) > 252) continue; const r = lin1(s[i]), g = lin1(s[i + 1]), b = lin1(s[i + 2]), e = (.2126 * r + .7152 * g + .0722 * b) ** 3; m[0] += r * e; m[1] += g * e; m[2] += b * e; k += e; n++; }
+  if (n < 400 || !(k > 0)) return null; const r = Math.log((m[0] + 1e-9) / (m[1] + 1e-9)), b = Math.log((m[2] + 1e-9) / (m[1] + 1e-9)); const v = clamp(Math.hypot(r - clamp(r, -.1, .24), b - clamp(b, -.3, .14)) / .12, 0, 1), k1 = v * v * (3 - 2 * v); return [(r - .05) * k1, 0, (b + .06) * k1];
+}
+// Loại da sau khi trừ màu đèn. Trừ tới đâu da ra khỏi màu da người thì dừng ở đó (nền đỏ, nền xanh không phải là đèn)
+function skinKindLit(L, a, b, oa, ob, tint) {
+  const k0 = skinKind(L, a, b, oa, ob); k0.lit = 0; if (!tint || Math.hypot(tint[0], tint[2]) < .02) return k0;
+  const c = fromLab(L, a, b).map(lin1), y0 = .2126 * c[0] + .7152 * c[1] + .0722 * c[2], away = k => Math.max(0, .17 - k.t) * 8 + Math.max(0, k.t - .36) * 8 + Math.max(0, 34 - k.h) / 12 + Math.max(0, k.h - 58) / 12; let best = k0, m = away(k0), f1 = 0;
+  for (let i = 1; i <= 10; i++) { const f = i / 10, q = c.map((v, j) => v * Math.exp(-tint[j] * f)), y = y0 / (.2126 * q[0] + .7152 * q[1] + .0722 * q[2]), l = toLab(...q.map(v => gam1(Math.min(1, v * y)))), k = skinKind(...l, oa * (1 - f), ob * (1 - f)), w = away(k); if (w > m + .02 && w > .15) break; best = k; m = Math.min(m, w); f1 = f; }
+  return { ...best, L, a, b, lit: clamp(Math.hypot(tint[0], tint[2]) * f1 / .45, 0, 1) };
+}
 function ivoryMap(s, w, h, M, F, heads, keep = 0) {
   const T = M.tone || M.skin, st = Math.max(1, F / 24), gw = Math.max(2, Math.ceil(w / st)), gh = Math.max(2, Math.ceil(h / st)), n = gw * gh, A = [0, 1, 2, 3, 4].map(() => new Float32Array(n)), q = Math.max(1, Math.floor(st / 4)), ov = M.oval; if (!T) return null;
   for (let y = 0; y < h; y += q) { const gy = Math.min(gh - 1, y / st | 0) * gw; for (let x = 0; x < w; x += q) { const j = y * w + x, k = T[j]; if (k < .3) continue; const i = j * 4, r = s[i], g = s[i + 1], b = s[i + 2], l = .299 * r + .587 * g + .114 * b; if (l < 30 || l > 250 || r < b) continue; const c = gy + Math.min(gw - 1, x / st | 0); A[0][c] += r * k; A[1][c] += g * k; A[2][c] += b * k; A[3][c] += k; if (ov) A[4][c] += k * ov[j]; } }
@@ -844,12 +857,12 @@ function ivoryMap(s, w, h, M, F, heads, keep = 0) {
   const wa = [], wb = [], wl = []; let seen = 0; for (let y = 0, qs = Math.max(1, Math.round(Math.min(w, h) / 160)); y < h; y += qs) for (let x = 0; x < w; x += qs) { const j = y * w + x; seen++; if (T[j] > .05) continue; const a = toLab(s[j * 4], s[j * 4 + 1], s[j * 4 + 2]); if (a[0] > 40 && a[0] < 97 && Math.hypot(a[1], a[2]) < 16) wl.push(a); }
   { const q = wl.map(v => v[0]).sort((x, y) => x - y), hi = clamp((q[q.length * .95 | 0] || 0) * .8, 45, 70); for (const v of wl) if (v[0] > hi) { wa.push(v[1]); wb.push(v[2]); } } // ảnh thiếu sáng: vùng trắng cũng tối đi, ngưỡng hạ theo
   const med = a => a.sort((x, y) => x - y)[a.length >> 1] || 0, wk = clamp(wa.length / seen / .1, 0, 1) * .62, oa = clamp(med(wa) + 1, -1, 4) * wk, ob = clamp(med(wb) - 2.2, -1, 9) * wk; // trời lạnh ngả xanh: da không lạnh theo
-  const G = [0, 1, 2].map(() => new Float32Array(n)), W = new Float32Array(n), Kg = new Float32Array(n);
+  const tint = lightTint(s, w, h, T), G = [0, 1, 2].map(() => new Float32Array(n)), W = new Float32Array(n), Kg = new Float32Array(n);
   // mỗi người một đích riêng: gom các ô da mặt theo người gần nhất, lấy phần được chiếu sáng để biết loại da
   const HD = heads?.length ? heads : [null], near = c => { if (HD.length < 2) return 0; const X = (c % gw + .5) * st, Y = ((c / gw | 0) + .5) * st; let b = 0, m = 1e9; HD.forEach((q, i) => { const d = Math.hypot(X - q[0], Y - q[1]) / q[2]; if (d < m) { m = d; b = i; } }); return b; };
   const all = [], per = HD.map(() => []), body = HD.map(() => []);
   for (let c = 0; c < n; c++) if (A[3][c] > 0) { const v = [...toLab(A[0][c] / A[3][c], A[1][c] / A[3][c], A[2][c] / A[3][c]), A[3][c]], i = near(c); all.push(v); if (A[4][c] > A[3][c] * .8) per[i].push(v); else if (A[4][c] < A[3][c] * .1) body[i].push(v); }
-  const mid = (a, k) => { const b = a.map(v => v[k]).sort((x, y) => x - y); return b[b.length >> 1]; }, kind = a => { const b = [...a].sort((x, y) => x[0] - y[0]).slice(a.length * .45 | 0, Math.max(1, Math.ceil(a.length * .9))); return skinKind(mid(b, 0), mid(b, 1), mid(b, 2), oa, ob); }, any = kind(all);
+  const mid = (a, k) => { const b = a.map(v => v[k]).sort((x, y) => x - y); return b[b.length >> 1]; }, kind = a => { const b = [...a].sort((x, y) => x[0] - y[0]).slice(a.length * .45 | 0, Math.max(1, Math.ceil(a.length * .9))); return skinKindLit(mid(b, 0), mid(b, 1), mid(b, 2), oa, ob, tint); }, any = kind(all);
   const sum = a => a.reduce((t, v) => t + v[3], 0), PP = per.map((a, i) => { const k = a.length > 3 ? kind(a) : any; k.up = clamp((IV_L - k.L) * (k.L < 73 ? .36 : .5), -2, 5) * (1 - .3 * k.g); // da ngăm: sáng lên vừa phải, không trắng bệch
     k.lift = (L, face) => { const df = k.L - L, q = .2 + .3 * (1 - face); return L + k.up + (df > 0 ? q * (df < 20 ? df : 20 + (df - 20) * .15) : .3 * df) + (1 - face) * 1.2; }; // thu hẹp khoảng cách sáng tối; trên mặt thu ít (giữ khối), ở tay / cổ / ngực thu nhiều hơn
     k.more = a.length > 3 && sum(body[i]) > tot * .02 ? clamp((k.lift(mid(a, 0), 1) - k.lift(mid(body[i], 0), 0) - 1) * .8, 0, 5) : 0; // tay, cổ vẫn tối hơn mặt thì nâng thêm phần còn thiếu
@@ -857,16 +870,16 @@ function ivoryMap(s, w, h, M, F, heads, keep = 0) {
     k.pink = clamp(.145 * (k.L + 16) - (k.a - oa), 0, 3); return k; }); // da xanh xao: thêm chút hồng
   for (let c = 0; c < n; c++) { if (!(Bb[3][c] > 0)) continue; const m = at(Bs, c), z = at(Bb, c), a = toLab(...m), d = toLab(...z), face = Bs[3][c] > 0 ? clamp(Bs[4][c] / (Bs[3][c] + 1e-6) * 1.2, 0, 1) : 0;
     // ranh giới giữa hai người đứng sát nhau: hòa mềm
-    let K = PP[0]; if (HD.length > 1) { const X = (c % gw + .5) * st, Y = ((c / gw | 0) + .5) * st, D = HD.map(q => Math.hypot(X - q[0], Y - q[1]) / q[2]), m0 = Math.min(...D); let W0 = 0; const P = { L: 0, g: 0, C: 0, a: 0, b: 0, turn: 0, pink: 0, more: 0, y: 0 }; D.forEach((q, i) => { const e = Math.exp((m0 - q) * 9); if (e < .02) return; const k = PP[i]; W0 += e; for (const v of ['L', 'g', 'C', 'a', 'b', 'turn', 'pink', 'more']) P[v] += k[v] * e; P.y += k.lift(a[0], face) * e; }); for (const v in P) P[v] /= W0; K = P; } else K = { ...K, y: K.lift(a[0], face) };
+    let K = PP[0]; if (HD.length > 1) { const X = (c % gw + .5) * st, Y = ((c / gw | 0) + .5) * st, D = HD.map(q => Math.hypot(X - q[0], Y - q[1]) / q[2]), m0 = Math.min(...D); let W0 = 0; const P = { L: 0, g: 0, C: 0, a: 0, b: 0, turn: 0, pink: 0, more: 0, lit: 0, y: 0 }; D.forEach((q, i) => { const e = Math.exp((m0 - q) * 9); if (e < .02) return; const k = PP[i]; W0 += e; for (const v of ['L', 'g', 'C', 'a', 'b', 'turn', 'pink', 'more', 'lit']) P[v] += k[v] * e; P.y += k.lift(a[0], face) * e; }); for (const v in P) P[v] /= W0; K = P; } else K = { ...K, y: K.lift(a[0], face) };
     Kg[c] = K.g; const L = clamp(K.y + K.more * (1 - face) * clamp((a[0] - 22) / 25, 0, 1), 0, 95);
     // đích studio (kem hồng): độ đậm theo độ sáng, còn giữ một phần hồng của má
     const C = lerpT(SKC, L), H = (50 - 4 * face) / 57.2958, sa = C * Math.cos(H) + oa + clamp(a[1] - d[1], -4, 9) * .5, sb = C * Math.sin(H) + ob + clamp(a[2] - d[2], -4, 4) * .25;
     // màu da thật của chính người đó: trên mặt theo từng chỗ, ở tay / cổ kéo về gần màu mặt; người càng ngăm càng giữ nhiều
-    const q = .8 * face + .5 * (1 - face), f = clamp((a[0] + 16) / (K.L + 16), .6, 1.15), pa = a[1] * q + K.a * f * (1 - q), pb = a[2] * q + K.b * f * (1 - q), cs = Math.cos(K.turn), sn = Math.sin(K.turn), ka = (pa * cs - pb * sn) * .97, kb = (pa * sn + pb * cs) * .97, k = clamp(KEEP0 + KEEP1 * K.g + keep * .5, 0, 1);
+    const q = .8 * face + .5 * (1 - face), f = clamp((a[0] + 16) / (K.L + 16), .6, 1.15), pa = a[1] * q + K.a * f * (1 - q), pb = a[2] * q + K.b * f * (1 - q), cs = Math.cos(K.turn), sn = Math.sin(K.turn), ka = (pa * cs - pb * sn) * .97, kb = (pa * sn + pb * cs) * .97, k0 = KEEP0 + KEEP1 * K.g, k = clamp(k0 + (.95 - k0) * clamp(K.lit, 0, 1) + keep * .5, 0, 1);
     const ta = sa + (ka - sa) * k + K.pink, tb = sb + (kb - sb) * k;
     let da = ta - a[1], db = Math.max(tb, ta * .8) - a[2]; /* không để da ngả tím */ const l2 = Math.hypot(da, db); const own = clamp((a[2] / Math.max(1, a[1]) - .2) / .4, 0, 1), mx = Math.min(l2 > 7 ? 7 + (l2 - 7) * .85 : l2, 16), lim = l2 > 0 ? 1 - own * (1 - mx / l2) : 1; da *= lim; db *= lim; /* da hồng tím vì đèn sân khấu: không giới hạn, đó là màu đèn chứ không phải màu da */
     const o = fromLab(L, a[1] + da, a[2] + db); for (let v = 0; v < 3; v++) G[v][c] = clamp(Math.log(o[v] / Math.max(4, m[v])), -.5, .5); W[c] = (m[0] - m[2]) / (.299 * m[0] + .587 * m[1] + .114 * m[2]); }
-  return { G, W, Kg, gw, gh, st, kinds: per.map((a, i) => a.length > 3 ? { t: PP[i].t, h: PP[i].h, L: PP[i].L } : null) };
+  return { G, W, Kg, gw, gh, st, kinds: per.map((a, i) => a.length > 3 ? { t: PP[i].t, h: PP[i].h, L: PP[i].L, lit: PP[i].lit } : null) };
 }
 
 // Phóng to chỉ vẽ một ô của ảnh: bản đồ khối vẫn phải tính từ CẢ ảnh, nếu không khối sẽ khác lúc xem toàn ảnh
@@ -931,9 +944,11 @@ export function process(src, C, M, p, dst, grid, V) {
     let lpv = 0; if (Lp && Lp[j] > 0 && (lc > 0 || mk)) { lpv = Lp[j]; const lb = .299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2] + 1, rb = (B[i] - B[i + 1]) / lb; if (rb > .05) { const l0 = .299 * Sm[i] + .587 * Sm[i + 1] + .114 * Sm[i + 2] + 1, t = clamp(((Sm[i] - Sm[i + 1]) / l0 / rb - .6) / .35, 0, 1); lpv *= t * t * (3 - 2 * t); } }
     if (lc > 0 && Lp) { const q = lpv * lc; if (q > 0) { const l = .299 * r + .587 * g + .114 * b, f = 1 + .38 * q; r = l + (r - l) * f + 3 * q; g = l + (g - l) * f - 2 * q; b = l + (b - l) * f + 1 * q; const mx = Math.max(r, g, b); if (mx > 250) { const z = (250 - l) / (mx - l); r = l + (r - l) * z; g = l + (g - l) * z; b = l + (b - l) * z; } } }
     // da kem hồng: sắc da kéo về tông đích theo từng vùng, sáng nâng theo đường cong êm; màu lạ lọt vào vùng da (khăn, hoa…) thì không đụng
-    if (IV && kt > 0) { const X = clamp((x + .5 + (IV.ox || 0)) / IV.st - .5, 0, IV.gw - 1), Y0 = clamp((y + .5 + (IV.oy || 0)) / IV.st - .5, 0, IV.gh - 1), q = X | 0, z = Y0 | 0, q1 = Math.min(IV.gw - 1, q + 1), z0 = z * IV.gw, z1 = Math.min(IV.gh - 1, z + 1) * IV.gw, t = X - q, v = Y0 - z, a00 = (1 - t) * (1 - v), a10 = t * (1 - v), a01 = (1 - t) * v, a11 = t * v, at = D => D[z0 + q] * a00 + D[z0 + q1] * a10 + D[z1 + q] * a01 + D[z1 + q1] * a11;
+    const kl = IV && M.lips && kt < 1 ? M.lips[j] * (1 - kt) : 0;
+    if (IV && (kt > 0 || kl > .02)) { const X = clamp((x + .5 + (IV.ox || 0)) / IV.st - .5, 0, IV.gw - 1), Y0 = clamp((y + .5 + (IV.oy || 0)) / IV.st - .5, 0, IV.gh - 1), q = X | 0, z = Y0 | 0, q1 = Math.min(IV.gw - 1, q + 1), z0 = z * IV.gw, z1 = Math.min(IV.gh - 1, z + 1) * IV.gw, t = X - q, v = Y0 - z, a00 = (1 - t) * (1 - v), a10 = t * (1 - v), a01 = (1 - t) * v, a11 = t * v, at = D => D[z0 + q] * a00 + D[z0 + q1] * a10 + D[z1 + q] * a01 + D[z1 + q1] * a11;
       const l = .299 * r + .587 * g + .114 * b + .5, off = Math.abs((B[i] - B[i + 2]) / (.299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2] + 1) - at(IV.W)), a = ivA * kt * clamp(3 - off / .22, 0, 1), hi = clamp((255 - Math.max(r, g, b)) / 40, 0, 1);
-      if (a > 0) { const e = v => { const t = at(IV.G[v]) * a; return Math.exp(t > 0 ? t * hi : t); }; r = Math.min(255, r * e(0)); g = Math.min(255, g * e(1)); b = Math.min(255, b * e(2)); } }
+      if (a > 0) { const e = v => { const t = at(IV.G[v]) * a; return Math.exp(t > 0 ? t * hi : t); }; r = Math.min(255, r * e(0)); g = Math.min(255, g * e(1)); b = Math.min(255, b * e(2)); }
+      if (kl > .02) { const t0 = at(IV.G[0]), t1 = at(IV.G[1]), t2 = at(IV.G[2]), m = .299 * t0 + .587 * t1 + .114 * t2, k = ivA * kl * .7 * clamp((m - t2) / .05, 0, 1); /* chỉ khi da được khử ám lạnh; ảnh bình thường môi giữ nguyên độ thắm */ r = Math.min(255, r * Math.exp((t0 - m) * k)); g = Math.min(255, g * Math.exp((t1 - m) * k)); b = Math.min(255, b * Math.exp((t2 - m) * k)); } } // môi đi theo sắc của da quanh nó (da ấm lên mà môi đứng yên thì nhìn thành môi tím), độ sáng giữ nguyên
     // Da trong (透亮): bớt ngả vàng, nâng sáng nhẹ vùng trung tính, giảm bão hòa da một chút
     if (clr > 0 && kt > 0) { const q = clr * kt; if (b < g) b += (g - b) * .16 * q; const l = .299 * r + .587 * g + .114 * b, lift = Math.max(0, 1 - Math.abs(l - 150) / 110) * 14 * q, m = (l + 1 + lift) / (l + 1); r *= m; g *= m; b *= m; }
     // trắng da: nâng sáng, giữ phần lớn sắc da (không bạc màu)
