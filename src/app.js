@@ -88,7 +88,7 @@ const MK_LOOKS = [
 ];
 // kiểu trang điểm × mức độ → các thanh son, phấn… (mức 100 = đúng công thức gốc của kiểu)
 function mkSet(p, keepC) { const L = MK_LOOKS.find(l => l[0] === p.mkLook)?.[1], k = (p.mkAmt ?? 80) / 100; Object.assign(p, MK0); if (L) for (const [q, v] of Object.entries(L)) if (typeof v === 'number') p[q] = Math.round(v * k); else if (!keepC) p[q] = v; }
-const SW = { mkBrowC: ['#4a3428', '#2e2420', '#6b4a36', '#7a5a48', '#3a3a3a'], mkLipC: ['#d0505c', '#c82a32', '#e8616a', '#9e1f3a', '#d4485a', '#b5525b', '#f07a74', '#8c2b2b'], mkBlushC: ['#f39aa4', '#f27f8a', '#f6a08c', '#e3687a', '#f4b2a0', '#ec8a9c'], mkShadowC: ['#b98b78', '#b35e4c', '#c99383', '#7a4a3c', '#a87c90', '#c4a07a'], hairC: ['#5a3a28', '#3a2620', '#7a4a2e', '#96683f', '#6e2b2b', '#5e5650', '#b08a5e'] };
+const SW = { mkBrowC: ['#4a3428', '#2e2420', '#6b4a36', '#7a5a48', '#3a3a3a'], mkLipC: ['#d0505c', '#c82a32', '#e8616a', '#9e1f3a', '#d4485a', '#b5525b', '#f07a74', '#8c2b2b'], mkBlushC: ['#f39aa4', '#f27f8a', '#f6a08c', '#e3687a', '#f4b2a0', '#ec8a9c'], mkShadowC: ['#b98b78', '#b35e4c', '#c99383', '#7a4a3c', '#a87c90', '#c4a07a'], hairC: ['#5a3a28', '#3a2620', '#7a4a2e', '#96683f', '#6e2b2b', '#5e5650', '#b08a5e', '#d8b070'] };
 {
   const body = $('s-makeup').querySelector('.body');
   body.querySelector('.cgp[data-v=theme]').innerHTML = `${row(['mkAmt', 'Mức độ', 0, 100, 1])}<div class="mklooks" id="mklooks">${MK_LOOKS.map(([n], i) => `<button data-mk="${i}" title="${n}">${i ? '<canvas width="96" height="96"></canvas>' : '<i>⊘</i>'}<span>${n}</span></button>`).join('')}</div><p class="hint" id="mkno" hidden>Ảnh này AI chưa thấy khuôn mặt nên chưa xem thử được kiểu trang điểm.</p><p class="hint">Màu son, phấn chỉ đổi sắc màu, giữ nguyên vân môi và kết cấu da.</p>`;

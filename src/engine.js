@@ -885,6 +885,7 @@ function ivoryMap(s, w, h, M, F, heads, keep = 0) {
 // Phóng to chỉ vẽ một ô của ảnh: bản đồ khối vẫn phải tính từ CẢ ảnh, nếu không khối sẽ khác lúc xem toàn ảnh
 // Loại da từng khuôn mặt (để hiện cho người dùng xem)
 export const skinKinds = (base, ai) => sculptOf(base, ai).iv?.kinds || [];
+export function hairLitOf(base, ai) { const w = base.width, h = base.height, V = fullView(w, h), M = buildMasks(base, caches(base.data, w, h, V, faceWidth(ai?.faces, V), ai?.faces), ai?.faces, ai?.seg, V); return M.skin ? skinLit(base.data, M.skin) : .85; }
 export function sculptOf(base, ai, keep = 0) { const w = base.width, h = base.height, V = fullView(w, h), fw = faceWidth(ai?.faces, V), C = caches(base.data, w, h, V, fw, ai?.faces), M = buildMasks(base, C, ai?.faces, ai?.seg, V); return { ...sculptMap(base.data, w, h, M, ai?.faces, V, fw), w, iv: ivoryMap(base.data, w, h, M, fw || Math.min(w, h) * .16, headsOf(ai?.faces, V), keep) }; }
 
 // ---------- Vòng lặp điểm ảnh ----------
@@ -900,7 +901,7 @@ export function process(src, C, M, p, dst, grid, V) {
   const VT = vg > 0 ? vigTable(w, h, V) : null, Sk = M.skin, Tn = M.tone || M.skin, UI = M.underI, UR = M.underRef, FI = M.faceI, FR = M.faceRef, F = M.face, U = M.under, N = M.naso, T = M.teeth, E = M.eyes, Lp = M.lips, only = p.skinOnly;
   const N1 = GN - 1, sc = N1 / 255, M2 = C.M2, FW = C.fw || 800;
   // tách tần số: HF = lỗ chân lông (luôn giữ) · M1 = vân / sần nhỏ · MB = loang màu, mảng sáng tối nhỏ · B = khối mặt (giữ)
-  const HR = M.hair && (p.hairL || p.hairShine || p.hairD || p.hairGrey || p.hairDye) ? M.hair : null, hrL = (p.hairL || 0) / 100, hrS = (p.hairShine || 0) / 100, hrD = (p.hairD || 0) / 100, hrG = (p.hairGrey || 0) / 100, hrT = (p.hairDye || 0) / 100, hrC = hex3(p.hairC || '#5a3a28'), hrY = .299 * hrC[0] + .587 * hrC[1] + .114 * hrC[2] + 1;
+  const HR = M.hair && (p.hairL || p.hairShine || p.hairD || p.hairGrey || p.hairDye) ? M.hair : null, hrL = (p.hairL || 0) / 100, hrS = (p.hairShine || 0) / 100, hrD = (p.hairD || 0) / 100, hrG = (p.hairGrey || 0) / 100, hrT = (p.hairDye || 0) / 100, hrC = hex3(p.hairC || '#5a3a28'), hrY = .299 * hrC[0] + .587 * hrC[1] + .114 * hrC[2] + 1, hrG0 = HR && hrT ? HR.lum : null, hrE = hrG0 && hrY > 80 ? hrG0 : null, hrX = .45 * hrY * (M.hairLit || 1); // hrX: tóc tối hơn mức này thì nâng lên cho ra đúng màu nhuộm (tóc đen lên được vàng, nâu sáng)
   if (mk) { mk.ld = mkDk(mk.L, 108, .85, .5, 1.35); mk.sd = mkDk(mk.Sc, 140, .7, .5, 1); }
   const smT = 2 * (8 + 7 * sm) ** 2, k1max = .7 * sm * (1 - tex), kBmax = .85 * sm, dbT = 2 * 14 ** 2, dbM = (p.db || 0) / 100;
   const hk = hl < 0 && (p.tv || 1) >= 2 ? (1 / (1 + .33 * hl)) ** 4 - 1 : 0; // hạ vùng sáng: nén mềm, chỗ sáng hơn luôn vẫn sáng hơn (không thành mảng xám)
@@ -980,12 +981,17 @@ export function process(src, C, M, p, dst, grid, V) {
       if (mk.hi) { const q = MK.high[j] * mk.hi * .16; r += (255 - r) * q; g += (255 - g) * q; b += (255 - b) * q * .95; }
     }
     // TÓC: nhân tỉ lệ nên từng sợi vẫn còn nguyên
-    if (HR && HR[j] > 0) { const q = HR[j], l0 = .299 * Sm[i] + .587 * Sm[i + 1] + .114 * Sm[i + 2], lb = .299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2];
+    if (HR && (HR[j] > 0 || hrE && hrE.e[Math.min(hrE.h - 1, y / hrE.st | 0) * hrE.w + Math.min(hrE.w - 1, x / hrE.st | 0)] > .02)) { const q = HR[j], l0 = .299 * Sm[i] + .587 * Sm[i + 1] + .114 * Sm[i + 2], lb = .299 * B[i] + .587 * B[i + 1] + .114 * B[i + 2];
       if (hrD) { if (hrD > 0) { const d = (.299 * s[i] + .587 * s[i + 1] + .114 * s[i + 2] - lb) * hrD * q * .55, f = clamp(1 + d / (lb + 12), .55, 1.7); r *= f; g *= f; b *= f; } else { const a = -hrD * q * .42; r += (B[i] - s[i]) * a; g += (B[i + 1] - s[i + 1]) * a; b += (B[i + 2] - s[i + 2]) * a; } }
       let l = .299 * r + .587 * g + .114 * b + 1;
-      if (hrG) { const mx = Math.max(r, g, b), gy = clamp(1.35 - (mx - Math.min(r, g, b)) / l / .3, 0, 1) * q * hrG, t = 42, l2 = l > t ? t + (l - t) * (1 - .74 * gy) : l, f = l2 / l; r *= f * (1 + .05 * gy); g *= f; b *= f * (1 - .06 * gy); l = l2; } // tóc bạc: sợi sáng không màu hạ về gần tóc đen, giữ chênh sáng tối giữa các sợi
+      if (hrG) { const mx = Math.max(r, g, b), gy = clamp(1.35 - (mx - Math.min(r, g, b)) / l / .3, 0, 1) * q * hrG, t = 42, l2 = l > t ? (t + (l - t) * (1 - .83 * gy)) * (1 + gy * (clamp(((l + 4) / (lb + 4)) ** .5, .72, 1.3) - 1)) : l, f = l2 / l; r *= f * (1 + .05 * gy); g *= f; b *= f * (1 - .06 * gy); l = l2; } // tóc bạc: sợi sáng không màu hạ về gần tóc đen, giữ chênh sáng tối giữa các sợi
       if (hrL) { const f = hrL < 0 ? 1 + hrL * .6 * q : 1 + hrL * 1.1 * q * (1 - Math.min(1, lb / 255)) ** 2; r *= f; g *= f; b *= f; l *= f; }
-      if (hrT) { const a = q * hrT, l2 = l + a * .9 * (hrY * (1.7 * l / (l + .7 * hrY) + .06) - l), /* tóc đen sáng lên, tóc bạc sẫm xuống, cùng về độ sáng của màu nhuộm */ k = a * .8 * (1 - .4 * clamp(l / 255, 0, 1)), m = l2 / l, z = l2 / hrY, dk = clamp(1 - z, 0, 1); r = r * m + (hrC[0] * z * (1 + .12 * dk) - r * m) * k; g = g * m + (hrC[1] * z * (1 - .1 * dk) - g * m) * k; b = b * m + (hrC[2] * z - b * m) * k; } // phần tối của tóc vàng ngả nâu ấm, không ngả rêu
+      if (hrT) { const lh = hrG0 ? hairLum(hrG0, x, y) + 6 : 0, up = lh ? clamp(hrX / lh, 1, 3) - 1 : 0, u1 = Math.min(1, up), lu = l + up * l / (1 + (l / (1.7 * lh + 1)) ** 2); /* chỉ nâng phần tối của tóc */ let q2 = q, lT = hrY * (1.7 * lu / (lu + .7 * hrY) + .06);
+        if (up > 0) { const e = hairLum(hrG0, x, y, hrG0.e), ei = clamp((e - .77) / .2, 0, 1), /* 1 = trong lòng mái tóc, 0 = mép */ D = hrY * (1.7 * lh * (1 + up) / (lh * (1 + up) + .7 * hrY) + .06); if (ei > 0) lT *= 1 + u1 * ei * (clamp(((l + 4) / (lb + 4)) ** .55, .7, 1.35) - 1); /* giữ độ sâu giữa các lọn */
+          if (ei < 1) { const hd = hairLum(hrG0, x, y, hrG0.d) + 4, bg = hairLum(hrG0, x, y, hrG0.b), ct = clamp((bg - hd - 12) / 25, 0, 1) * clamp((1 - ei) * 2.5, 0, 1) * u1, al = clamp((bg - l) / (bg - hd + 1), 0, 1) * clamp(e / .25, 0, 1); // mép và tóc mái: mỗi điểm là tóc pha với da / phông, chỉ thay đúng phần tóc trong đó → không viền, không cắt dán
+            q2 += (Math.min(1, q * 2.5) - q) * u1 * clamp(2.6 - 1.6 * l / lh, 0, 1); q2 += (al - q2) * ct; if (lT > D) lT -= (Math.min(lT, lT - Math.max(l, D)) > 0 ? lT - Math.max(l, D) : 0) * .7 * (1 - ei) * (1 - ct); if (l > hd) lT += (l + D - hd - lT) * ct; } }
+        const a = q2 * hrT, or = r, og = g, ob = b, l2 = l + a * .9 * (lT - l), /* tóc đen sáng lên, tóc bạc sẫm xuống, cùng về độ sáng của màu nhuộm */ k = a * (.8 + .1 * u1) * (1 - .4 * clamp(l / 255, 0, 1) * (1 - .7 * u1)), m = l2 / l, z = l2 / hrY, dk = clamp(1 - z, 0, 1); r = r * m + (hrC[0] * z * (1 + .12 * dk) - r * m) * k; g = g * m + (hrC[1] * z * (1 - .1 * dk) - g * m) * k; b = b * m + (hrC[2] * z - b * m) * k;
+        if (u1 > 0) { const w = a * .92, tz = lT / hrY, tk = clamp(1 - tz, 0, 1), mx = (o, c, wa) => o + (c * tz * (1 + wa * tk) - o) * w; r += (mx(or, hrC[0], .12) - r) * u1; g += (mx(og, hrC[1], -.1) - g) * u1; b += (mx(ob, hrC[2], 0) - b) * u1; } } /* tóc được nâng sáng: pha thẳng màu nhuộm vào phần tóc, không khuếch đại sắc cũ (hết viền cam) */ // phần tối của tóc vàng ngả nâu ấm, không ngả rêu
       if (hrS) { const t = clamp((l0 - lb * .92) / (lb * .35 + 8), 0, 1), f = 1 + hrS * q * (t * .75 - .12); r *= f; g *= f; b *= f; } }
     const g0 = sgd > 0 && ks > 0 ? .299 * r + .587 * g + .114 * b + 1 : 0, gr0 = g0 ? r / g0 - 1 : 0, gg0 = g0 ? g / g0 - 1 : 0, gb0 = g0 ? b / g0 - 1 : 0;
     // vùng sáng / vùng tối (theo độ sáng vùng lân cận, giống Lightroom)
@@ -1027,19 +1033,26 @@ function guided(I, P, w, h, r, eps) {
   return Q;
 }
 // Vùng tóc AI tách còn thô → bám lại theo từng lọn, từng sợi trong ảnh. Hệ số tính trên lưới nhỏ (nhanh, ít bộ nhớ với ảnh vài chục triệu điểm), áp ở độ nét đầy đủ
+function hairLum(G, x, y, V = G.v) { const u = clamp((x + .5) / G.st - .5, 0, G.w - 1.001), v = clamp((y + .5) / G.st - .5, 0, G.h - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, c = j * G.w + i; return (V[c] * (1 - a) + V[c + 1] * a) * (1 - b) + (V[c + G.w] * (1 - a) + V[c + G.w + 1] * a) * b; }
+// da trong ảnh sáng tới đâu: ảnh chụp chỗ tối thì tóc nhuộm cũng không được sáng rực
+function skinLit(s, S) { const H = new Float32Array(64); let n = 0; for (let j = 0; j < S.length; j += 7) if (S[j] > .8) { const i = j * 4; H[(.299 * s[i] + .587 * s[i + 1] + .114 * s[i + 2]) >> 2]++; n++; } if (n < 50) return .85; let a = 0, k = 0; while (k < 63 && (a += H[k]) < n * .6) k++; return clamp(k * 4 / 175, .35, 1); }
 function hairFine(s, P, w, h, fw, heads) { // heads: [x, y, cỡ mặt, có chỉnh] khi chỉ chỉnh tóc cho một số người
   const st = Math.max(1, fw * .05 / 6), gw = Math.max(2, Math.ceil(w / st)), gh = Math.max(2, Math.ceil(h / st)), n = gw * gh, q = Math.max(1, Math.floor(st / 3)), I = new Float32Array(n), Pm = new Float32Array(n), II = new Float32Array(n), IP = new Float32Array(n), K = new Float32Array(n), Lw = new Float32Array(n), Ll = new Float32Array(n); let any = 0;
   for (let y = 0; y < h; y += q) { const gy = Math.min(gh - 1, y / st | 0) * gw; for (let x = 0; x < w; x += q) { const j = y * w + x, i = j * 4, c = gy + Math.min(gw - 1, x / st | 0), l = (.299 * s[i] + .587 * s[i + 1] + .114 * s[i + 2]) / 255, p = P[j] / 255; I[c] += l; Pm[c] += p; II[c] += l * l; IP[c] += l * p; K[c]++; any += p; const t = p ** 4 / (l + .12) ** 2; Lw[c] += t; Ll[c] += t * l; } }
   if (!(any > 0)) return null; for (let c = 0; c < n; c++) { const k = K[c] || 1; I[c] /= k; Pm[c] /= k; II[c] /= k; IP[c] /= k; }
   const r = 5, mI = blur1(I, gw, gh, r), mP = blur1(Pm, gw, gh, r), cII = blur1(II, gw, gh, r), cIP = blur1(IP, gw, gh, r), A = new Float32Array(n), B = new Float32Array(n);
   for (let c = 0; c < n; c++) { const v = cII[c] - mI[c] * mI[c], a = (cIP[c] - mI[c] * mP[c]) / (v + 2e-3); A[c] = a; B[c] = mP[c] - a * mI[c]; }
-  const mA = blur1(A, gw, gh, 2), mB = blur1(B, gw, gh, 2), lw = blur1(Lw, gw, gh, 7), ll = blur1(Ll, gw, gh, 7), H = new Float32Array(w * h);
+  const mA = blur1(A, gw, gh, 2), mB = blur1(B, gw, gh, 2), lw = blur1(Lw, gw, gh, 7), ll = blur1(Ll, gw, gh, 7), H = new Float32Array(w * h), RW = Math.max(8, Math.round(fw / st * .3)), Pw = Pm.map(v => v * v), wA = blur1(blur1(Pw, gw, gh, RW), gw, gh, RW), wB = blur1(blur1(I.map((v, c) => v * Pw[c]), gw, gh, RW), gw, gh, RW);
+  const nw = Pm.map(v => (1 - v) ** 2), nA = blur1(nw, gw, gh, 6), nB = blur1(I.map((v, c) => v * nw[c]), gw, gh, 6);
+  H.lum = { v: wB.map((v, c) => v / (wA[c] + 1e-6) * 255), e: mP, d: ll.map((v, c) => v / (lw[c] + 1e-6) * 255), b: nB.map((v, c) => v / (nA[c] + 1e-6) * 255), w: gw, h: gh, st }; // độ sáng chung của mái tóc ở từng chỗ, để nhuộm sáng đúng mức
+  const sI = blur1(I, gw, gh, 2);
   for (let y = 0; y < h; y++) { const Y = clamp((y + .5) / st - .5, 0, gh - 1.001), cy = Y | 0, ty = Y - cy; for (let x = 0; x < w; x++) { const j = y * w + x, i = j * 4, X = clamp((x + .5) / st - .5, 0, gw - 1.001), cx = X | 0, tx = X - cx, c = cy * gw + cx, at = T => (T[c] * (1 - tx) + T[c + 1] * tx) * (1 - ty) + (T[c + gw] * (1 - tx) + T[c + gw + 1] * tx) * ty;
     const pm = at(mP); if (pm < .02) continue; const l = (.299 * s[i] + .587 * s[i + 1] + .114 * s[i + 2]) / 255, v = clamp((at(mA) * l + at(mB) - .15) / .6, 0, 1) * clamp((Math.max(pm, P[j] / 255) - .1) / .22, 0, 1); /* vật tối ở gần (ghế, áo đen) không bị kéo theo tóc */ if (!(v > 0)) continue;
     // sáng hơn hẳn tóc quanh đó mà mang sắc da (trán lộ giữa tóc mái, chân tóc), hoặc nằm ở mép (phông) → không phải tóc. Tóc bạc sáng nhưng không có sắc da nên vẫn giữ
-    const lh = at(ll) / (at(lw) + 1e-6), br = clamp((l - lh * 1.2 - .045) / .09, 0, 1), sk = br > 0 ? clamp(((s[i] - s[i + 2]) / 255 / (l + .02) - .1) / .12, 0, 1) : 0, ed = clamp((.72 - pm) / .25, 0, 1);
+    const lh = at(ll) / (at(lw) + 1e-6), sm = clamp((at(sI) * 255 / (at(H.lum.v) + 8) - 1.9) / .8, 0, 1) * clamp((l * 255 / (at(H.lum.v) + 8) - 1.6) / .6, 0, 1), /* cả mảng sáng gấp đôi mái tóc mà mang sắc da: thái dương, chân tóc cạo */ br = Math.max(sm, clamp((l - lh * 1.2 - .045) / .09, 0, 1)), sk = br > 0 ? clamp(((s[i] - s[i + 2]) / 255 / (l + .02) - .1) / .12, 0, 1) : 0, ed = clamp((.72 - pm) / .25, 0, 1);
     H[j] = v * v * (3 - 2 * v) * (1 - br * Math.max(sk, ed)); } }
   // tóc thuộc về người có khuôn mặt gần nhất (tính theo cỡ mặt), ranh giới mềm
+  if (heads) { const e = H.lum.e = Float32Array.from(mP); for (let c = 0; c < n; c++) { const X = (c % gw + .5) * st, Y = ((c / gw | 0) + .5) * st; let a = 1e9, b = 1e9; for (const q of heads) { const d = Math.hypot(X - q[0], Y - q[1]) / q[2]; if (q[3]) { if (d < a) a = d; } else if (d < b) b = d; } e[c] *= clamp((b - a) / .12 + .5, 0, 1); } } // mép tóc của người không chọn cũng phải đứng yên
   if (heads) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = y * w + x; if (!(H[j] > 0)) continue; let a = 1e9, b = 1e9; for (const q of heads) { const d = Math.hypot(x - q[0], y - q[1]) / q[2]; if (q[3]) { if (d < a) a = d; } else if (d < b) b = d; } H[j] *= clamp((b - a) / .12 + .5, 0, 1); }
   return H;
 }
@@ -1426,7 +1439,7 @@ export function render(base, ai, p, env = {}, cache, V) {
     q.k = mkK; if (off.length) q.lipOff = faceLayer(w, h, off.map(f => geo(f, V)), .01, (x, g) => { poly(x, LM.lipOut.map(g.P)); x.lineWidth = g.mouthW * .12; x.fill(); x.stroke(); }); // môi của mặt không trang điểm giữ màu thật
   }
   const hrK = (p.hairOff || []).join(); if (c.M.hairK !== hrK) { c.M.hair = undefined; c.M.hairK = hrK; }
-  if (c.M.hairP && c.M.hair === undefined && (p.hairL || p.hairShine || p.hairD || p.hairGrey || p.hairDye)) c.M.hair = hairFine(base.data, c.M.hairP, w, h, faceWidth(ai?.faces, V) || Math.min(V.W, V.H) * .2, p.hairOff?.length && ai?.faces?.length ? ai.faces.map((f, i) => { const g = geo(f, V), t = g.P(10); return [t[0], t[1], g.fw, !p.hairOff.includes(i)]; }) : null);
+  if (c.M.hairP && c.M.hair === undefined && (p.hairL || p.hairShine || p.hairD || p.hairGrey || p.hairDye)) c.M.hair = hairFine(base.data, c.M.hairP, w, h, faceWidth(ai?.faces, V) || Math.min(V.W, V.H) * .2, p.hairOff?.length && ai?.faces?.length ? ai.faces.map((f, i) => { const g = geo(f, V), t = g.P(10); return [t[0], t[1], g.fw, !p.hairOff.includes(i)]; }) : null), c.M.hairLit = env.hl ? env.hl : c.M.skin ? skinLit(base.data, c.M.skin) : .85;
   // Xóa mụn / khuyết điểm TRƯỚC, rồi mới tách lớp để làm mịn: các bước sau thấy da đã sạch nên không để lại quầng sáng quanh nốt
   let img = base, CC = c.C;
   if (p.acne > 0 || p.body > 0) {
