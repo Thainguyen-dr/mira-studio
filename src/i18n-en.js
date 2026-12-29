@@ -392,5 +392,8 @@ export const EN2 = {
  "Xóa gân đỏ, ố vàng": "Remove Red Veins & Yellowing",
  "Đốm sáng trong mắt": "Catchlights",
  "Mức làm đẹp từng người": "Beauty Level per Person",
- "100 = theo các thanh bên dưới. 0 = để nguyên người đó.": "100 = follow the sliders below. 0 = leave this person untouched."
+ "100 = theo các thanh bên dưới. 0 = để nguyên người đó.": "100 = follow the sliders below. 0 = leave this person untouched.",
+ "Thân người": "Body",
+ "Thân người (đầy ↔ thon)": "Body (fuller ↔ slimmer)",
+ "Dọn tóc con bay, lòa xòa": "Remove Stray Hairs"
 };
