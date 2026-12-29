@@ -337,7 +337,7 @@ const homeAt = t => { const d = new Date(t), z = n => String(n).padStart(2, '0')
 async function homeDraw() {
   homeL = await PJ.list(); $('hcount').textContent = homeL.length ? `${homeL.length} dự án` : 'Chưa có dự án nào'; $('hback').hidden = !images.length;
   $('hgrid').querySelectorAll('.pj:not(.pjnew)').forEach(e => e.remove());
-  $('hgrid').insertAdjacentHTML('beforeend', homeL.map(p => `<div class="pj${p.id === proj ? ' on' : ''}" data-p="${p.id}" tabindex="0" role="button"><div class="pjt">${[0, 1, 2, 3].map(i => p.thumbs[i] ? `<img src="${esc(p.thumbs[i])}" alt="">` : '<i></i>').join('')}</div><div class="pjb"><b data-raw="1">${esc(p.name || 'Dự án')}</b><button class="pjm" title="Đổi tên, nhân bản, xóa">⋯</button><small>${p.n} ảnh</small><small class="pjd"><span>Cập nhật: </span><span>${homeAt(p.at)}</span></small><button class="pjx" title="Mở và xuất ảnh">⤴</button></div></div>`).join(''));
+  $('hgrid').insertAdjacentHTML('beforeend', homeL.map(p => `<div class="pj${p.id === proj ? ' on' : ''}" data-p="${p.id}" tabindex="0" role="button"><div class="pjt">${[0, 1, 2, 3].map(i => p.thumbs[i] ? `<img src="${esc(p.thumbs[i])}" alt="">` : '<i></i>').join('')}</div><div class="pjb"><b${p.name ? ' data-raw="1"' : ''}>${esc(p.name || 'Dự án')}</b><button class="pjm" title="Đổi tên, nhân bản, xóa">⋯</button><small>${p.n} ảnh</small><small class="pjd"><span>Cập nhật: </span><span>${homeAt(p.at)}</span></small><button class="pjx" title="Mở và xuất ảnh">⤴</button></div></div>`).join(''));
 }
 async function homeShow(on = true) {
   if (!PJ) return; homeOn = on; $('home').hidden = !on; document.body.classList.toggle('home', on); $('pjmenu').hidden = true; if (!on) return;
@@ -2977,33 +2977,50 @@ $('dnCopy').onclick = () => navigator.clipboard?.writeText($('dnAcc').textConten
 // đợi người dùng ngừng tay 8 giây mới hiện, không bật lên giữa lúc đang tô, kéo hay bấm chọn
 if (window.native?.donateQr) { let act = Date.now(), held = false; for (const e of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'wheel']) addEventListener(e, ev => { act = Date.now(); held = !!ev.buttons; }, { capture: true, passive: true });
   const ask = () => { const last = +store.get('mira.donAsk', 0); if (store.get('mira.donated') || Date.now() - last < 864e5) return; if (held || aiBusy || Date.now() - act < 8000 || document.querySelector('dialog[open]')) return setTimeout(ask, 3000); store.set('mira.donAsk', Date.now()); openDonate(); }; setTimeout(ask, 60000); }
-// ===== Thông báo cập nhật: hỏi GitHub lúc mở app và mỗi 6 tiếng; có bản mới → khung thông báo, bấm là tự tải + thay + mở lại =====
-let updInfo = null, updLater = '';
-function updShow(i) {
-  updInfo = i; const v = $('ver'); if (v && i) { v.textContent = 'v' + i.current + (i.newer ? ` → ${i.latest}` : ''); v.classList.toggle('new', !!i.newer); v.title = i.newer ? `Có bản mới ${i.latest} — bấm để cập nhật` : 'Phiên bản đang dùng — bấm để kiểm tra cập nhật'; }
-  if (!i?.newer || updLater === i.latest) return; const b = $('upd'); if (!b) return;
-  $('updt').textContent = `Đã có Mira Studio ${i.latest}`; $('upds').textContent = `Anh đang dùng bản ${i.current}.` + (i.canInstall ? ' Bấm Cập nhật ngay — app tự tải, cài và mở lại.' : ' Bấm Có gì mới để tải bản mới.');
-  $('updgo').hidden = !i.canInstall; b.querySelector('.ub').hidden = false; b.querySelector('.ubar').hidden = true; b.hidden = false;
+// ===== Thông báo cập nhật: hỏi GitHub lúc mở app, mỗi giờ và khi quay lại app; có bản mới → khung thông báo ở mọi màn hình (đang ở app khác thì thêm thông báo của máy) =====
+let updInfo = null, updRun = false, updAt = 0;
+const updErr = e => 'Cập nhật chưa được: ' + String(e.message).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+const updLines = t => String(t || '').split('\n').filter(l => /^[-*] /.test(l)).slice(0, 3).map(l => { l = l.slice(2).replace(/[*`]/g, '').trim(); return l.length > 110 ? l.slice(0, 108).trimEnd() + '…' : l; });
+const updReady = () => { $('upds').textContent = 'Bản mới đã sẵn sàng. Dự án được lưu lại rồi app tự mở lại.'; $('updgo').textContent = 'Mở lại ngay'; $('updgo').hidden = false; };
+function updShow(i, manual) {
+  if (updRun) return; updInfo = i; const v = $('ver'); if (v && i) { v.textContent = 'v' + i.current + (i.newer ? ` → ${i.latest}` : ''); v.classList.toggle('new', !!i.newer); v.title = i.newer ? `Có bản mới ${i.latest} — bấm để cập nhật` : 'Phiên bản đang dùng — bấm để kiểm tra cập nhật'; }
+  const b = $('upd'); if (!i?.newer) { b.hidden = true; return; }
+  const lt = store.get('mira.updLater', {}); if (!manual && (store.get('mira.updOn', true) === false || lt.v === i.latest && Date.now() - lt.t < 864e5)) return; // Để sau: nhắc lại sau một ngày
+  $('updt').textContent = `Đã có Mira Studio ${i.latest}`; $('upds').textContent = `Anh đang dùng bản ${i.current}.` + (i.canInstall ? ' App tải ngầm, anh vẫn làm việc bình thường.' : ' Bấm Có gì mới để tải bản mới.');
+  $('updgo').textContent = 'Cập nhật ngay'; $('updgo').hidden = !i.canInstall; if (i.ready) updReady();
+  const L = updLines(i.notes); $('updl').hidden = !L.length; $('updl').replaceChildren(...L.map(t => { const li = document.createElement('li'); li.dataset.raw = '1'; li.textContent = t; return li; }));
+  b.querySelector('.ub').hidden = false; b.querySelector('.ubar').hidden = true; b.hidden = false;
+  if (!manual && !document.hasFocus() && store.get('mira.updNote', '') !== i.latest) { store.set('mira.updNote', i.latest); window.native.updateNotify?.({ title: `Đã có Mira Studio ${i.latest}`, body: L[0] || 'Bấm để mở Mira và cập nhật.' }).catch(() => {}); } // mỗi bản chỉ báo một lần
 }
 async function updCheck(manual) {
-  if (!window.native?.updateCheck) return; if (manual) $('updst').textContent = 'Đang kiểm tra…';
-  try { const i = await window.native.updateCheck(); if (manual) { updLater = ''; $('updst').textContent = i.newer ? `Có bản mới ${i.latest}` : `Đang dùng bản mới nhất (${i.current})`; } updShow(i); }
-  catch (err) { if (manual) $('updst').textContent = 'Không kiểm tra được (mạng?)'; }
+  if (!window.native?.updateCheck) return; if (manual) $('updst').textContent = 'Đang kiểm tra…'; updAt = Date.now();
+  try { const i = await window.native.updateCheck(); if (manual) { store.set('mira.updLater', {}); $('updst').textContent = i.newer ? `Có bản mới ${i.latest}` : `Đang dùng bản mới nhất (${i.current})`; } updShow(i, manual); return true; }
+  catch (err) { updAt = 0; if (manual) $('updst').textContent = 'Không kiểm tra được (mạng?)'; return false; }
 }
 if (window.native?.updateCheck) {
   $('updchk').onclick = () => updCheck(true);
-  $('ver').onclick = async () => { await updCheck(true); if (updInfo && !updInfo.newer) toast(`Anh đang dùng bản mới nhất (${updInfo.current})`); else if (!updInfo) toast('Không kiểm tra được cập nhật (mạng?)'); };
-  $('updlater').onclick = () => { updLater = updInfo?.latest || ''; $('upd').hidden = true; };
+  $('updon').checked = store.get('mira.updOn', true) !== false; $('updon').onchange = e => { store.set('mira.updOn', e.target.checked); if (e.target.checked) updCheck(false); else if (!updRun) $('upd').hidden = true; };
+  $('ver').onclick = async () => { const ok = await updCheck(true); if (!ok) toast('Không kiểm tra được cập nhật (mạng?)'); else if (!updInfo.newer) toast(`Anh đang dùng bản mới nhất (${updInfo.current})`); };
+  $('updlater').onclick = () => { store.set('mira.updLater', { v: updInfo?.latest || '', t: Date.now() }); $('upd').hidden = true; };
   $('updnotes').onclick = () => { if (updInfo?.url?.startsWith('https://github.com/')) window.open(updInfo.url); };
   $('updgo').onclick = async () => {
-    if (aiBusy) return toast('AI đang xử lý, chờ xong rồi cập nhật nhé');
-    if (images.length && !confirm('App sẽ đóng để cập nhật rồi tự mở lại. Ảnh đang sửa mà chưa xuất sẽ không được giữ. Cập nhật ngay?')) return;
-    const b = $('upd'); b.querySelector('.ub').hidden = true; b.querySelector('.ubar').hidden = false; $('upds').textContent = 'Đang tải bản mới… 0%';
-    try { await window.native.updateInstall(); }
-    catch (err) { $('upds').textContent = 'Cập nhật chưa được: ' + err.message; b.querySelector('.ub').hidden = false; b.querySelector('.ubar').hidden = true; }
+    const b = $('upd'), ub = b.querySelector('.ub'), bar = b.querySelector('.ubar'); if (updRun) return;
+    if (updInfo?.ready) { // đã có sẵn bản mới: lưu rồi mở lại
+      if (projBusy()) return toast('Đang xử lý hoặc xuất ảnh, chờ xong rồi mở lại nhé');
+      try { if (sesReady && (images.length || proj)) await sesFlush(); if (sesBad) return toast('Chưa lưu được dự án nên chưa mở lại. Hãy dọn bớt ổ cứng rồi thử lại', 9000); ub.hidden = true; $('upds').textContent = 'App đang mở lại…'; await window.native.updateRestart(); }
+      catch (err) { ub.hidden = false; $('upds').textContent = updErr(err); }
+      return;
+    }
+    updRun = true; ub.hidden = true; bar.hidden = false; $('updbar').style.width = '0'; $('upds').textContent = 'Đang tải bản mới… 0%';
+    try { await window.native.updateInstall(); updInfo.ready = true; updReady(); }
+    catch (err) { $('upds').textContent = updErr(err); }
+    updRun = false; ub.hidden = false; bar.hidden = true;
   };
-  window.native.onUpdateProgress(p => { $('updbar').style.width = Math.round(p.p * 100) + '%'; $('upds').textContent = p.phase === 'download' ? `Đang tải bản mới… ${Math.round(p.p * 100)}%` : p.phase === 'unpack' ? 'Đang cài bản mới…' : 'Xong — app đang mở lại…'; });
-  setTimeout(() => updCheck(false), 5000); setInterval(() => updCheck(false), 6 * 3600e3);
+  window.native.onUpdateProgress(p => { if (!updRun) return; $('updbar').style.width = Math.round(p.p * 100) + '%'; $('upds').textContent = p.phase === 'download' ? `Đang tải bản mới… ${Math.round(p.p * 100)}%` : 'Đang kiểm tra bản mới…'; });
+  window.native.onUpdateOpen?.(() => { if (updInfo?.newer) updShow(updInfo, true); });
+  const again = async () => { if (!await updCheck(false)) setTimeout(() => updCheck(false), 5 * 60e3); }; // mất mạng: 5 phút sau thử lại
+  setTimeout(again, 5000); setInterval(again, 3600e3);
+  addEventListener('focus', () => { if (updAt && Date.now() - updAt > 18e5) updCheck(false); }); addEventListener('online', () => setTimeout(() => updCheck(false), 3000));
 }
 async function aiAcne() {
   const x = im(); if (!x || aiBusy) return; if (!x.ai?.faces?.length) return toast('AI chưa thấy khuôn mặt nào trong ảnh');

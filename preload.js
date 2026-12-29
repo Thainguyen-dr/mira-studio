@@ -49,6 +49,9 @@ contextBridge.exposeInMainWorld('native', {
   feedbackOpen: (d) => ipcRenderer.invoke('feedback-open', d),
   donateQr: (amt) => ipcRenderer.invoke('donate-qr', amt),
   updateInstall: () => ipcRenderer.invoke('update-install'),
+  updateRestart: () => ipcRenderer.invoke('update-restart'),
+  updateNotify: t => ipcRenderer.invoke('update-notify', t),
+  onUpdateOpen: fn => ipcRenderer.on('update-open', () => fn()),
   onUpdateProgress: fn => ipcRenderer.on('update-progress', (_e, p) => fn(p)),
   showAbout: () => ipcRenderer.invoke('show-about'),
   pathFor: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } }

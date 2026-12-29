@@ -78,6 +78,7 @@ async function readImage(p) {
   finally { fs.unlink(tmp).catch(() => {}); }
 }
 
+if (process.platform === 'win32') app.setAppUserModelId('local.mirastudio.app'); // Windows cần mã này mới hiện được thông báo
 let quitting = false; app.on('before-quit', () => { quitting = true; });
 function createWindow() {
   const win = new BrowserWindow({
@@ -453,6 +454,8 @@ app.whenReady().then(() => {
   ipcMain.handle('donate-qr', (_e, amt) => DON.qr(amt));
   setTimeout(() => DON.prefetch(), 8000);
   ipcMain.handle('update-install', (e) => UPD.install(p => { if (!e.sender.isDestroyed()) e.sender.send('update-progress', p); }));
+  ipcMain.handle('update-restart', () => UPD.restart());
+  ipcMain.handle('update-notify', (e, t) => UPD.notify(BrowserWindow.fromWebContents(e.sender), t || {}));
   ipcMain.handle('app-info', () => ({ version: app.getVersion(), copyright: LEGAL.COPYRIGHT, author: LEGAL.AUTHOR }));
   ipcMain.handle('show-about', () => app.showAboutPanel());
   createWindow();

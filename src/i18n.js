@@ -155,7 +155,7 @@ export const getLang = () => lang;
 // Dịch toàn bộ chữ trên màn hình và theo dõi chữ mới xuất hiện
 const orig = new WeakMap(), ATTRS = ['title', 'placeholder', 'aria-label'];
 function trNode(n) {
-  if (n.nodeType === 3) { if (!orig.has(n)) orig.set(n, n.nodeValue); const o = orig.get(n), v = t(o); if (n.nodeValue !== v) { busy = true; n.nodeValue = v; busy = false; } return; }
+  if (n.nodeType === 3) { if (n.parentElement?.dataset?.raw) return; /* chữ người dùng tự đặt, ghi chú bản mới: giữ nguyên, không dịch */ if (!orig.has(n)) orig.set(n, n.nodeValue); const o = orig.get(n), v = t(o); if (n.nodeValue !== v) { busy = true; n.nodeValue = v; busy = false; } return; }
   if (n.nodeType !== 1 || n.tagName === 'SCRIPT' || n.tagName === 'STYLE') return;
   for (const a of ATTRS) if (n.hasAttribute(a)) { const key = 'data-o-' + a; if (!n.hasAttribute(key)) n.setAttribute(key, n.getAttribute(a)); const v = t(n.getAttribute(key)); if (n.getAttribute(a) !== v) { busy = true; n.setAttribute(a, v); busy = false; } }
   for (const c of n.childNodes) trNode(c);

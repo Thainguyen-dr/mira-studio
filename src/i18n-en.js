@@ -361,5 +361,9 @@ export const EN2 = {
  "Tệp tải về bị thiếu, hãy thử lại": "The download is incomplete, please try again",
  "Gói cập nhật bị hỏng": "The update package is damaged",
  "Gói cập nhật không có app": "The update package has no app inside",
- "Gói cập nhật không đúng phiên bản": "The update package is the wrong version"
+ "Gói cập nhật không đúng phiên bản": "The update package is the wrong version",
+ "Báo khi có bản mới": "Notify me about new versions", "App tải ngầm, anh vẫn làm việc bình thường.": "It downloads in the background, you can keep working.",
+ "Bản mới đã sẵn sàng. Dự án được lưu lại rồi app tự mở lại.": "The new version is ready. Your project is saved, then the app reopens.", "Mở lại ngay": "Reopen now", "Đang kiểm tra bản mới…": "Checking the new version…",
+ "App đang mở lại…": "Reopening…", "Bấm để mở Mira và cập nhật.": "Click to open Mira and update.", "Đang xử lý hoặc xuất ảnh, chờ xong rồi mở lại nhé": "Still processing or exporting, please reopen when it is done",
+ "Chưa lưu được dự án nên chưa mở lại. Hãy dọn bớt ổ cứng rồi thử lại": "The project could not be saved, so the app was not reopened. Free some disk space and try again"
 };
