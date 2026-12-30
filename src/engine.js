@@ -1001,7 +1001,7 @@ export function toLab(r, g, b) { r = lin1(r); g = lin1(g); b = lin1(b); const x 
 function fromLab(L, a, b) { const y = (L + 16) / 116, X = labI(y + a / 500) * .95047, Y = labI(y), Z = labI(y - b / 200) * 1.08883; return [3.2406 * X - 1.5372 * Y - .4986 * Z, -.9689 * X + 1.8758 * Y + .0415 * Z, .0557 * X - .204 * Y + 1.057 * Z].map(v => gam1(clamp(v, 1e-4, 1))); }
 const lerpT = (T, v) => { if (v <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (v < T[i][0]) { const [a, p] = T[i - 1], [b, q] = T[i]; return p + (q - p) * (v - a) / (b - a); } return T[T.length - 1][1]; };
 const KEEP0 = .5, KEEP1 = .36; // phần màu da thật được giữ: da sáng 50%, da ngăm 86%
-const headsOf = (faces, V) => (faces || []).map(f => { const g = geo(f, V), p = g.P(4); return [p[0], p[1], g.fw]; });
+const headsOf = (faces, V, back) => [...(faces || []).map(f => { const g = geo(f, V), p = g.P(4); return [p[0], p[1], g.fw]; }), ...(back || []).map(b => [b[0] * V.W - V.ox, b[1] * V.H - V.oy, b[2] * V.W, 1])]; // back: người quay lưng, thấy gáy hoặc tai chứ không thấy mặt
 const SKC = [[35, 19], [50, 19.5], [62, 17.5], [72, 15.2], [80, 12.8], [90, 8.5]]; // độ sáng → độ đậm màu của da studio
 // Loại da của một người, đo ở phần da được chiếu sáng trên mặt. t = độ đậm màu so với độ sáng: gần như không đổi khi ảnh thiếu sáng, nên da trắng trong bóng râm không bị nhầm là da ngăm
 const skinKind = (L, a, b, oa, ob) => { const t = Math.hypot(a - oa, b - ob) / (L + 16), q = clamp((t - .235) / .085, 0, 1); return { L, a, b, t, g: q * q * (3 - 2 * q), h: Math.atan2(b - ob, Math.max(1, a - oa)) * 57.2958 }; };
@@ -1031,7 +1031,7 @@ function ivoryMap(s, w, h, M, F, heads, keep = 0) {
   // mỗi người một đích riêng: gom các ô da mặt theo người gần nhất, lấy phần được chiếu sáng để biết loại da
   const HD = heads?.length ? heads : [null], near = c => { if (HD.length < 2) return 0; const X = (c % gw + .5) * st, Y = ((c / gw | 0) + .5) * st; let b = 0, m = 1e9; HD.forEach((q, i) => { const d = Math.hypot(X - q[0], Y - q[1]) / q[2]; if (d < m) { m = d; b = i; } }); return b; };
   const all = [], per = HD.map(() => []), body = HD.map(() => []);
-  for (let c = 0; c < n; c++) if (A[3][c] > 0) { const v = [...toLab(A[0][c] / A[3][c], A[1][c] / A[3][c], A[2][c] / A[3][c]), A[3][c]], i = near(c); all.push(v); if (A[4][c] > A[3][c] * .8) per[i].push(v); else if (A[4][c] < A[3][c] * .1) body[i].push(v); }
+  for (let c = 0; c < n; c++) if (A[3][c] > 0) { const v = [...toLab(A[0][c] / A[3][c], A[1][c] / A[3][c], A[2][c] / A[3][c]), A[3][c]], i = near(c); all.push(v); if (A[4][c] > A[3][c] * .8 || HD[i]?.[3] && Math.hypot((c % gw + .5) * st - HD[i][0], ((c / gw | 0) + .5) * st - HD[i][1]) < HD[i][2] * .75) per[i].push(v); else if (A[4][c] < A[3][c] * .1) body[i].push(v); }
   const mid = (a, k) => { const b = a.map(v => v[k]).sort((x, y) => x - y); return b[b.length >> 1]; }, kind = a => { const b = [...a].sort((x, y) => x[0] - y[0]).slice(a.length * .45 | 0, Math.max(1, Math.ceil(a.length * .9))); return skinKindLit(mid(b, 0), mid(b, 1), mid(b, 2), oa, ob, tint); }, any = kind(all);
   const sum = a => a.reduce((t, v) => t + v[3], 0), PP = per.map((a, i) => { const k = a.length > 3 ? kind(a) : any; k.up = clamp((IV_L - k.L) * (k.L < 73 ? .36 : .5), -2, 5) * (1 - .3 * k.g); // da ngăm: sáng lên vừa phải, không trắng bệch
     k.lift = (L, face) => { const df = k.L - L, q = .2 + .3 * (1 - face); return L + k.up + (df > 0 ? q * (df < 20 ? df : 20 + (df - 20) * .15) : .3 * df) + (1 - face) * 1.2; }; // thu hẹp khoảng cách sáng tối; trên mặt thu ít (giữ khối), ở tay / cổ / ngực thu nhiều hơn
@@ -1049,7 +1049,7 @@ function ivoryMap(s, w, h, M, F, heads, keep = 0) {
     const ta = sa + (ka - sa) * k + K.pink, tb = sb + (kb - sb) * k;
     let da = ta - a[1], db = Math.max(tb, ta * .8) - a[2]; /* không để da ngả tím */ const l2 = Math.hypot(da, db); const own = clamp((a[2] / Math.max(1, a[1]) - .2) / .4, 0, 1), mx = Math.min(l2 > 7 ? 7 + (l2 - 7) * .85 : l2, 16), lim = l2 > 0 ? 1 - own * (1 - mx / l2) : 1; da *= lim; db *= lim; /* da hồng tím vì đèn sân khấu: không giới hạn, đó là màu đèn chứ không phải màu da */
     const o = fromLab(L, a[1] + da, a[2] + db); for (let v = 0; v < 3; v++) G[v][c] = clamp(Math.log(o[v] / Math.max(4, m[v])), -.5, .5); W[c] = (m[0] - m[2]) / (.299 * m[0] + .587 * m[1] + .114 * m[2]); }
-  return { G, W, Kg, gw, gh, st, kinds: per.map((a, i) => a.length > 3 ? { t: PP[i].t, h: PP[i].h, L: PP[i].L, lit: PP[i].lit } : null) };
+  return { G, W, Kg, gw, gh, st, kinds: per.filter((_, i) => !HD[i]?.[3]).map((a, i) => a.length > 3 ? { t: PP[i].t, h: PP[i].h, L: PP[i].L, lit: PP[i].lit } : null) };
 }
 
 // Phóng to chỉ vẽ một ô của ảnh: bản đồ khối vẫn phải tính từ CẢ ảnh, nếu không khối sẽ khác lúc xem toàn ảnh
@@ -1066,7 +1066,7 @@ function blotchMap(s, w, h, M, F) {
   for (let g = 0; g < n; g++) { const l = .3 * D[0][g] + .59 * D[1][g] + .11 * D[2][g]; for (let c = 0; c < 3; c++) D[c][g] = .13 * Math.tanh((D[c][g] - l) / .13); const z = D[3] ||= new Float32Array(n); z[g] = l < 0 ? .3 * Math.tanh(l / .3) : l; } // D[0..2]: lệch sắc, D[3]: lệch sáng
   return { D, gw, gh, st };
 }
-export function sculptOf(base, ai, keep = 0) { const w = base.width, h = base.height, V = fullView(w, h), fw = faceWidth(ai?.faces, V), C = caches(base.data, w, h, V, fw, ai?.faces), M = buildMasks(base, C, ai?.faces, ai?.seg, V); const bt = blotchMap(base.data, w, h, M, fw || Math.min(w, h) * .16); return { ...sculptMap(base.data, w, h, M, ai?.faces, V, fw), w, bt, iv: ivoryMap(base.data, w, h, M, fw || Math.min(w, h) * .16, headsOf(ai?.faces, V), keep) }; }
+export function sculptOf(base, ai, keep = 0) { const w = base.width, h = base.height, V = fullView(w, h), fw = faceWidth(ai?.faces, V), C = caches(base.data, w, h, V, fw, ai?.faces), M = buildMasks(base, C, ai?.faces, ai?.seg, V); const bt = blotchMap(base.data, w, h, M, fw || Math.min(w, h) * .16); return { ...sculptMap(base.data, w, h, M, ai?.faces, V, fw), w, bt, iv: ivoryMap(base.data, w, h, M, fw || Math.min(w, h) * .16, headsOf(ai?.faces, V, ai?.heads), keep) }; }
 
 // ---------- Vòng lặp điểm ảnh ----------
 const spotThr = v => 15 - 12.5 * v ** .7; // thanh trượt → độ nổi tối thiểu của nốt bị xóa
@@ -1691,7 +1691,7 @@ export function render(base, ai, p, env = {}, cache, V) {
   if ((p.smooth > 0 || p.even > 0) && CC.BT === undefined) CC.BT = env.sc?.bt !== undefined ? env.sc.bt && { ...env.sc.bt, st: env.sc.bt.st * V.W / env.sc.w, ox: V.ox, oy: V.oy } : blotchMap(img.data, w, h, c.M, CC.fw && ai?.faces?.length ? CC.fw : Math.min(V.W, V.H) * .16);
   if (p.sculpt > 0 && !CC.SC) CC.SC = env.sc ? { ...env.sc, st: env.sc.st * V.W / env.sc.w, ox: V.ox, oy: V.oy } : sculptMap(img.data, w, h, c.M, ai?.faces, V, CC.fw && ai?.faces?.length ? CC.fw : 0);
   const kp = (p.skinKeep || 0) / 100; if (CC.IVk !== kp) { CC.IV = undefined; CC.IVk = kp; }
-  if ((p.ivory > 0 || p.whiten > 0 || p.skinGuard > 0) && CC.IV === undefined) CC.IV = env.sc ? env.sc.iv && { ...env.sc.iv, st: env.sc.iv.st * V.W / env.sc.w, ox: V.ox, oy: V.oy } : ivoryMap(img.data, w, h, c.M, CC.fw && ai?.faces?.length ? CC.fw : Math.min(V.W, V.H) * .16, headsOf(ai?.faces, V), kp);
+  if ((p.ivory > 0 || p.whiten > 0 || p.skinGuard > 0) && CC.IV === undefined) CC.IV = env.sc ? env.sc.iv && { ...env.sc.iv, st: env.sc.iv.st * V.W / env.sc.w, ox: V.ox, oy: V.oy } : ivoryMap(img.data, w, h, c.M, CC.fw && ai?.faces?.length ? CC.fw : Math.min(V.W, V.H) * .16, headsOf(ai?.faces, V, ai?.heads), kp);
   const key = FACE_KEYS.map(k => p[k]).join() + JSON.stringify(p.faceAdj || {}) + (p.dblChin ? p.dblChin + JSON.stringify(p.beF || {}) : '');
   if (c.key !== key) { c.field = buildField(w, h, ai?.faces, p, V); c.key = key; }
   const out = c.out && c.out.width === w && c.out.height === h ? c.out : (c.out = likeImg(base.data, w, h));

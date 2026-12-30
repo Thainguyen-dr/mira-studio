@@ -1057,7 +1057,7 @@ async function workerJob(x, full = true) {
   const ok = [!!x.ai?.seg, !!x.ai?.matte, Object.keys(x.ai?.obj || {}).join(), x.matV || 0, x.ai?.grp?.join('.')].join();
   if (x.ai && x.aiW?.k !== ok) {
     const obj = {}; for (const [k, c] of Object.entries(x.ai.obj || {})) obj[k] = await createImageBitmap(c);
-    x.aiW = { k: ok, v: { faces: x.ai.faces, grp: x.ai.grp, seg: x.ai.seg ? await createImageBitmap(x.ai.seg) : null, matte: x.ai.matte ? await createImageBitmap(x.ai.matte) : null, obj } };
+    x.aiW = { k: ok, v: { faces: x.ai.faces, heads: x.ai.heads, grp: x.ai.grp, seg: x.ai.seg ? await createImageBitmap(x.ai.seg) : null, matte: x.ai.matte ? await createImageBitmap(x.ai.matte) : null, obj } };
   }
   const lk = Object.keys(x.lmask || {}).join() + ':' + Object.values(x.lmask || {}).map(c => c.width).join() + ':' + (x.lmaskV || 0);
   if (x.lmask && x.lmaskW?.k !== lk) { const v = {}; for (const [k, c] of Object.entries(x.lmask)) v[k] = await createImageBitmap(c); x.lmaskW = { k: lk, v }; }

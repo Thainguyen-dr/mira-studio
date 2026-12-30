@@ -173,7 +173,7 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
     const W = bitmap.width, H = bitmap.height, found = [];
     // tách vùng trước (cần mặt nạ da mặt để tìm mặt nhỏ)
     const sr = seg.segment(bitmap), masks = sr.confidenceMasks || [];
-    let mask = null, fsk = null, bsk = null, hsk = null, bgk = null, mw = 0, mh = 0;
+    let mask = null, heads = [], fsk = null, bsk = null, hsk = null, bgk = null, mw = 0, mh = 0;
     if (masks.length >= 4) {
       mw = masks[0].width; mh = masks[0].height;
       const bg = masks[0].getAsFloat32Array(), hair = masks[1].getAsFloat32Array(), body = masks[2].getAsFloat32Array(); fsk = masks[3].getAsFloat32Array().slice(); bsk = body.slice(); hsk = hair.slice(); bgk = bg.slice();
@@ -207,11 +207,13 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
       for (const q of [1, 3, 2]) { const L = detectRot(face, bitmap, W, H, [a, b, c, d], q).filter(f => upOK(f, hsk, mw, mh) > 0); if (L.length) { for (const f of L) found.push({ f, s: (c - a) * W * (d - b) * H * 4 }); break; } } }
     const seen = found.map(it => it.f); let faces = merge(found).filter(f => !fsk || realFace(f, fsk, bsk, mw, mh) || reCheck(seg, bitmap, f, W, H));
     const sure = f => tiltOf(f, W, H) < 45 && seen.some(g => g !== f && gapOf(f, g, W, H) < .05); // hai lượt dò khác cỡ đã cho cùng một kết quả: khỏi soi lại
-    if (fsk) faces = merge(faces.map(f => sure(f) ? f : verify(face, seg, bitmap, W, H, f, hsk, bgk, mw, mh)).filter(f => f && isSkin(seg, bitmap, f, bgk, fsk, bsk, mw, mh, W, H)).map(f => ({ f, s: 1 })));
+    if (fsk) { const all = faces, skin = f => isSkin(seg, bitmap, f, bgk, fsk, bsk, mw, mh, W, H); faces = merge(all.map(f => sure(f) ? f : verify(face, seg, bitmap, W, H, f, hsk, bgk, mw, mh)).filter(f => f && skin(f)).map(f => ({ f, s: 1 })));
+      // gáy, tai, người quay đi: không phải khuôn mặt nhưng vẫn là một người → nhớ chỗ để giữ đúng màu da của họ
+      for (const f of all) { const [a, b, c, d] = boxOf(f), x = (a + c) / 2, y = (b + d) / 2, s = Math.max((c - a) * W, (d - b) * H) * .8; if (s < 24 || faces.some(g => { const [p, q, u, v] = boxOf(g); return x > p && x < u && y > q && y < v; }) || heads.some(h => Math.hypot((h[0] - x) * W, (h[1] - y) * H) < s) || !skin(f)) continue; heads.push([x, y, s / W]); } }
     for (const f of faces) snapBrow(bitmap, f, W, H);
     if (mask && faces.length) hairZoom(seg, bitmap, faces, mask, W, H);
     bitmap.close?.();
-    self.postMessage({ id, ok: true, faces, mask }, mask ? [mask.d.buffer] : []);
+    self.postMessage({ id, ok: true, faces, heads, mask }, mask ? [mask.d.buffer] : []);
   } catch (err) {
     self.postMessage({ id, ok: false, error: String(err?.message || err) });
   }
