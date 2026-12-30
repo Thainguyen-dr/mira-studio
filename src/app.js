@@ -6,6 +6,7 @@ import { loadSelect, selectAt } from './ai-select.js';
 import { samOK, samPrep, samNeed, samAsk, samCrop, samMulti, samDrop, probCanvas, maskStats, autoSubject, pruneMatte } from './sam.js';
 import * as O from './objsel.js';
 import { whoFaces, maybeKid } from './who.js';
+import { CAM_LOOKS } from './camlooks.js';
 import { startI18n, setLang, LANGS, t, getLang } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -835,13 +836,14 @@ const TONES = [
     ['Sony chân dung (PT)', { highlights: -10, shadows: 6, lut: 'cam-jp-portrait', lutAmt: 75 }, { orange: [2, -6, 6], green: [0, -10, 0] }],
     ['Sony phim (FL)', { contrast: 14, highlights: -14, sat: -8 }, { blue: [-14, -6, -12], aqua: [-6, -6, -8], green: [14, -18, -10], yellow: [6, -12, 0], orange: [0, -4, 4] }],
     ['Sony nhạt (IN)', { contrast: -6, highlights: -20, sat: -20, fade: 12 }, { green: [0, -12, 0], blue: [0, -10, 0] }],
-    ['Sony trong sáng (SH)', { exposure: 10, contrast: -8, shadows: 14, highlights: -14, vibrance: 8, tint: 2 }, { orange: [2, -8, 8], green: [4, -10, 10] }]]]
+    ['Sony trong sáng (SH)', { exposure: 10, contrast: -8, shadows: 14, highlights: -14, vibrance: 8, tint: 2 }, { orange: [2, -8, 8], green: [4, -10, 10] }]]],
+  ...CAM_LOOKS
 ];
 // Cách làm da của studio cưới: sạch mụn, đều sáng tối, đánh khối theo hướng sáng, mặt cổ tay về cùng một tông kem hồng, vẫn còn vân da. Không bóp mặt, không trang điểm
 const SKIN_W = { acne: 70, body: 55, smooth: 42, texture: 52, db: 70, sculpt: 60, wrinkle: 40, dark: 50, even: 45, shine: 45, clear: 0, whiten: 0, rosy: 0, ivory: 75, eyebright: 20, teeth: 35, lipcolor: 10 };
 let toneSkin = store.get('mira.toneskin', false);
 const TONE_LIST = TONES.flatMap(([g, L], q) => L.map(([n, p, h, gd]) => ({ n, g, p, h, gd, wed: !q })));
-function toneP(t) { const D = E.DEFAULTS, o = {}; for (const [k, , keys] of CPG) if (['light', 'wb', 'color', 'detail', 'lut'].includes(k)) for (const q of keys) if (q !== 'nrL' && q !== 'nrC' && q !== 'sharp' && D[q] !== undefined) o[q] = clone(D[q]); o.skinGuard = 100; Object.assign(o, t.p); for (const k in t.h) o.hsl[k] = t.h[k].slice(); if (t.gd) Object.assign(o.grade, t.gd); return o; }
+function toneP(t) { const D = E.DEFAULTS, o = {}; for (const [k, , keys] of CPG) if (['light', 'wb', 'color', 'detail', 'lut'].includes(k)) for (const q of keys) if (q !== 'nrL' && q !== 'nrC' && q !== 'sharp' && D[q] !== undefined) o[q] = clone(D[q]); o.skinGuard = 100; const { curves, ...tp } = t.p; Object.assign(o, tp); if (curves) Object.assign(o.curves, clone(curves)); for (const k in t.h) o.hsl[k] = t.h[k].slice(); if (t.gd) Object.assign(o.grade, t.gd); return o; }
 const allPresets = () => [{ n: 'Da cưới studio', p: SKIN_W, style: 1, tone: 'Làn da', skin: 1 }, ...TONE_LIST.map(t => { t.full ||= toneP(t); return { n: t.n, p: t.wed && toneSkin ? t.both ||= { ...t.full, ...SKIN_W } : t.full, style: 1, tone: t.g }; }), ...BEAUTY.map(([n, p]) => ({ n, p })), ...userPresets.map((u, i) => ({ n: u.name, p: u.params, u: i, style: u.style }))];
 function renderTiles() {
   $('luts').innerHTML = lutList().map(l => `<button class="tile" data-g="${l.cube ? 'cube' : l.g || ''}" data-lut="${esc(l.id)}" title="${esc(l.desc || (l.cube ? 'LUT đã nhập' : ''))}"><canvas width="90" height="120"></canvas>${esc(l.name)}${l.cube ? '<span class="x" title="Xóa LUT này">×</span>' : ''}</button>`).join('');
