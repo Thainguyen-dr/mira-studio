@@ -17,7 +17,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 
 // ================= Định nghĩa bảng chỉnh =================
 const FACE_G = [['f', 'Khuôn mặt', [['slim', 'Gọn mặt'], ['vline', 'Cằm V-line'], ['small', 'Mặt nhỏ hơn'], ['faceW', 'Chiều rộng khuôn mặt'], ['temple', 'Thái dương (hóp ↔ đầy)'], ['cheekb', 'Xương gò má (nở ↔ gọn)'], ['jawb', 'Hàm (nở ↔ gọn)'], ['hairline', 'Đường chân tóc (cao ↔ thấp)'], ['chin', 'Cằm ngắn ↔ dài'], ['foreW', 'Trán (hẹp ↔ rộng)']]],
-  ['b', 'Lông mày', [['brow', 'Hạ ↔ nâng lông mày'], ['browT', 'Đuôi mày (xuôi ↔ xếch)'], ['browD', 'Khoảng cách lông mày']]], ['e', 'Mắt', [['eyes', 'Mắt to'], ['eyeH', 'Mắt mở cao'], ['eyeTilt', 'Đuôi mắt (xuôi ↔ xếch)'], ['eyeGap', 'Khoảng cách hai mắt'], ['eyeBal', 'Cân đối hai mắt', 0]]], ['n', 'Mũi', [['nose', 'Thon mũi'], ['noseL', 'Mũi ngắn ↔ dài'], ['noseB', 'Sống mũi thon'], ['noseTip', 'Đầu mũi nhỏ']]], ['w', 'Thân người', [['bodyS', 'Thân người (đầy ↔ thon)']]], ['m', 'Miệng', [['lipsize', 'Môi đầy'], ['lipU', 'Môi trên dày'], ['lipL', 'Môi dưới dày'], ['mouthW', 'Miệng hẹp ↔ rộng'], ['smile', 'Khóe môi cười']]]].map(g => [g[0], g[1], g[2].map(q => [q[0], q[1], q[2] ?? -100, 100, 1])]);
+  ['b', 'Lông mày', [['brow', 'Hạ ↔ nâng lông mày'], ['browT', 'Đuôi mày (xuôi ↔ xếch)'], ['browD', 'Khoảng cách lông mày']]], ['e', 'Mắt', [['eyes', 'Mắt to'], ['eyeH', 'Mắt mở cao'], ['eyeTilt', 'Đuôi mắt (xuôi ↔ xếch)'], ['eyeGap', 'Khoảng cách hai mắt'], ['eyeBal', 'Cân đối hai mắt', 0]]], ['n', 'Mũi', [['nose', 'Thon mũi'], ['noseL', 'Mũi ngắn ↔ dài'], ['noseB', 'Sống mũi thon'], ['noseTip', 'Đầu mũi nhỏ']]], ['w', 'Thân người', [['bodyS', 'Thân người (đầy ↔ thon)'], ['waistS', 'Eo (đầy ↔ thon)'], ['armS', 'Cánh tay trần (đầy ↔ thon)'], ['legS', 'Chân (đầy ↔ thon)']]], ['m', 'Miệng', [['lipsize', 'Môi đầy'], ['lipU', 'Môi trên dày'], ['lipL', 'Môi dưới dày'], ['mouthW', 'Miệng hẹp ↔ rộng'], ['smile', 'Khóe môi cười']]]].map(g => [g[0], g[1], g[2].map(q => [q[0], q[1], q[2] ?? -100, 100, 1])]);
 const FACE_ROWS = FACE_G.flatMap(g => g[2]);
 const MK_G = [['theme', 'Trang điểm chủ đề', []], ['brow', 'Lông mày', [['mkBrow', 'Kẻ chân mày', 0, 100, 1]]], ['eye', 'Trang điểm mắt', [['mkShadow', 'Phấn mắt', 0, 100, 1], ['mkLiner', 'Kẻ mắt', 0, 100, 1]]], ['lash', 'Lông mi', [['mkLash', 'Chuốt mi (mascara)', 0, 100, 1]]], ['aegyo', 'Bọng mắt cười', [['mkAegyo', 'Bọng mắt cười', 0, 100, 1]]], ['cheek', 'Má hồng', [['mkBlush', 'Má hồng', 0, 100, 1]]], ['lip', 'Son môi', [['mkLip', 'Son môi', 0, 100, 1], ['mkGloss', 'Độ bóng son (lì ↔ bóng)', 0, 100, 1], ['mkOmbre', 'Son lòng môi (ombre)', 0, 100, 1], ['mkLipLine', 'Viền môi', 0, 100, 1]]], ['cont', 'Tạo khối', [['mkContour', 'Tạo khối', 0, 100, 1], ['mkHigh', 'Highlight (trán, sống mũi, cằm)', 0, 100, 1]]]];
 // thứ tự và cách gom mục theo các app retouch hàng loạt: khuyết điểm → làm mịn → dáng mặt → mắt → răng môi → trang điểm
@@ -26,8 +26,8 @@ const PORTRAIT = [
   ['wrk', 'Nếp nhăn', [['wrinkle', 'Xóa nếp nhăn, rãnh cười', 0, 100, 1], ['wrFore', 'Nhăn trán', 0, 100, 1], ['wrFrown', 'Nhăn giữa hai chân mày', 0, 100, 1], ['wrEye', 'Nhăn đuôi mắt', 0, 100, 1], ['wrSmile', 'Rãnh cười, khóe miệng', 0, 100, 1], ['wrNeck', 'Nhăn cổ', 0, 100, 1]], 1],
   ['skin', 'Làm mịn da', [['db', 'Đều sáng tối da (dodge & burn)', 0, 100], ['smooth', 'Mịn da', 0, 100], ['texture', 'Giữ kết cấu da', 0, 100], ['skinFin', 'Bề mặt da (lì ↔ căng bóng)', -100, 100], ['skinGrain', 'Hạt da tự nhiên', 0, 100], ['even', 'Đều màu da', 0, 100], ['ivory', 'Da kem hồng (mặt, cổ, tay cùng một tông)', 0, 100], ['skinKeep', 'Màu da: kem ↔ giữ màu thật', -100, 100], ['clear', 'Da trong (bớt vàng, sáng trong)', 0, 100], ['whiten', 'Trắng da', 0, 100], ['rosy', 'Hồng hào', 0, 100], ['sculpt', 'Đánh khối da (gò má, sống mũi, quai hàm, cơ thể)', 0, 100]]],
   ['face', 'Định hình khuôn mặt', FACE_ROWS, 1],
-  ['eyes', 'Mắt', [['eyebright', 'Mắt sáng', 0, 100, 1], ['irisL', 'Tròng đen trong và rõ', 0, 100, 1], ['eyeWhite', 'Lòng trắng sáng', 0, 100, 1], ['eyeVein', 'Xóa gân đỏ, ố vàng', 0, 100, 1], ['catchl', 'Đốm sáng trong mắt', 0, 100, 1]], 1],
-  ['teeth', 'Răng, môi', [['teeth', 'Trắng răng', 0, 100, 1], ['lipcolor', 'Môi tươi', 0, 100, 1]], 1],
+  ['eyes', 'Mắt', [['eyebright', 'Mắt sáng', 0, 100, 1], ['irisL', 'Tròng đen trong và rõ', 0, 100, 1], ['eyeWhite', 'Lòng trắng sáng', 0, 100, 1], ['eyeVein', 'Xóa gân đỏ, ố vàng', 0, 100, 1], ['catchl', 'Đốm sáng trong mắt', 0, 100, 1], ['glare', 'Khử lóa kính', 0, 100, 1]], 1],
+  ['teeth', 'Răng, môi', [['teeth', 'Trắng răng', 0, 100, 1], ['teethFix', 'Khép khe răng, đều màu răng', 0, 100, 1], ['lipcolor', 'Môi tươi', 0, 100, 1]], 1],
   ['makeup', 'Trang điểm', MK_G.flatMap(g => g[2]), 1],
   ['hair', 'Tóc', [['hairShine', 'Bóng tóc', 0, 100], ['hairL', 'Tóc đậm ↔ sáng', -100, 100], ['hairD', 'Sợi tóc mềm ↔ rõ', -100, 100], ['hairGrey', 'Che tóc bạc', 0, 100], ['strayH', 'Dọn tóc con bay, lòa xòa', 0, 100], ['hairDye', 'Nhuộm màu tóc', 0, 100]]]
 ];
@@ -118,7 +118,7 @@ const SDEF = Object.fromEntries([...COLOR, ...PRO].map(s => [s[0], s]));
 const S = id => { const [, t, rows] = SDEF[id]; const R = (RAWIN[id] || []).map(rowR).join(''), pre = id === 'wb' ? `<div class="wbm">${pick('wbmode', 'Chế độ', [['shot', 'Như lúc chụp'], ['auto', 'Tự động'], ['day', 'Nắng'], ['cloud', 'Trời mây'], ['shade', 'Bóng râm'], ['tung', 'Đèn vàng'], ['fluo', 'Đèn huỳnh quang'], ['flash', 'Đèn flash'], ['custom', 'Tùy chỉnh']])}<button id="wbpick" class="ic" title="Ống hút: bấm vào chỗ trắng / xám trên ảnh để cân lại màu">${SI.pick}</button></div>` : id === 'fx' ? pick('clarM', 'Kiểu', [['nat', 'Tự nhiên'], ['pun', 'Nổi (Punch)'], ['neu', 'Trung tính'], ['cla', 'Cổ điển']]) : '', post = id === 'vigs' ? pick('vigM', 'Kiểu', [['elip', 'Elip theo ảnh'], ['crop', 'Elip theo khung cắt'], ['circ', 'Tròn']]) : ''; return sec(id, t, pre + (id === 'hdr' ? rows.map(row).join('') + R : R + rows.map(row).join('')) + post); };
 const RAW_ROWS = [['raw.amt', 'Độ đậm hồ sơ', 0, 100], ['raw.boost', 'Đường cong gốc', 0, 100]], rowR = a => row(a).replace('class="row"', 'class="row rawr"');
 // thanh RAW nằm đúng mục của nó như Capture One (Kelvin ở Cân bằng trắng, EV ở Phơi sáng…), ảnh JPEG thì không hiện
-const RAWSEC = { raw: ['amt', 'boost'], wb: ['temp', 'tint'], basic: ['exp'], hdr: ['hl', 'sh'], shp: ['sharp'], nr: ['nrL', 'nrC'], lens: ['lens'] };
+const RAWSEC = { raw: ['amt', 'boost'], wb: ['temp', 'tint'], basic: ['exp'], hdr: ['hl', 'sh'], shp: ['sharp'], nr: ['nrL', 'nrC'], lens: ['lens', 'lc'] };
 const RAWIN = { wb: [['raw.temp', 'Kelvin', 2000, 12000], ['raw.tint', 'Sắc thái', -150, 150]], basic: [['raw.exp', 'Phơi sáng', -300, 300]], hdr: [['raw.hl', 'Cứu vùng cháy', 0, 100], ['raw.sh', 'Cứu vùng tối', 0, 100]], shp: [['raw.sharp', 'Nét từ RAW', 0, 100]], nr: [['raw.nrL', 'Nhiễu sáng RAW', 0, 100], ['raw.nrC', 'Nhiễu màu RAW', 0, 100]] };
 const pick = (id, l, o) => `<div class="row lone sel"><label for="${id}">${l}</label><select id="${id}">${o.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>`;
 const LYIND = '<div class="lyind"><span>Đang chỉnh:</span><b class="lyname">Toàn ảnh</b><button class="lygo sm" title="Chọn lớp khác ở bảng Lớp">Đổi lớp</button></div>';
@@ -137,7 +137,7 @@ $('p-light').innerHTML = LYIND +
   sec('cbal', 'Cân bằng màu (Color Balance)', wheelsHTML) + S('vigs') +
   sec('ced', 'Color Editor', `<div class="seg" id="cetab"><button data-v="hsl">Cơ bản</button><button data-v="adv" class="on">Nâng cao</button><button data-v="skintone">Màu da</button></div>
     <div class="ctab" data-ct="hsl" id="s-hsl" hidden><div class="dots" id="hdots">${E.HSL_BANDS.map(([k, l, , c], i) => `<button data-i="${i}" title="${l}" style="background:${c}" class="${i ? '' : 'on'}"></button>`).join('')}</div><div id="hname" class="hint"></div>${row(['hslH', 'Sắc độ (Hue)', -100, 100])}${row(['hslS', 'Bão hòa', -100, 100])}${row(['hslL', 'Độ sáng', -100, 100])}</div><div class="ctab" data-ct="adv">${ceHTML}</div><div class="ctab" data-ct="skintone" id="s-skintone" hidden><p class="hint">Kéo màu da trong ảnh về gần nhau: hết loang vàng, đỏ.</p>${SDEF.skintone[2].map(row).join('')}</div>`);
-$('p-detail').innerHTML = LYIND + S('shp') + S('nr') + sec('lens', 'Ống kính (Lens)', `<label class="chk maconly"><input type="checkbox" id="rawlens" checked> Sửa méo & tối góc của ống kính</label><p class="hint maconly" id="nolens" hidden>macOS chưa có thông số của ống kính này nên không sửa được.</p>`) + S('grn');
+$('p-detail').innerHTML = LYIND + S('shp') + S('nr') + sec('lens', 'Ống kính (Lens)', `<label class="chk maconly"><input type="checkbox" id="rawlens" checked> Sửa méo & tối góc của ống kính</label><label class="chk" id="rawlcL" hidden><input type="checkbox" id="rawlc"> Sửa méo theo thông số máy Sony ghi trong ảnh</label><p class="hint maconly" id="nolens" hidden>macOS chưa có thông số của ống kính này nên không tự sửa được.</p>`) + S('grn');
 const LI = { sub: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" opacity=".5"/><circle cx="12" cy="10" r="3" fill="currentColor"/><path d="M6 20c1-4 3-5 6-5s5 1 6 5z" fill="currentColor"/></svg>', bg: '<svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="currentColor" opacity=".55"/><circle cx="12" cy="10" r="3" fill="var(--p2)"/><path d="M6 21c1-4 3-5 6-5s5 1 6 5z" fill="var(--p2)"/></svg>', face: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M5 12c1-7 13-7 14 0-4 0-6-1-7-3-1 2-3 3-7 3zM10 15h.1M14 15h.1"/></svg>', brush: '<svg viewBox="0 0 24 24"><path d="M18 2l4 4-10 10-4-4zM8 12c-3 0-5 2-5 5 0 1-1 3-2 3 2 1 5 1 7-1s2-5 0-7"/></svg>', quick: '<svg viewBox="0 0 24 24"><path d="M18 5l3 3-8 8-4-4zM9 12c-3 0-4 2-4 4 0 1-1 2-2 2 2 1 4 1 6-1s2-4 0-5"/><path d="M5 2v4M3 4h4M10 3v2M9 4h2"/></svg>', lin: '<svg viewBox="0 0 24 24"><defs><linearGradient id="lgA"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><rect x="4" y="4" width="16" height="16" fill="url(#lgA)" stroke-width="1"/></svg>', rad: '<svg viewBox="0 0 24 24"><defs><radialGradient id="lgB"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs><circle cx="12" cy="12" r="9" fill="url(#lgB)" stroke="none"/></svg>', heal: '<svg viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="8" rx="4" transform="rotate(-40 12 12)"/><path d="M11 11h.1M13 13h.1M13 11h.1M11 13h.1"/></svg>', clone: '<svg viewBox="0 0 24 24"><path d="M9 3h6v5l3 3H6l3-3zM5 13h14v4H5zM7 21h10"/></svg>', er: '<svg viewBox="0 0 24 24"><path d="m8 20-4-4 11-11 5 5-10 10zM4 21h16"/></svg>' };
 $('p-layers').innerHTML = `<div class="sec" id="s-gen" hidden><h4><span>Lớp ảnh & lớp tạo sinh</span></h4><div class="body"><p class="hint">Mỗi lần Generative Fill là một lớp riêng đè lên ảnh gốc. Bấm ảnh nhỏ để chọn phương án, ● để ẩn/hiện, ↻ tạo thêm phương án, ✕ xóa lớp. Lớp ⧉ là lớp tách từ vùng chọn: bấm ✥ để dời, phóng to thu nhỏ.</p><div id="gllist"></div></div></div><div class="sec" id="s-layers"><h4><span>Lớp & Mask</span></h4><div class="body">
   <div class="lyq"><button id="lysub" title="AI tách người, tạo lớp chỉ áp cho người">${LI.sub}<span>Chủ thể</span></button><button id="lybg" title="Tạo lớp chỉ áp cho phông nền">${LI.bg}<span>Nền</span></button><button id="lyppl" title="Tạo lớp cho da, tóc, quần áo của từng người">${LI.face}<span>Người</span>▾</button></div>
@@ -212,7 +212,7 @@ const lkBase = k => k.startsWith('hsl') ? 'hsl' : k.startsWith('ce.') ? 'ce' : k
 const toLayer = (p, k) => p === im()?.params && curLayer() && E.LAYER_KEYS.includes(lkBase(k)) ? curLayer().p : p;
 const getK0 = (p, k) => (p = toLayer(p, k), 0) || k.startsWith('edge.') ? (p.edge?.[k.slice(5)] ?? E.DEFAULTS.edge[k.slice(5)]) : selFace >= 0 && E.FACE_KEYS.includes(k) ? (p.faceAdj?.[selFace]?.[k] ?? p[k]) : k === 'hslH' ? p.hsl[bandKey()][0] : k === 'hslS' ? p.hsl[bandKey()][1] : k === 'hslL' ? p.hsl[bandKey()][2] : k in E.DEFAULTS.grade ? (p.grade[k] ?? E.DEFAULTS.grade[k]) : p[k];
 // RAW, chỉnh màu nâng cao (ce.*), mask lớp (ly.*) — thêm vào getK / setK chung
-const RAW0 = { exp: 0, temp: null, tint: null, hl: 0, sh: 0, boost: 100, nrL: 0, nrC: 0, sharp: 0, lens: 1, look: null, amt: 100 }, CE0 = { w: 24, f: 50, dh: 0, ds: 0, dl: 0 };
+const RAW0 = { exp: 0, temp: null, tint: null, hl: 0, sh: 0, boost: 100, nrL: 0, nrC: 0, sharp: 0, lens: 1, lc: 0, look: null, amt: 100 }, CE0 = { w: 24, f: 50, dh: 0, ds: 0, dl: 0 };
 let ceSel = 0;
 const LY_MAP = { lo: ['rl', 'lo', 0], hi: ['rl', 'hi', 255], ls: ['rl', 's', 20], hw: ['rh', 'w', 24], gf: ['g', 'f', 50] };
 function getK(p, k) {
@@ -419,8 +419,10 @@ function fixMatte(x) {
     if (x === im()) { invalidateHi(); subjList(); req(); } if (x.params.bgmode !== 'none') stripSoon(x);
   }).catch(e => { ai.mfP = null; console.warn('fixMatte', e.message); });
 }
+// Sửa méo làm mọi điểm trong ảnh dời chỗ một chút → AI xem lại khuôn mặt, vùng người trên ảnh mới
+function aiMoved(x) { if (!x.ai || (x.aiLc || 0) === (x.oLc || 0) || x.aiState === 'run') return; if (x.ai.obj) x.objR = x.ai.obj; x.ai = null; x.aiState = 'wait'; x.cache = {}; x.draft = null; runQueue(); }
 async function analyzeOne(x) {
-  if (x.ai) return x.ai;
+  if (x.ai) return x.ai; const lc0 = x.oLc || 0;
   x.aiState = 'run'; renderList(); if (x === im()) refreshAI();
   try { await needO(x); const ai = await analyze(x.orig); ai.faces.sort((a, b) => a[4].x - b[4].x); if (aiNative) { try { ai.matte = await matteFor(x.orig, ai.seg); } catch (e) { console.error('MODNet', e); } }
     if (aiNative && ai.faces.length) { try { const W = await whoFaces(x.orig, ai.faces, window.native.faceWho); ai.grp = W.map(q => q.g); ai.grpI = W; } catch (e) { console.error('nhóm người', e); } }
@@ -428,6 +430,7 @@ async function analyzeOne(x) {
     else if (ai.matte && samOK() && !ai.faces.length && !(ai.who = looksPerson(ai))) { try { const m = await autoSubject(x, ai.matte); if (m) { ai.matte = m; ai.samKeep = m.samKeep; } } catch (e) { console.error('SAM', e); } }
     if (x.objR) { ai.obj = { ...(ai.obj || {}), ...x.objR }; x.objR = null; } x.ai = ai; x.aiState = 'done'; if (samOK() && x === im()) samPrep(x).then(() => fixMatte(x)).catch(() => {}); }
   catch (err) { console.error(err); x.ai = { faces: [], seg: null }; x.aiState = 'error'; toast('AI không phân tích được ảnh ' + x.name); }
+  x.aiLc = lc0; if ((x.oLc || 0) !== lc0) setTimeout(() => aiMoved(x));
   x.cache = {}; x.draft = null; renderList(); trimSoon();
   stripSoon(x); if (x === im()) { refreshAI(); invalidateHi(); thumbsSoon(); faceChips(); subjList(); statusLine(); req(); }
   return x.ai;
@@ -567,7 +570,7 @@ function rebuildPrev(x) { if (!heavy(x)) { x.prev = null; x.cache = {}; x.draft 
 
 // ================= Rửa ảnh RAW =================
 // bản xem trước rửa lại ngay khi kéo thanh (≈0,3 giây), bản gốc độ phân giải đầy đủ chỉ rửa khi cần (phóng to / xuất ảnh)
-const rawP = x => { const r = { ...RAW0, ...(x.params.raw || {}) }, o = { exp: r.exp / 100, hl: r.hl, sh: r.sh, boost: r.boost / 100, nrL: r.nrL, nrC: r.nrC, sharp: r.sharp, lens: r.lens, look: r.look ?? x.raw?.lk ?? 0, amt: r.amt }; if (r.temp != null) o.temp = r.temp; if (r.tint != null) o.tint = r.tint; return o; };
+const rawP = x => { const r = { ...RAW0, ...(x.params.raw || {}) }, o = { exp: r.exp / 100, hl: r.hl, sh: r.sh, boost: r.boost / 100, nrL: r.nrL, nrC: r.nrC, sharp: r.sharp, lens: r.lens, ...(r.lc && x.raw?.ld ? { lc: 1 } : {}), look: r.look ?? x.raw?.lk ?? 0, amt: r.amt }; if (r.temp != null) o.temp = r.temp; if (r.tint != null) o.tint = r.tint; return o; };
 const rawKey = x => JSON.stringify(rawP(x));
 let rawBusy = false; const rawQ = new Set();
 function rawSoon(x) { if (!x?.raw || !window.native?.rawDevelop) return; rawQ.add(x); if (!rawBusy) rawPump(); }
@@ -579,7 +582,7 @@ async function rawPump() {
       status('Đang rửa RAW…'); const r = await window.native.rawDevelop(x.raw.path, rawP(x), PREV); if (r.info?.lens === false && !x.raw.nolens) { x.raw.nolens = true; if (x === im()) loadParams(); }
       const ob = new Blob([r.data], { type: 'image/jpeg' }), bmp = await createImageBitmap(ob), w = x.orig.width, h = x.orig.height, c = mkC(w, h), g = c.getContext('2d', { willReadFrequently: true });
       g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close();
-      x.oSrc = ob; x.orig = g.getImageData(0, 0, w, h); x.oT = ++oTick; trimSoon(); x.rawPK = k; x.opsVer = (x.opsVer || 0) + 1; x.prev = null; x.cache = {}; x.draft = null; x.hiCanvas = null;
+      x.oSrc = ob; x.orig = g.getImageData(0, 0, w, h); x.oT = ++oTick; trimSoon(); x.rawPK = k; x.oLc = rawP(x).lc || 0; aiMoved(x); x.opsVer = (x.opsVer || 0) + 1; x.prev = null; x.cache = {}; x.draft = null; x.hiCanvas = null;
       if (x === im()) { rebuildPrev(x); invalidateHi(); req(); }
     } catch (err) { console.error(err); toast(rawErr(x, err)); x.rawPK = k; }
   }
@@ -598,6 +601,7 @@ async function rawFull(x) {
 window.native?.rawLook?.(store.get('rawlook', 1));
 $('rawlook').onchange = e => { const x = im(); if (!x?.raw) return; const v = +e.target.value; setK(x.params, 'raw.look', v); store.set('rawlook', v); window.native?.rawLook?.(v); commit(x, 'RAW: đổi màu'); rawSoon(x); };
 $('rawlens').onchange = e => { const x = im(); if (!x?.raw) return; setK(x.params, 'raw.lens', e.target.checked ? 1 : 0); commit(x, 'RAW: sửa ống kính'); rawSoon(x); };
+$('rawlc').onchange = e => { const x = im(); if (!x?.raw?.ld) return; setK(x.params, 'raw.lc', e.target.checked ? 1 : 0); commit(x, 'RAW: sửa méo ống kính'); rawSoon(x); };
 
 // ================= Thanh trượt =================
 function fillRange(el) {
@@ -608,7 +612,7 @@ const fillAll = () => document.querySelectorAll('input[type=range]').forEach(fil
 function loadParams() {
   const x = im(); if (!x) return; const p = x.params; layersUI();
   document.querySelectorAll('input[data-k]').forEach(el => { const v = getK(p, el.dataset.k); el.value = v; const o = document.getElementById('o-' + el.dataset.k); if (o) o.textContent = fmtK(el.dataset.k, v); });
-  document.body.classList.toggle('israw', !!x.raw && !curLayer(x)); c1Load(x); $('rawlens').checked = !x.raw?.nolens && (p.raw?.lens ?? 1) !== 0; $('rawlens').disabled = !!x.raw?.nolens; $('nolens').hidden = !x.raw?.nolens; $('rawlook').value = p.raw?.look ?? x.raw?.lk ?? 0;
+  document.body.classList.toggle('israw', !!x.raw && !curLayer(x)); c1Load(x); $('rawlens').checked = !x.raw?.nolens && (p.raw?.lens ?? 1) !== 0; $('rawlens').disabled = !!x.raw?.nolens; $('rawlcL').hidden = !x.raw?.ld; $('rawlc').checked = !!p.raw?.lc; $('rawlens').parentElement.hidden = !!x.raw?.nolens && !!x.raw?.ld; $('nolens').hidden = !x.raw?.nolens; $('rawlook').value = p.raw?.look ?? x.raw?.lk ?? 0;
   drawWheels(); ceListUI(); lmaskUI(); rateUI();
   $('skinOnly').checked = !!p.skinOnly; $('keepMole').checked = (p.keepMole ?? 1) !== 0; $('bgcolor').value = p.bgcolor; for (const id of ['mkLipC', 'mkBlushC', 'mkShadowC', 'mkBrowC', 'hairC']) $(id).value = p[id] || E.DEFAULTS[id];
   $('hname').textContent = 'Đang chỉnh: ' + E.HSL_BANDS[hslBand][1];

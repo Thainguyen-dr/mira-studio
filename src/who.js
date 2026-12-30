@@ -4,7 +4,7 @@
 //   • lần nhìn đầu còn lưỡng lự thì nhìn thêm: soi gương và cắt rộng hơn, rồi gộp ý kiến theo trọng số
 //   • vẫn không rõ thì trả về '' (chưa chắc), không đoán bừa
 const Q = 224, VIEWS = [[1.3, 0, 2], [1.3, 1, 2], [1.6, 0, 1], [1.6, 1, 1]]; // [độ rộng khung so với mặt, soi gương, trọng số]
-const MINPX = 44, SURE = .6, KID = .25; // mặt nhỏ hơn thì không đoán; ngưỡng chắc chắn nam / nữ; ngưỡng trẻ em (đo trên hơn 1.000 khuôn mặt)
+const MINPX = 44, SURE = .6, KID = -.22; // mặt nhỏ hơn thì không đoán; ngưỡng chắc chắn nam / nữ; ngưỡng trẻ em (đo trên 740 khuôn mặt: bắt được 50/53 em, nhầm 2 thanh niên)
 const lg = p => { p = Math.min(1 - 1e-4, Math.max(1e-4, p)); return Math.log(p / (1 - p)); };
 const score = r => [lg(r[0]), Math.log(r[1] + r[2] + 1e-4) - Math.log(r[4] + r[5] + r[6] + r[7] + r[8] + r[9] + 1e-4)]; // [nghiêng về nam, nghiêng về trẻ em (dưới 10) so với người lớn (từ 20)]
 export function decide(list) { // list: [[kết quả AI, trọng số]]

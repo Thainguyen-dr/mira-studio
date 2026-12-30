@@ -10,6 +10,8 @@ const { spawn } = require('child_process');
 const WIN = process.platform === 'win32', IO = WIN ? require('./imgio') : null;
 const bin = () => path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), 'bin', WIN ? 'mira-win.exe' : 'mira-raw');
 const available = () => (WIN || process.platform === 'darwin') && fs.existsSync(bin());
+const LENS = require('./lens-sony');
+const withLens = async (file, p) => { if (!p?.lc) return p; const ld = await LENS.table(file); return ld ? { ...p, ld } : p; };
 let proc = null, buf = '', seq = 0; const wait = new Map();
 function start() {
   if (proc) return proc;
@@ -26,6 +28,7 @@ function start() {
 }
 // Rửa RAW → { info, data (JPEG) }. max: cạnh dài tối đa (0 = độ phân giải gốc)
 async function develop(file, p = {}, max = 0) {
+  p = await withLens(file, p);
   const out = path.join(os.tmpdir(), `mira-raw-${process.pid}-${++seq}.jpg`), id = seq;
   const info = await new Promise((res, rej) => { wait.set(id, { res, rej }); start().stdin.write(JSON.stringify({ id, path: file, out, max, p }) + '\n'); });
   try { const b = await fsp.readFile(out); return { info, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
@@ -49,7 +52,7 @@ const tmpBin = () => path.join(os.tmpdir(), `mira-px-${process.pid}-${++seq}.bin
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 // Điểm ảnh RGB 16-bit: từ RAW (raw = true) hoặc từ TIFF / PNG / HEIC nhiều hơn 8-bit. Ảnh 8-bit → null
 async function deep(file, p, raw) {
-  if (!available()) return null; const out = tmpBin();
+  if (!available()) return null; if (raw) p = await withLens(file, p); const out = tmpBin();
   try { const r = await send(raw ? { path: file, out, max: 0, p: { ...p, deep: true } } : { px16: file, out }); return r.w ? { w: r.w, h: r.h, data: ab(await fsp.readFile(out)) } : null; }
   finally { fsp.unlink(out).catch(() => {}); }
 }
@@ -68,4 +71,4 @@ async function copyMeta(from, file) {
 }
 // Windows: đổi HEIC / TIFF sang JPEG (bản Mac dùng sips)
 const convert = (file, out) => send({ conv: file, out });
-module.exports = { WIN, convert, available, develop, quick, deep, encode16, copyMeta, stop: () => { proc?.kill(); for (const w of [...pool]) w.p.kill(); } };
+module.exports = { WIN, lensTable: LENS.table, convert, available, develop, quick, deep, encode16, copyMeta, stop: () => { proc?.kill(); for (const w of [...pool]) w.p.kill(); } };

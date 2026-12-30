@@ -15,7 +15,7 @@ Bộ cài chưa có chứng chỉ trả phí nên Windows có thể hiện bản
 | | Mac (Apple M1 trở lên) | Windows |
 |---|---|---|
 | Làm đẹp da, tách nền, chọn vật thể AI, màu, LUT, lớp, xuất ảnh | có | có |
-| Rửa ảnh RAW | có | có (LibRaw, chưa có sửa méo ống kính) |
+| Rửa ảnh RAW | có | có (LibRaw; sửa méo ống kính cho máy Sony) |
 | Mở ảnh HEIC | có | cần cài "HEIF Image Extensions" từ Microsoft Store |
 | Xóa vật thể / Generative Fill | AI tạo sinh, "Vẽ thật hơn" | AI LaMa + dựng lại chất liệu, chưa có AI tạo sinh |
 

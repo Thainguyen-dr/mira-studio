@@ -140,8 +140,27 @@ func develop(_ R: [String: Any]) throws -> [String: Any] {
     if let o = hs.outputImage { img = o.cropped(to: img.extent) }
   }
   let W = Int(img.extent.width), H = Int(img.extent.height)
-  let fb = UnsafeMutablePointer<Float>.allocate(capacity: W * H * 4); defer { fb.deallocate() }
-  ctx.render(img, toBitmap: fb, rowBytes: W * 16, bounds: img.extent, format: .RGBAf, colorSpace: lin)
+  let fb0 = UnsafeMutablePointer<Float>.allocate(capacity: W * H * 4); defer { fb0.deallocate() }
+  ctx.render(img, toBitmap: fb0, rowBytes: W * 16, bounds: img.extent, format: .RGBAf, colorSpace: lin)
+  // sửa méo theo bảng máy ảnh ghi trong tệp: điểm ở bán kính r lấy từ r × (1 + v/16384); phóng nhẹ để không hở góc
+  var fb = fb0
+  if let ld = P["ld"] as? [NSNumber], ld.count >= 11 {
+    let n = ld.count, t = ld.map { Float($0.doubleValue) / 16384 }, cx = Float(W) / 2, cy = Float(H) / 2, R = sqrtf(cx * cx + cy * cy)
+    func cor(_ r: Float) -> Float { let u = max(0, min(Float(n) - 1.001, r * Float(n - 1) - 0.5)), i = Int(u); return 1 + t[i] + (t[min(n - 1, i + 1)] - t[i]) * (u - Float(i)) }
+    var mx: Float = 1; for k in 0...60 { let r = min(cx, cy) / R + (1 - min(cx, cy) / R) * Float(k) / 60; mx = max(mx, cor(r)) }
+    let sc = 1 / mx, o = UnsafeMutablePointer<Float>.allocate(capacity: W * H * 4)
+    DispatchQueue.concurrentPerform(iterations: H) { y in
+      for x in 0..<W {
+        let dx = (Float(x) + 0.5 - cx) * sc, dy = (Float(y) + 0.5 - cy) * sc, c = cor(sqrtf(dx * dx + dy * dy) / R), sx = dx * c + cx - 0.5, sy = dy * c + cy - 0.5, x0 = Int(floorf(sx)), y0 = Int(floorf(sy)), fx = sx - Float(x0), fy = sy - Float(y0)
+        func w(_ f: Float) -> (Float, Float, Float, Float) { let a = f * f, b = a * f; return (-0.5 * b + a - 0.5 * f, 1.5 * b - 2.5 * a + 1, -1.5 * b + 2 * a + 0.5 * f, 0.5 * b - 0.5 * a) }
+        let wx = w(fx), wy = w(fy); var r: Float = 0, g: Float = 0, b: Float = 0
+        for j in 0..<4 { let yy = max(0, min(H - 1, y0 + j - 1)), kj = j == 0 ? wy.0 : j == 1 ? wy.1 : j == 2 ? wy.2 : wy.3; for i in 0..<4 { let q = (yy * W + max(0, min(W - 1, x0 + i - 1))) * 4, k = (i == 0 ? wx.0 : i == 1 ? wx.1 : i == 2 ? wx.2 : wx.3) * kj; r += fb0[q] * k; g += fb0[q + 1] * k; b += fb0[q + 2] * k } }
+        let q = (y * W + x) * 4; o[q] = max(0, r); o[q + 1] = max(0, g); o[q + 2] = max(0, b); o[q + 3] = 1
+      }
+    }
+    fb = o
+  }
+  defer { if fb != fb0 { fb.deallocate() } }
   // nén vùng sáng mềm (giữ màu): phần vượt ngưỡng k được ép êm xuống dưới 1.0 thay vì cắt thành trắng bệt
   let k = Float(1 - hl * 0.35), span = Float(1) - k, useHL = hl > 0
   // look: 0 trung tính (macOS) · 1 Studio · 2 theo máy ảnh (không suy ra được thì dùng Studio) ; amt: độ đậm 0–100

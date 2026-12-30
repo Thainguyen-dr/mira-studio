@@ -429,5 +429,13 @@ export const EN2 = {
  "Cine Xanh dương": "Cine Blue",
  "Cine Xanh dương đậm": "Cine Blue Strong",
  "Cine Vàng ấm": "Cine Warm",
- "Cine Vàng ấm đậm": "Cine Warm Strong"
+ "Cine Vàng ấm đậm": "Cine Warm Strong",
+ "Eo (đầy ↔ thon)": "Waist (fuller ↔ slimmer)",
+ "Cánh tay trần (đầy ↔ thon)": "Bare arms (fuller ↔ slimmer)",
+ "Chân (đầy ↔ thon)": "Legs (fuller ↔ slimmer)",
+ "Khử lóa kính": "Remove glasses glare",
+ "Khép khe răng, đều màu răng": "Close tooth gaps, even tooth colour",
+ "Sửa méo theo thông số máy Sony ghi trong ảnh": "Correct distortion using the lens data Sony stores in the photo",
+ "macOS chưa có thông số của ống kính này nên không tự sửa được.": "macOS has no data for this lens, so it cannot correct it automatically.",
+ "RAW: sửa méo ống kính": "RAW: distortion correction"
 };
