@@ -838,7 +838,7 @@ const TONES = [
     ['Sony trong sáng (SH)', { exposure: 10, contrast: -8, shadows: 14, highlights: -14, vibrance: 8, tint: 2 }, { orange: [2, -8, 8], green: [4, -10, 10] }]]]
 ];
 // Cách làm da của studio cưới: sạch mụn, đều sáng tối, đánh khối theo hướng sáng, mặt cổ tay về cùng một tông kem hồng, vẫn còn vân da. Không bóp mặt, không trang điểm
-const SKIN_W = { acne: 70, body: 55, smooth: 42, texture: 52, db: 70, sculpt: 60, wrinkle: 40, dark: 50, even: 45, shine: 45, clear: 0, whiten: 0, rosy: 0, ivory: 75, eyebright: 20, teeth: 25, lipcolor: 10 };
+const SKIN_W = { acne: 70, body: 55, smooth: 42, texture: 52, db: 70, sculpt: 60, wrinkle: 40, dark: 50, even: 45, shine: 45, clear: 0, whiten: 0, rosy: 0, ivory: 75, eyebright: 20, teeth: 35, lipcolor: 10 };
 let toneSkin = store.get('mira.toneskin', false);
 const TONE_LIST = TONES.flatMap(([g, L], q) => L.map(([n, p, h, gd]) => ({ n, g, p, h, gd, wed: !q })));
 function toneP(t) { const D = E.DEFAULTS, o = {}; for (const [k, , keys] of CPG) if (['light', 'wb', 'color', 'detail', 'lut'].includes(k)) for (const q of keys) if (q !== 'nrL' && q !== 'nrC' && q !== 'sharp' && D[q] !== undefined) o[q] = clone(D[q]); o.skinGuard = 100; Object.assign(o, t.p); for (const k in t.h) o.hsl[k] = t.h[k].slice(); if (t.gd) Object.assign(o.grade, t.gd); return o; }

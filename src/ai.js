@@ -18,5 +18,5 @@ export async function analyze(imageData) {
     seg = document.createElement('canvas'); seg.width = r.mask.w; seg.height = r.mask.h;
     seg.getContext('2d').putImageData(new ImageData(r.mask.d, r.mask.w, r.mask.h), 0, 0);
   }
-  return { faces: r.faces, seg };
+  return { faces: r.faces, heads: r.heads, seg };
 }
