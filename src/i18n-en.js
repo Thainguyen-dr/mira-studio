@@ -410,5 +410,7 @@ export const EN2 = {
  "Bật / tắt trang điểm cho nhóm này": "Turn makeup on or off for this group",
  "Nhóm của người này. AI nhận nhầm thì chọn lại ở đây": "This person's group. Pick another one if the AI got it wrong",
  "AI tự nhận nhóm. Nhận nhầm thì đổi ở từng khuôn mặt bên dưới.": "The AI assigns groups. If one is wrong, change it on that face below.",
- "100 = theo các thanh bên dưới. 0 = để nguyên người đó. Nhấp đúp vào thanh = theo mức của nhóm.": "100 = follow the sliders below. 0 = leave this person untouched. Double-click a slider to follow the group level."
+ "100 = theo các thanh bên dưới. 0 = để nguyên người đó. Nhấp đúp vào thanh = theo mức của nhóm.": "100 = follow the sliders below. 0 = leave this person untouched. Double-click a slider to follow the group level.",
+ "Trẻ em?": "Child?",
+ "AI thấy người này có thể là trẻ em. Bấm để xếp vào nhóm Trẻ em": "The AI thinks this may be a child. Click to move them to the Children group"
 };

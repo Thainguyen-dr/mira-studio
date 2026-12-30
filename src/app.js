@@ -5,7 +5,7 @@ import { loadAI, analyze } from './ai.js';
 import { loadSelect, selectAt } from './ai-select.js';
 import { samOK, samPrep, samNeed, samAsk, samCrop, samMulti, samDrop, probCanvas, maskStats, autoSubject, pruneMatte } from './sam.js';
 import * as O from './objsel.js';
-import { whoFaces } from './who.js';
+import { whoFaces, maybeKid } from './who.js';
 import { startI18n, setLang, LANGS, t, getLang } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -643,13 +643,15 @@ function personUI(x, n) {
   const box = $('befaces'); box.hidden = n < 1; if (n < 1) { box.innerHTML = ''; box.dataset.k = ''; return; }
   const F = x.ai.faces, ord = F.map((f, i) => i).sort((a, b) => F[a][4].x - F[b][4].x), k = x.iid + '|' + n + '|' + (x.prev?.data || x.orig?.data ? 1 : 0);
   if (box.dataset.k !== k) {
-    box.dataset.k = k; box.innerHTML = `<div class="lsc">Mức làm đẹp từng người</div>${ord.map(i => `<div class="bef"><canvas width="64" height="64" title="Mặt ${i + 1}"></canvas><select data-grp="${i}" aria-label="Nhóm của Mặt ${i + 1}" title="Nhóm của người này. AI nhận nhầm thì chọn lại ở đây">${GRP.map(([g, t]) => `<option value="${g}">${t}</option>`).join('')}<option value="">Chưa chắc</option></select><input type="range" min="0" max="100" data-bef="${i}" aria-label="Mức làm đẹp Mặt ${i + 1}"><output></output></div>`).join('')}<p class="hint">100 = theo các thanh bên dưới. 0 = để nguyên người đó. Nhấp đúp vào thanh = theo mức của nhóm.</p>`;
+    box.dataset.k = k; box.innerHTML = `<div class="lsc">Mức làm đẹp từng người</div>${ord.map(i => `<div class="bef"><canvas width="64" height="64" title="Mặt ${i + 1}"></canvas><select data-grp="${i}" aria-label="Nhóm của Mặt ${i + 1}" title="Nhóm của người này. AI nhận nhầm thì chọn lại ở đây">${GRP.map(([g, t]) => `<option value="${g}">${t}</option>`).join('')}<option value="">Chưa chắc</option></select><button class="mk1" data-kid="${i}" hidden title="AI thấy người này có thể là trẻ em. Bấm để xếp vào nhóm Trẻ em">Trẻ em?</button><input type="range" min="0" max="100" data-bef="${i}" aria-label="Mức làm đẹp Mặt ${i + 1}"><output></output></div>`).join('')}<p class="hint">100 = theo các thanh bên dưới. 0 = để nguyên người đó. Nhấp đúp vào thanh = theo mức của nhóm.</p>`;
     box.querySelectorAll('canvas').forEach((c, j) => { const src = x.prev?.data ? x.prev : x.orig?.data ? x.orig : null, [a, b, d, e] = faceBox(F[ord[j]]); if (!src) return; const W = src.width, H = src.height, s = Math.max(8, Math.max((d - a) * W, (e - b) * H) * 1.15 | 0); createImageBitmap(src, (a + d) / 2 * W - s / 2 | 0, (b + e) / 2 * H - s / 2 | 0, s, s, { resizeWidth: 64, resizeHeight: 64, resizeQuality: 'high' }).then(q => c.getContext('2d').drawImage(q, 0, 0)).catch(() => {}); });
     box.querySelectorAll('input').forEach(q => { const i = q.dataset.bef, set = v => { const y = im(); if (!y) return; const o = { ...(y.params.beF || {}) }; delete o[i]; y.params.beF = o; if (v !== null && v !== E.beOf(y.params, y.ai, +i)) y.params.beF = { ...o, [i]: v }; q.value = E.beOf(y.params, y.ai, +i); q.nextElementSibling.textContent = q.value; fillRange(q); invalidateHi(); req(); }; q.oninput = () => set(+q.value); q.onchange = () => { const y = im(); if (y) commit(y, 'Mức làm đẹp từng người'); }; q.ondblclick = () => { set(null); q.onchange(); }; });
+    box.querySelectorAll('.mk1').forEach(q => { q.onclick = () => { const s = box.querySelector(`select[data-grp="${q.dataset.kid}"]`); s.value = 'k'; s.onchange(); }; });
     box.querySelectorAll('select').forEach(q => { q.onchange = () => { const y = im(), i = +q.dataset.grp; if (!y) return; const o = { ...(y.params.beGo || {}) }; if (q.value === (y.ai?.grp?.[i] ?? '')) delete o[i]; else o[i] = q.value; y.params.beGo = o; commit(y, 'Đổi nhóm người'); faceChips(); invalidateHi(); req(); }; });
   }
   box.querySelectorAll('input').forEach(q => { q.value = E.beOf(x.params, x.ai, +q.dataset.bef); q.nextElementSibling.textContent = q.value; fillRange(q); });
   box.querySelectorAll('select').forEach(q => { q.value = E.grpOf(x.params, x.ai, +q.dataset.grp); q.classList.toggle('un', !q.value); });
+  box.querySelectorAll('.mk1').forEach(q => { const i = +q.dataset.kid; q.hidden = x.params.beGo?.[i] !== undefined || !maybeKid(x.ai.grpI?.[i]); });
 }
 const mkSync = p => { for (const k in MK0) { const e = $(k), o = $('o-' + k); e.value = p[k]; fillRange(e); if (o) o.textContent = p[k]; } }; // kéo Mức độ thì các thanh chi tiết chạy theo
 const mkMark = p => { const any = Object.keys(MK0).some(k => p[k]); document.querySelectorAll('#mklooks button').forEach((b, i) => b.classList.toggle('on', i ? p.mkLook === MK_LOOKS[i][0] : !p.mkLook && !any)); $('mkAmt').closest('.row').classList.toggle('dis', !p.mkLook); $('mkAmt').disabled = !p.mkLook; };

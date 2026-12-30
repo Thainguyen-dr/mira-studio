@@ -55,10 +55,39 @@ function merge(list) {
 }
 const boxOf = f => { let a = 1, b = 1, c = 0, d = 0; for (const p of f) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); } return [a, b, c, d]; };
 // Dò mặt trong ô đã xoay q × 90°, trả điểm mốc về đúng chỗ trên ảnh gốc
-function detectRot(face, src, W, H, [a, b, c, d], q) {
-  const cx = (a + c) / 2 * W, cy = (b + d) / 2 * H, side = Math.max((c - a) * W, (d - b) * H) * 2.2, S = 640, k = S / side, cv = new OffscreenCanvas(S, S), g = cv.getContext('2d', { willReadFrequently: true }), t = q * Math.PI / 2; if (side < 24) return [];
+function detectRot(face, src, W, H, [a, b, c, d], q, wide = 2.2) {
+  const cx = (a + c) / 2 * W, cy = (b + d) / 2 * H, side = Math.max((c - a) * W, (d - b) * H) * wide, S = 640, k = S / side, cv = new OffscreenCanvas(S, S), g = cv.getContext('2d', { willReadFrequently: true }), t = q * Math.PI / 2; if (side < 24) return [];
   g.fillStyle = '#777'; g.fillRect(0, 0, S, S); g.imageSmoothingQuality = 'high'; g.translate(S / 2, S / 2); g.rotate(t); g.scale(k, k); g.drawImage(src, -cx, -cy);
   const co = Math.cos(-t), si = Math.sin(-t); return (face.detect(g.getImageData(0, 0, S, S)).faceLandmarks || []).map(f => f.map(p => { const X = (p.x - .5) * side, Y = (p.y - .5) * side; return { x: (cx + X * co - Y * si) / W, y: (cy + X * si + Y * co) / H, z: (p.z || 0) * side / W }; }));
+}
+// ===== Tự kiểm từng khuôn mặt =====
+// Mô hình mốc mặt đôi khi "thấy" mặt trên cái tai, quả cam, lá cây, hoặc đặt mặt lộn ngược ở người tóc dài. Mặt thật thì nhìn lại ở mấy cỡ khung khác nhau mốc vẫn rơi về cùng chỗ.
+const KEYP = [33, 263, 1, 61, 291, 152, 10];
+const angOf = (f, W, H) => Math.atan2((f[152].y - f[10].y) * H, (f[152].x - f[10].x) * W) - Math.PI / 2;
+const tiltOf = (f, W, H) => { const a = Math.abs(angOf(f, W, H)) % (2 * Math.PI); return Math.min(a, 2 * Math.PI - a) * 57.3; };
+const gapOf = (f, g, W, H) => KEYP.reduce((s, i) => s + Math.hypot((f[i].x - g[i].x) * W, (f[i].y - g[i].y) * H), 0) / KEYP.length / (Math.hypot((f[10].x - f[152].x) * W, (f[10].y - f[152].y) * H) || 1);
+// mặt quay ngang tới đâu: 0 = nhìn thẳng, từ 0,5 trở lên = gần như nhìn nghiêng hẳn
+const yawOf = (f, W, H) => { const t = angOf(f, W, H), c = Math.cos(t), s = Math.sin(t), l = i => (f[i].x - f[1].x) * W * c + (f[i].y - f[1].y) * H * s, a = l(234), b = l(454); return Math.abs((a + b) / ((b - a) || 1)); };
+const lookOnce = (face, src, W, H, f, k) => Math.min(1, ...detectRot(face, src, W, H, boxOf(f), -angOf(f, W, H) / (Math.PI / 2), k).map(g => gapOf(f, g, W, H)));
+const mid3 = a => [...a].sort((x, y) => x - y)[1];
+// phía cằm có thân người, phía đỉnh đầu thì không: > 0 là đúng chiều
+function bodyOK(f, bg, w, h) {
+  const T = f[10], C = f[152], dx = (C.x - T.x) * w, dy = (C.y - T.y) * h, at = (p, k, l) => { const x = p.x * w + dx * k - dy * l | 0, y = p.y * h + dy * k + dx * l | 0; return x < 0 || y < 0 || x >= w || y >= h ? .5 : 1 - bg[y * w + x]; };
+  let s = 0, n = 0; for (const k of [.5, .8, 1.1]) for (const l of [-.7, -.35, 0, .35, .7]) { s += at(C, k, l) - at(T, -k, l); n++; } return s / n;
+}
+// Trả về mặt đã sửa (có thể xoay lại cho đúng), .weak = mốc không chắc, hoặc null = không phải mặt
+function verify(face, seg, src, W, H, f, hsk, bg, mw, mh) {
+  const A = [lookOnce(face, src, W, H, f, 1.5), lookOnce(face, src, W, H, f, 2.1)], tilt = tiltOf(f, W, H); let m = Math.max(...A);
+  if (m > .06) { A.push(lookOnce(face, src, W, H, f, 3)); m = mid3(A); }
+  if (tilt > 60 || m > .06) { // nghiêng lạ hoặc không khớp: dò lại theo chiều đứng của ảnh, cần ít nhất 2 trên 3 cỡ khung cho cùng một kết quả
+    const L = []; for (const k of [1.4, 2, 3]) for (const g of detectRot(face, src, W, H, boxOf(f), 0, k)) if (tiltOf(g, W, H) < 50) L.push(g);
+    let best = null, bn = 0; for (const g of L) { const n = L.filter(q => gapOf(g, q, W, H) < .06).length; if (n > bn) { bn = n; best = g; } }
+    const sc = (q, n) => n * .25 + Math.max(-.3, Math.min(.3, upOK(q, hsk, mw, mh))) + Math.max(-.6, Math.min(.6, bodyOK(q, bg, mw, mh)));
+    if (best && bn >= 2 && gapOf(f, best, W, H) > .06) { const now = A.filter(v => v < .12).length; if (tilt <= 60 || sc(best, Math.min(3, bn)) + .2 > sc(f, now)) { f = best; m = 0; } }
+  }
+  const tl = tiltOf(f, W, H), yw = yawOf(f, W, H);
+  if (tl > 60 && m > .06 || (m > .15 || m > .06 && Math.max(...A) >= 1) && yw < 1) return null; // tai, đồ vật, gáy
+  if (m > .15) f.weak = 1; return f;
 }
 // > 0: tóc nằm phía trán (đúng chiều); < 0: tóc nằm phía cằm (dò ngược)
 function upOK(f, hs, w, h) {
@@ -110,6 +139,16 @@ function reCheck(seg, src, f, W, H) {
   const r = seg.segment(crop(src, x, y, w, h, 384)), m = r.confidenceMasks; if (!m || m.length < 4) { r.close?.(); return true; }
   const ok = realFace(f.map(p => ({ x: (p.x * W - x) / w, y: (p.y * H - y) / h })), m[3].getAsFloat32Array(), m[2].getAsFloat32Array(), m[0].width, m[0].height); r.close?.(); return ok;
 }
+// Lá cây, trái cây, thú bông: trong khung mặt gần như không có da người → bỏ. Ảnh tối, mờ hay bị sót nên cắt riêng hỏi lại lần nữa
+function isSkin(seg, src, f, bg, fs, bs, mw, mh, W, H) {
+  const [a, b, c, d] = boxOf(f), has = (P, B, w, h, X, Y, U, V) => { let p = 0, k = 0, n = 0; for (let y = 1; y < 12; y++) for (let x = 1; x < 12; x++) { const u = (X + U * (.15 + .7 * x / 12)) * w | 0, v = (Y + V * (.15 + .7 * y / 12)) * h | 0; if (u < 0 || v < 0 || u >= w || v >= h) continue; const j = v * w + u; p += 1 - P[j]; k += B(j); n++; } return !n || p / n > .35 || k / n > .07; };
+  if (has(bg, j => fs[j] + bs[j], mw, mh, a, b, c - a, d - b)) return true;
+  const side = Math.max((c - a) * W, (d - b) * H) * 2, x = Math.max(0, (a + c) / 2 * W - side / 2), y = Math.max(0, (b + d) / 2 * H - side / 2), w = Math.min(W - x, side), h = Math.min(H - y, side); if (w < 16 || h < 16) return false;
+  const cr = crop(src, x, y, w, h, 384); { let R = 0, G = 0, B = 0; const cw = cr.width, ch = cr.height, D = cr.data; for (let v = ch * .35 | 0; v < ch * .65; v += 3) for (let u = cw * .35 | 0; u < cw * .65; u += 3) { const j = (v * cw + u) * 4; R += D[j]; G += D[j + 1]; B += D[j + 2]; } if ((Math.max(R, G, B) - Math.min(R, G, B)) / (R + G + B + 1) > .36) return false; } // màu gắt như trái cây: không phải da
+  const r = seg.segment(cr), m = r.confidenceMasks; if (!m || m.length < 4) { r.close?.(); return true; } const M = m.map(q => q.getAsFloat32Array()); // tóc cũng tính là người, nhưng phải thấy da
+  let k = 0, n = 0; for (let v = 1; v < 12; v++) for (let u = 1; u < 12; u++) { const X = ((a + (c - a) * (.15 + .7 * u / 12)) * W - x) / w * m[0].width | 0, Y = ((b + (d - b) * (.15 + .7 * v / 12)) * H - y) / h * m[0].height | 0; if (X < 0 || Y < 0 || X >= m[0].width || Y >= m[0].height) continue; const j = Y * m[0].width + X; k += M[2][j] + M[3][j]; n++; }
+  r.close?.(); return !n || k / n > .5;
+}
 // Tóc: cả ảnh chỉ được mô hình nhìn ở cỡ nhỏ nên hay sót lọn, lem mép → cắt riêng từng cái đầu, phóng to, hỏi lại rồi hòa vào mặt nạ
 function hairZoom(seg, src, faces, mask, W, H) {
   const { w: mw, h: mh, d } = mask, L = faces.map(f => { const [a, b, c, e] = boxOf(f), s = Math.max((c - a) * W, (e - b) * H); return { x: (a + c) / 2 * W - (f[152].x - f[10].x) * W * .15, y: (b + e) / 2 * H - (f[152].y - f[10].y) * H * .15, s }; }).filter(q => q.s > 24 && q.s * 3.2 < Math.max(W, H) * .85).sort((a, b) => b.s - a.s).reduce((l, q) => { if (l.length < 6 && !l.some(o => Math.hypot(o.x - q.x, o.y - q.y) < o.s * 1.05 - q.s * .35 && q.s > o.s * .55)) l.push(q); return l; }, []); // mặt nằm gọn trong ô của mặt lớn hơn thì dùng chung
@@ -134,10 +173,10 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
     const W = bitmap.width, H = bitmap.height, found = [];
     // tách vùng trước (cần mặt nạ da mặt để tìm mặt nhỏ)
     const sr = seg.segment(bitmap), masks = sr.confidenceMasks || [];
-    let mask = null, fsk = null, bsk = null, hsk = null, mw = 0, mh = 0;
+    let mask = null, fsk = null, bsk = null, hsk = null, bgk = null, mw = 0, mh = 0;
     if (masks.length >= 4) {
       mw = masks[0].width; mh = masks[0].height;
-      const bg = masks[0].getAsFloat32Array(), hair = masks[1].getAsFloat32Array(), body = masks[2].getAsFloat32Array(); fsk = masks[3].getAsFloat32Array().slice(); bsk = body.slice(); hsk = hair.slice();
+      const bg = masks[0].getAsFloat32Array(), hair = masks[1].getAsFloat32Array(), body = masks[2].getAsFloat32Array(); fsk = masks[3].getAsFloat32Array().slice(); bsk = body.slice(); hsk = hair.slice(); bgk = bg.slice();
       // mô hình chỉ nhìn ảnh ở cỡ 256 → lưu cỡ 640 là đủ (cỡ ảnh xem trước tốn 9 MB mỗi ảnh mà không nét hơn)
       const q = Math.max(1, Math.max(mw, mh) / 640), sw = Math.round(mw / q), sh = Math.round(mh / q), d = new Uint8ClampedArray(sw * sh * 4);
       for (let y = 0, i = 0; y < sh; y++) { const fy = Math.max(0, Math.min(mh - 1.001, (y + .5) * mh / sh - .5)), y0 = fy | 0, ty = fy - y0, a = y0 * mw, b = Math.min(mh - 1, y0 + 1) * mw;
@@ -166,7 +205,9 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
     if (hsk) for (const it of found) { const s0 = upOK(it.f, hsk, mw, mh); if (s0 > .04) continue; let best = null, bs = Math.max(s0 + .12, .02); for (const q of [2, 1, 3]) for (const f of detectRot(face, bitmap, W, H, boxOf(it.f), q)) { const s = upOK(f, hsk, mw, mh); if (s > bs) { bs = s; best = f; } } if (best) { it.f = best; it.s = 1; } }
     if (fsk) for (const [a, b, c, d, n] of faceBlobs(fsk, mw, mh)) { if (n < 40 || found.some(it => { const B = boxOf(it.f), ix = Math.min(c, B[2]) - Math.max(a, B[0]), iy = Math.min(d, B[3]) - Math.max(b, B[1]); return ix > 0 && iy > 0 && ix * iy > (c - a) * (d - b) * .25; })) continue;
       for (const q of [1, 3, 2]) { const L = detectRot(face, bitmap, W, H, [a, b, c, d], q).filter(f => upOK(f, hsk, mw, mh) > 0); if (L.length) { for (const f of L) found.push({ f, s: (c - a) * W * (d - b) * H * 4 }); break; } } }
-    const faces = merge(found).filter(f => !fsk || realFace(f, fsk, bsk, mw, mh) || reCheck(seg, bitmap, f, W, H));
+    const seen = found.map(it => it.f); let faces = merge(found).filter(f => !fsk || realFace(f, fsk, bsk, mw, mh) || reCheck(seg, bitmap, f, W, H));
+    const sure = f => tiltOf(f, W, H) < 45 && seen.some(g => g !== f && gapOf(f, g, W, H) < .05); // hai lượt dò khác cỡ đã cho cùng một kết quả: khỏi soi lại
+    if (fsk) faces = merge(faces.map(f => sure(f) ? f : verify(face, seg, bitmap, W, H, f, hsk, bgk, mw, mh)).filter(f => f && isSkin(seg, bitmap, f, bgk, fsk, bsk, mw, mh, W, H)).map(f => ({ f, s: 1 })));
     for (const f of faces) snapBrow(bitmap, f, W, H);
     if (mask && faces.length) hairZoom(seg, bitmap, faces, mask, W, H);
     bitmap.close?.();
