@@ -400,6 +400,7 @@ app.whenReady().then(() => {
   ipcMain.handle('ai-inpaint', async (_e, rgba, mask) => AI.inpaint(new Uint8Array(rgba), new Uint8Array(mask)));
   ipcMain.handle('ai-matte', async (_e, rgba, w, h) => AI.matte(new Uint8Array(rgba), w, h));
   // AI nhận diện vật thể (Segment Anything 2.1)
+  ipcMain.handle('ai-who', async (_e, rgba, n) => AI.faceWho(new Uint8Array(rgba), n));
   ipcMain.handle('sam-encode', async (_e, key, rgba) => AI.samEncode(key, new Uint8Array(rgba)));
   ipcMain.handle('sam-drop', (_e, key) => { AI.samDrop(key); });
   ipcMain.handle('sam-multi', async (_e, key, qs) => AI.samMulti(key, qs));

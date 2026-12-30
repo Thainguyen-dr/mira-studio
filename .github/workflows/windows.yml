@@ -26,7 +26,8 @@ jobs:
           path: |
             models
             C:/vcpkg/installed
-          key: win-models2-libraw-2
+          key: win-models3-libraw-2
+          restore-keys: win-models2-libraw-2
       - run: npm ci
       - run: sh scripts/get-models.sh
       - name: LibRaw

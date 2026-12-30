@@ -21,8 +21,9 @@ _Last updated: 2026-12-24 · applies to Mira Studio 1.3.7 and later · © 2026 �
   the folder you choose. It never overwrites your original photos.
 - **Local settings.** Presets, language and theme are stored only on your computer
   (app local storage) and can be removed by deleting the app.
-- **Faces.** Facial landmarks are computed in memory for editing only and are
-  never stored or shared.
+- **Faces.** Facial landmarks and an estimated group (woman, man, child) are computed in memory for editing only
+  and are never stored or shared. If you change a person's group yourself, that choice is saved with the project on your
+  computer. The app does not recognise who a person is.
 
 Questions: open an issue on this repository.
 
@@ -31,5 +32,5 @@ Questions: open an issue on this repository.
 không theo dõi, không quảng cáo, không thu thập dữ liệu cá nhân. App chỉ kết nối mạng để: tải mô hình AI tạo sinh
 một lần (huggingface.co), kiểm tra và tải bản cập nhật (github.com), và vẽ mã QR khi bạn mở bảng ☕ Ủng hộ
 (img.vietqr.io), và mở trang GitHub điền sẵn khi bạn bấm Gửi góp ý (chỉ đăng khi bạn bấm Submit, góp ý hiện công khai) — không gửi kèm ảnh hay thông tin cá nhân nào. App chỉ đọc ảnh bạn mở, lưu ảnh vào thư mục bạn chọn
-và không ghi đè ảnh gốc. Dữ liệu khuôn mặt chỉ dùng tạm trong bộ nhớ để chỉnh ảnh, không lưu lại. Việc ủng hộ là
+và không ghi đè ảnh gốc. Dữ liệu khuôn mặt và nhóm người AI đoán (nữ, nam, trẻ em) chỉ dùng tạm trong bộ nhớ để chỉnh ảnh, không lưu lại; nhóm bạn tự chọn lại thì lưu cùng dự án trên máy. App không nhận dạng người trong ảnh là ai. Việc ủng hộ là
 tự nguyện; app không biết bạn đã chuyển khoản hay chưa (chỉ ghi nhớ trên máy khi bạn bấm “Tôi đã chuyển xong”).

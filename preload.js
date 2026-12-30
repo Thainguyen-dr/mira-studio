@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('native', {
   aiAvailable: () => ipcRenderer.invoke('ai-available'),
   inpaint: (rgba, mask) => ipcRenderer.invoke('ai-inpaint', rgba, mask),
   matte: (rgba, w, h) => ipcRenderer.invoke('ai-matte', rgba, w, h),
+  faceWho: (rgba, n) => ipcRenderer.invoke('ai-who', rgba, n),
   samEncode: (key, rgba) => ipcRenderer.invoke('sam-encode', key, rgba),
   samDrop: (key) => ipcRenderer.invoke('sam-drop', key),
   samMulti: (key, qs) => ipcRenderer.invoke('sam-multi', key, qs),

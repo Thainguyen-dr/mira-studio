@@ -30,7 +30,8 @@ export const DEFAULTS = {
   wrFore: 0, wrFrown: 0, wrEye: 0, wrSmile: 0, wrNeck: 0, eyeBag: 0, dblChin: 0, // nếp nhăn từng vùng, bọng mắt, nọng cằm
   irisL: 0, eyeWhite: 0, eyeVein: 0, catchl: 0, skinFin: 0, // tròng đen, lòng trắng, gân đỏ, đốm sáng; bề mặt da: lì (−) ↔ căng bóng (+)
   strayH: 0, // dọn tóc con bay quanh đầu và lòa xòa trên mặt
-  beF: {}, // mức làm đẹp riêng từng người: { [số thứ tự mặt]: 0…100 }, không ghi = 100
+  beF: {}, // mức làm đẹp riêng từng người: { [số thứ tự mặt]: 0…100 }, không ghi = theo nhóm
+  beG: { k: 30 }, mkG: ['m', 'k'], beGo: {}, mkOn: [], // theo nhóm f nữ, m nam, k trẻ em: mức làm đẹp (không ghi = 100); nhóm không trang điểm; nhóm do người dùng sửa lại { [mặt]: 'f'|'m'|'k'|'' }; mặt vẫn trang điểm dù nhóm tắt
   eyeH: 0, eyeTilt: 0, eyeBal: 0, browT: 0, browD: 0, noseB: 0, noseTip: 0, lipU: 0, lipL: 0, foreW: 0, bodyS: 0,
   faceAdj: {}, // chỉnh dáng riêng từng khuôn mặt: { [số thứ tự mặt]: { slim, vline, … } }
   hairL: 0, hairShine: 0, hairD: 0, hairGrey: 0, hairDye: 0, hairC: '#5a3a28', hairOff: [], // tóc; hairOff = người không chỉnh tóc
@@ -189,7 +190,7 @@ export function buildField(w, h, faces, p, V = fullView(w, h)) {
     const mo = 1 - .8 * clamp(dist(g.P(13), g.P(14)) / g.mouthW / .12, 0, 1); /* há miệng cười: nhẹ tay, không kéo giãn răng */ if (T('lipU')) for (const i of [0, 37, 267]) push(g.P(i), g.mouthW * .24, dir(dn, g.mouthW * .04 * mo * T('lipU')));
     if (T('lipL')) for (const i of [17, 84, 314]) push(g.P(i), g.mouthW * .26, dir(dn, -g.mouthW * .04 * mo * T('lipL')));
     if (T('foreW')) side([54, 103], [284, 332], -T('foreW'), .24, 0, .018);
-    { const dc = p.beF?.[fi] === 0 ? 0 : (p.dblChin || 0) / 100; if (dc) { const c = g.P(152), a = g.P(149), b = g.P(378); for (const [q, z] of [[c, 1], [a, .6 * ka], [b, .6 * kb]]) push([q[0] + dn[0] * g.fw * .17, q[1] + dn[1] * g.fw * .17], g.fw * .2, dir(dn, g.fw * .055 * dc * z)); push(c, g.fw * .12, dir(dn, -g.fw * .009 * dc)); } } // nọng: đẩy phần da thừa dưới cằm lên, cằm gần như đứng yên
+    { const dc = (p.dblChin || 0) / 100 * (p.beF?.[fi] ?? 100) / 100; if (dc) { const c = g.P(152), a = g.P(149), b = g.P(378); for (const [q, z] of [[c, 1], [a, .6 * ka], [b, .6 * kb]]) push([q[0] + dn[0] * g.fw * .17, q[1] + dn[1] * g.fw * .17], g.fw * .2, dir(dn, g.fw * .055 * dc * z)); push(c, g.fw * .12, dir(dn, -g.fw * .009 * dc)); } } // nọng: đẩy phần da thừa dưới cằm lên, cằm gần như đứng yên
     const xs = LM.oval.map(i => g.P(i)[0]), ys = LM.oval.map(i => g.P(i)[1]), pad = g.fw * (pf.small ? .9 : .45);
     const x0 = clamp(Math.floor(Math.min(...xs) - pad), 0, w - 1), x1 = clamp(Math.ceil(Math.max(...xs) + pad), 0, w - 1);
     const y0 = clamp(Math.floor(Math.min(...ys) - pad), 0, h - 1), y1 = clamp(Math.ceil(Math.max(...ys) + pad), 0, h - 1);
@@ -333,6 +334,20 @@ function buildFx(src, faces, V, M, p) {
   return fx;
 }
 const FXK = [...FXW, 'eyeBag', 'dblChin', 'irisL', 'eyeWhite', 'eyeVein', 'catchl', 'skinFin'];
+// Nhóm người: nhóm người dùng chọn > nhóm AI nhận; '' = chưa chắc, coi như không thuộc nhóm nào
+export const grpOf = (p, ai, i) => p.beGo?.[i] ?? ai?.grp?.[i] ?? '';
+export const beOf = (p, ai, i) => p.beF?.[i] ?? p.beG?.[grpOf(p, ai, i)] ?? 100;
+export const mkIs = (p, ai, i) => { if (p.mkOff?.includes(i)) return false; if (p.mkOn?.includes(i)) return true; const g = grpOf(p, ai, i); return g ? !p.mkG?.includes(g) : !(ai?.grp && p.mkG?.length); };
+// đổi mức theo nhóm thành mức riêng từng mặt (da, tóc, trang điểm, dáng mặt), để phần còn lại của bộ máy không cần biết về nhóm
+export function groupP(p, ai) {
+  const n = ai?.faces?.length; if (!n || !(ai.grp || p.beGo)) return p; let be = null, off = null, fa = null;
+  for (let i = 0; i < n; i++) { const g = grpOf(p, ai, i);
+    // mặt AI chưa chắc thường là mặt bị che, quay đi hoặc AI đặt nhầm chỗ (vào tai, vào vật khác) → chỉ làm da, không trang điểm, không chỉnh dáng
+    if (!g && ai.grp && p.mkG?.length && !p.faceAdj?.[i] && FACE_KEYS.some(k => p[k])) (fa ||= { ...p.faceAdj })[i] = Object.fromEntries(FACE_KEYS.map(k => [k, 0]));
+    const v = g ? p.beG?.[g] ?? 100 : 100; if (v < 100 && p.beF?.[i] === undefined) { (be ||= { ...p.beF })[i] = v; if (!p.faceAdj?.[i] && FACE_KEYS.some(k => p[k])) (fa ||= { ...p.faceAdj })[i] = Object.fromEntries(FACE_KEYS.map(k => [k, (p[k] || 0) * v / 100])); }
+    if (!p.mkOff?.includes(i) && !mkIs(p, ai, i)) (off ||= [...(p.mkOff || [])]).push(i); }
+  return be || off || fa ? { ...p, ...(be && { beF: be }), ...(off && { mkOff: off }), ...(fa && { faceAdj: fa }) } : p;
+}
 // Mức làm đẹp riêng từng người: mỗi điểm ảnh theo người gần nhất (thân nằm dưới đầu), chuyển tiếp êm giữa hai người
 function personMix(out, plain, faces, V, beF) {
   const { width: w, height: h } = out, A = out.data, B = plain.data, H = faces.map((f, i) => { const g = geo(f, V), a = g.P(10), b = g.P(152); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(g.fw, dist(a, b) * .74), (beF[i] ?? 100) / 100]; }), st = Math.max(2, Math.min(...H.map(q => q[2])) / 14 | 0), gw = Math.ceil(w / st) + 2, gh = Math.ceil(h / st) + 2, G = new Float32Array(gw * gh);
@@ -1627,6 +1642,7 @@ function strayFix(img, M, faces, V, amt) {
   return out || img;
 }
 export function render(base, ai, p, env = {}, cache, V) {
+  p = groupP(p, ai);
   const c = cache || {}, w = base.width, h = base.height; V = V || fullView(w, h);
   const vk = [V.W, V.H, V.ox, V.oy].join();
   const fw = faceWidth(ai?.faces, V);

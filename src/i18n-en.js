@@ -395,5 +395,20 @@ export const EN2 = {
  "100 = theo các thanh bên dưới. 0 = để nguyên người đó.": "100 = follow the sliders below. 0 = leave this person untouched.",
  "Thân người": "Body",
  "Thân người (đầy ↔ thon)": "Body (fuller ↔ slimmer)",
- "Dọn tóc con bay, lòa xòa": "Remove Stray Hairs"
+ "Dọn tóc con bay, lòa xòa": "Remove Stray Hairs",
+ "Có mặt AI chưa chắc: mặt đó chỉ được làm da, không trang điểm, không chỉnh dáng. Chọn nhóm cho mặt đó ở bên dưới để chỉnh đủ.": "The AI is unsure about some faces: they get skin retouching only, no makeup or reshaping. Pick a group for them below to apply everything.",
+ "Làm đẹp theo nhóm người": "Beauty by Group",
+ "Nữ": "Women",
+ "Nam": "Men",
+ "Trẻ em": "Children",
+ "Chưa chắc": "Unsure",
+ "Trang điểm": "Makeup",
+ "Mức làm đẹp theo nhóm": "Group Beauty Level",
+ "Trang điểm theo nhóm": "Makeup by Group",
+ "Trang điểm từng người": "Makeup per Person",
+ "Đổi nhóm người": "Change Group",
+ "Bật / tắt trang điểm cho nhóm này": "Turn makeup on or off for this group",
+ "Nhóm của người này. AI nhận nhầm thì chọn lại ở đây": "This person's group. Pick another one if the AI got it wrong",
+ "AI tự nhận nhóm. Nhận nhầm thì đổi ở từng khuôn mặt bên dưới.": "The AI assigns groups. If one is wrong, change it on that face below.",
+ "100 = theo các thanh bên dưới. 0 = để nguyên người đó. Nhấp đúp vào thanh = theo mức của nhóm.": "100 = follow the sliders below. 0 = leave this person untouched. Double-click a slider to follow the group level."
 };

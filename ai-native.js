@@ -14,7 +14,7 @@ const opts = () => ({ executionProviders: ['cpu'], intraOpNumThreads: Math.max(2
 // Chip đồ họa (WebGPU/Metal): nhanh hơn CPU 4–5 lần, kết quả giống hệt. Chỉ dùng cho các mô hình đã đo khớp (MODNet chạy GPU ra sai → giữ CPU).
 // An toàn: lỗi hoặc kết quả bất thường → tự chuyển hẳn về CPU; lần trước app văng giữa lúc thử GPU (còn tệp đánh dấu) → không thử lại.
 const DEC = 'sam21_bplus_decoder.onnx', GPU = new Set(['lama_fp32.onnx', 'sam21_bplus_encoder.onnx', DEC]);
-const thr = n => n === DEC ? { intraOpNumThreads: Math.max(2, Math.round(os.cpus().length * .4)) } : {}; // mô hình nhỏ: ít luồng + 2 câu song song nhanh hơn dồn hết luồng cho 1 câu
+const thr = n => /^face_/.test(n) ? { intraOpNumThreads: Math.max(2, Math.round(os.cpus().length * .6)) } : n === DEC ? { intraOpNumThreads: Math.max(2, Math.round(os.cpus().length * .4)) } : {}; // mô hình nhỏ: ít luồng + 2 câu song song nhanh hơn dồn hết luồng cho 1 câu
 const fss = require('fs'), markFile = () => process.env.MIRA_MARK || path.join(require('electron').app.getPath('userData'), 'gpu-ai.try'), ver = () => process.env.MIRA_VER || require('electron').app.getVersion();
 // tệp đánh dấu: "phiên bản|số lần sập" — sập 2 lần liền mới bỏ hẳn chip đồ họa (mất điện, buộc thoát một lần thì không tính)
 const strikes = () => { try { const [v, n] = fss.readFileSync(markFile(), 'utf8').split('|'); return v === ver() ? +n || 1 : 0; } catch { return 0; } };
@@ -127,4 +127,16 @@ async function samMulti(key, qs) {
   return { masks: out, iou };
 }
 
-module.exports = { available: !!ort, inpaint, matte, warm, samEncode, samDecode, samMulti, samDrop };
+// Nhận nhóm người (nam / nữ, độ tuổi) cho từng ô mặt 224×224: tinylens gender/age-classifier-base (Apache-2.0)
+// rgba: các ô nối tiếp nhau → [[khả năng là nam, 9 khả năng theo khoảng tuổi…]]
+async function faceWho(rgba, n) {
+  const Q = 224, P = Q * Q, M = [0.485, 0.456, 0.406], S = [0.229, 0.224, 0.225], [G, A] = await Promise.all([session('face_gender.onnx'), session('face_age.onnx')]), out = [];
+  const soft = v => { const m = Math.max(...v), e = Array.from(v, a => Math.exp(a - m)), s = e.reduce((a, b) => a + b); return e.map(a => a / s); };
+  for (let k = 0; k < n; k += 4) { const N = Math.min(4, n - k), x = new Float32Array(3 * P * N); // 4 mặt một lượt: nhanh hơn 2 lần so với từng mặt
+    for (let j = 0; j < N; j++) for (let i = 0, o = (k + j) * P * 4; i < P; i++) for (let c = 0; c < 3; c++) x[(j * 3 + c) * P + i] = (rgba[o + i * 4 + c] / 255 - M[c]) / S[c];
+    const f = { pixel_values: new ort.Tensor('float32', x, [N, 3, Q, Q]) }, [g, a] = await Promise.all([G.run(f), A.run(f)]), gd = g[G.outputNames[0]].data, ad = a[A.outputNames[0]].data;
+    for (let j = 0; j < N; j++) out.push([soft(gd.subarray(j * 2, j * 2 + 2))[1], ...soft(ad.subarray(j * 9, j * 9 + 9))]); }
+  return out;
+}
+
+module.exports = { available: !!ort, faceWho, inpaint, matte, warm, samEncode, samDecode, samMulti, samDrop };

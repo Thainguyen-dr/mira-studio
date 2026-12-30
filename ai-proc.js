@@ -26,7 +26,7 @@ const see = new Host('see'), paint = new Host('paint');
 app.on('will-quit', () => { quitting = true; for (const h of [see, paint]) { try { h.p?.kill(); } catch {} if (h.p || h.local) try { fs.rmSync(markOf(h.name), { force: true }); } catch {} } });
 module.exports = {
   available: () => see.call('available').catch(() => false),
-  matte: (...a) => see.call('matte', ...a), samEncode: (...a) => see.call('samEncode', ...a), samDecode: (...a) => see.call('samDecode', ...a), samMulti: (...a) => see.call('samMulti', ...a), samDrop: k => { see.call('samDrop', k).catch(() => {}); },
+  matte: (...a) => see.call('matte', ...a), faceWho: (...a) => see.call('faceWho', ...a), samEncode: (...a) => see.call('samEncode', ...a), samDecode: (...a) => see.call('samDecode', ...a), samMulti: (...a) => see.call('samMulti', ...a), samDrop: k => { see.call('samDrop', k).catch(() => {}); },
   inpaint: (...a) => paint.call('inpaint', ...a),
   warm: () => { const w = (h, L) => h.call('warm', L).catch(e => console.error('nạp AI', e.message)); w(see, ['modnet.onnx']); setTimeout(() => w(see, ['sam21_bplus_encoder.onnx', 'sam21_bplus_decoder.onnx']), 2500); setTimeout(() => w(paint, ['lama_fp32.onnx']), 3000); },
   _hosts: { see, paint },

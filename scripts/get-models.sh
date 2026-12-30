@@ -10,6 +10,9 @@ done
 for f in sam21_bplus_encoder.onnx sam21_bplus_decoder.onnx; do
   [ -f "models/$f" ] || { echo "Tải $f…"; curl -fL --retry 3 -o "models/$f" "https://github.com/Thainguyen-dr/mira-studio/releases/download/models-v2/$f"; }
 done
+for f in face_gender.onnx face_age.onnx; do
+  [ -f "models/$f" ] || { echo "Tải $f…"; curl -fL --retry 3 -o "models/$f" "https://github.com/Thainguyen-dr/mira-studio/releases/download/models-v3/$f"; }
+done
 # AI tạo sinh (Stable Diffusion, Core ML) tự tải khi dùng lần đầu; biên dịch chương trình chạy nó:
 [ "$(uname)" != Darwin ] || [ -x bin/mira-gen ] || { mkdir -p bin && swiftc -O -o bin/mira-gen native/mira-gen.swift; }
 echo "Xong."
