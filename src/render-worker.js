@@ -4,6 +4,8 @@ import * as E from './engine.js';
 
 // Ảnh gốc đã áp các thao tác chỉnh tay — giữ tối đa 2 ảnh cho đỡ tốn bộ nhớ
 const cache = new Map(), pv = new Map();
+// các thanh phải dựng bản đồ riêng (mất vài trăm mili giây ở lần đầu): lần kéo đầu tiên dùng bản nháp
+const HEAVY = new Set(['acne', 'body', 'smooth', 'even', 'db', 'wrinkle', 'shine', 'skinFin', 'eyeBag', 'dblChin', 'sculpt', 'ivory', 'whiten', 'skinGuard', 'strayH', 'glare', 'teethFix', 'structure', 'wrFore', 'wrFrown', 'wrEye', 'wrSmile', 'wrNeck', 'irisL', 'eyeWhite', 'eyeVein', 'catchl', 'mkLip', 'mkGloss', 'mkBlush', 'mkShadow', 'mkLiner', 'mkBrow', 'mkContour', 'mkHigh', 'mkOmbre', 'mkLipLine', 'mkLash', 'mkAegyo', 'hairL', 'hairShine', 'hairD', 'hairGrey', 'hairDye']);
 async function fullImage(m) {
   const key = m.opsKey + '|' + m.max;
   let e = cache.get(m.iid);
@@ -45,6 +47,7 @@ self.onmessage = async ({ data: m }) => {
       const t = new OffscreenCanvas(cw, ch), g = t.getContext('2d', { willReadFrequently: true });
       g.imageSmoothingQuality = 'high'; g.drawImage(full, ox / k, oy / k, cw / k, ch / k, 0, 0, cw, ch);
       let env = m.env; if (m.p?.sculpt > 0 || m.p?.ivory > 0 || m.p?.whiten > 0 || m.p?.skinGuard > 0 || m.p?.smooth > 0 || m.p?.even > 0 || m.p?.hairDye > 0) { const z = Math.min(1, 720 / Math.max(full.width, full.height)), sw = Math.max(8, Math.round(full.width * z)), sh = Math.max(8, Math.round(full.height * z)), a = new OffscreenCanvas(sw, sh).getContext('2d', { willReadFrequently: true }); a.imageSmoothingQuality = 'high'; a.drawImage(full, 0, 0, sw, sh); const sm = a.getImageData(0, 0, sw, sh); env = { ...env, ...(m.p.sculpt > 0 || m.p.ivory > 0 || m.p.whiten > 0 || m.p.skinGuard > 0 || m.p.smooth > 0 || m.p.even > 0 ? { sc: E.sculptOf(sm, m.ai, (m.p.skinKeep || 0) / 100) } : null), ...(m.p.hairDye > 0 ? { hl: E.hairLitOf(sm, m.ai) } : null) }; /* phóng sát vẫn biết cả ảnh sáng cỡ nào */ }
+      if (m.p?.glare > 0 && m.ai?.faces?.length) { const z = Math.min(1, 2000 / Math.max(full.width, full.height)), a = new OffscreenCanvas(Math.round(full.width * z), Math.round(full.height * z)).getContext('2d', { willReadFrequently: true }); a.imageSmoothingQuality = 'high'; a.drawImage(full, 0, 0, a.canvas.width, a.canvas.height); env = { ...env, gls: E.glassesOf(a.getImageData(0, 0, a.canvas.width, a.canvas.height), m.ai) }; }
       g.putImageData(E.render(g.getImageData(0, 0, cw, ch), m.ai, m.p, env, null, { W, H, ox, oy }), 0, 0);
       const bmp = t.transferToImageBitmap();
       self.postMessage({ id: m.id, ok: true, bmp, rect: [ox / W, oy / H, (ox + cw) / W, (oy + ch) / H] }, [bmp]);
@@ -67,11 +70,14 @@ self.onmessage = async ({ data: m }) => {
       pv.delete(m.iid); pv.set(m.iid, e); while (pv.size > 3) pv.delete(pv.keys().next().value);
       if (m.tint) { const A = E.personAlpha(e.base, e.ai, m.p, e.cache); if (!A) return self.postMessage({ id: m.id, ok: true }); const b = await createImageBitmap(E.tintAlpha(A, e.base.width, e.base.height, m.tint)); return self.postMessage({ id: m.id, ok: true, bmp: b }, [b]); }
       let src = e.base, c = e.cache;
-      if (m.draft) { // bản nháp nửa cỡ khi đang kéo thanh trượt / tô cọ
+      // Đang kéo thanh: máy vẽ kịp thì hiện luôn bản nét, không thì bản nháp nửa cỡ. Chỉ dùng bản nét khi các bước đang bật đã được tính sẵn ở cỡ đó
+      const on = Object.keys(m.p).filter(k => HEAVY.has(k) && m.p[k]), full = m.draft && e.fk && e.ms * 4.2 < (e.was ? 70 : 45) && on.every(k => e.fk.has(k)); e.was = !!full;
+      const half = m.draft && !full, t0 = performance.now();
+      if (half) { // bản nháp nửa cỡ khi đang kéo thanh trượt / tô cọ
         if (!e.dbase) { const w = Math.round(src.width / 2), h = Math.round(src.height / 2), a = new OffscreenCanvas(src.width, src.height); a.getContext('2d').putImageData(src, 0, 0); const d = new OffscreenCanvas(w, h), dg = d.getContext('2d', { willReadFrequently: true }); dg.imageSmoothingQuality = 'high'; dg.drawImage(a, 0, 0, w, h); e.dbase = dg.getImageData(0, 0, w, h); }
         src = e.dbase; c = e.dcache;
       }
-      const o = E.render(src, e.ai, m.p, { ...m.env, fast: !!m.draft }, c);
+      const o = E.render(src, e.ai, m.p, { ...m.env, fast: !!half }, c); const dt = performance.now() - t0; if (half) e.ms = dt; else if (full) e.ms = dt / 4.2; else e.fk = new Set([...(e.fk || []), ...on]);
       if (m.warm) return self.postMessage({ id: m.id, ok: true });
       const t = new OffscreenCanvas(o.width, o.height); t.getContext('2d').putImageData(o, 0, 0);
       const bmp = t.transferToImageBitmap(), hist = m.draft ? null : E.histogram(o);
