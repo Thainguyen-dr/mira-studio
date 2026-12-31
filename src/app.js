@@ -198,7 +198,7 @@ document.querySelectorAll('.sec>h4').forEach(h => h.addEventListener('click', e 
 const images = []; let cur = -1, tool = 'move', showOrig = false, split = false, splitX = .5, showMarks = false, bgImg = null, clip = null, group = 0, hslBand = 0, curveCh = 'rgb';
 let cubes = {}, userPresets = store.get('mira.presets', []);
 // tv = phiên bản công thức sáng tối (xem engine.js). Thông số lưu từ bản cũ chưa có tv: nếu có dùng phần bị đổi công thức thì đánh dấu 1 để giữ nguyên màu cũ
-const TV = E.DEFAULTS.tv, litOld = p => p.exposure > 0 || p.contrast > 0 || p.highlights < 0 || p.vibrance > 0 || Object.values(p.hsl || {}).some(v => v[2]) || (p.ce || []).some(c => c.dl), tvOld = p => { if (p && p.tv == null && (litOld(p) || p.lut)) p.tv = 1; return p; };
+const TV = E.DEFAULTS.tv, litOld = p => p.exposure > 0 || p.contrast > 0 || p.highlights < 0 || p.vibrance > 0 || Object.values(p.hsl || {}).some(v => v[2]) || (p.ce || []).some(c => c.dl) || p.stLig > 0, tvOld = p => { if (p && p.tv == null && (litOld(p) || p.lut)) p.tv = 1; return p; };
 userPresets.forEach(u => tvOld(u.params));
 const im = () => images[cur];
 const env = () => ({ bgImg, cubes, lmasks: im()?.lmask });
