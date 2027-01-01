@@ -12,6 +12,7 @@ const opts = () => ({ executionProviders: ['cpu'], intraOpNumThreads: Math.max(2
   // tắt vùng nhớ gộp (arena) của onnxruntime: nó xin thêm bộ nhớ theo cấp số nhân, lần chạy thứ hai của SAM xin khối quá lớn làm Electron văng
   enableCpuMemArena: false });
 // Chip đồ họa (WebGPU/Metal): nhanh hơn CPU 4–5 lần, kết quả giống hệt. Chỉ dùng cho các mô hình đã đo khớp (MODNet chạy GPU ra sai → giữ CPU).
+// storageBufferCacheMode 'disabled': để mặc định thì onnxruntime dùng lại nhầm ô nhớ, cứ 24 lượt SAM encoder có 2 lượt ra sai ~5% mà không báo lỗi (đo được, lặp đúng chu kỳ). Tắt đi: đúng tuyệt đối, tốc độ như cũ.
 // An toàn: lỗi hoặc kết quả bất thường → tự chuyển hẳn về CPU; lần trước app văng giữa lúc thử GPU (còn tệp đánh dấu) → không thử lại.
 const DEC = 'sam21_bplus_decoder.onnx', GPU = new Set(['lama_fp32.onnx', 'sam21_bplus_encoder.onnx', DEC]);
 const thr = n => /^face_/.test(n) ? { intraOpNumThreads: Math.max(2, Math.round(os.cpus().length * .6)) } : n === DEC ? { intraOpNumThreads: Math.max(2, Math.round(os.cpus().length * .4)) } : {}; // mô hình nhỏ: ít luồng + 2 câu song song nhanh hơn dồn hết luồng cho 1 câu
@@ -32,7 +33,7 @@ const sessions = {};
 async function session(name) {
   if (!ort) throw new Error('Bộ chạy AI chưa sẵn sàng');
   return sessions[name] ??= (async () => { const b = await fs.readFile(path.join(MODELS, name));
-    if (GPU.has(name) && gpuOn()) { mark(true); try { const s = await ort.InferenceSession.create(b, { ...opts(), executionProviders: ['webgpu', 'cpu'] }); mark(false); return s; } catch (e) { gpuDrop(e); } }
+    if (GPU.has(name) && gpuOn()) { mark(true); try { const s = await ort.InferenceSession.create(b, { ...opts(), executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'disabled' }, 'cpu'] }); mark(false); return s; } catch (e) { gpuDrop(e); } }
     return ort.InferenceSession.create(b, { ...opts(), ...thr(name) }); })()
     .catch(e => { delete sessions[name]; throw e; });
 }
