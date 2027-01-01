@@ -378,7 +378,7 @@ export const EN2 = {
  "Đầu mũi nhỏ": "Smaller Nose Tip",
  "Môi trên dày": "Upper Lip",
  "Môi dưới dày": "Lower Lip",
- "Bọng mắt": "Eye Bags",
+ "Bọng mắt": "Eye Bags", "Xóa khuyết điểm (mụn, thâm)": "Blemish Removal (acne, marks)", "Làm mịn sáng tối (dodge & burn)": "Dodge & Burn Smoothing", "Xóa nếp nhăn toàn mặt": "Full-face Wrinkles", "Xóa nếp nhăn trán": "Forehead Wrinkles", "Xóa nhăn giữa hai chân mày": "Frown Lines", "Xóa nếp nhăn mắt": "Eye Wrinkles", "Xóa bọng mắt": "Eye Bags", "Xóa rãnh cười": "Smile Lines", "Xóa nếp nhăn cổ": "Neck Wrinkles", "Giảm mỡ vùng nách": "Armpit Bulge", "📷 Chụp cửa sổ Mira": "📷 Capture Mira window", "Chụp đúng cửa sổ Mira đang mở, kể cả ảnh bạn đang chỉnh": "Captures the Mira window, including the photo you are editing", "Xuất ngay, không chờ": "Export now, don't wait", "Xuất luôn bản đang thấy trên màn hình, không chờ AI vẽ nét thêm": "Export what you see now without waiting for the AI refinement", "Xóa rạn da": "Stretch Marks", "Tăng chiều cao": "Taller", "Xóa phản chiếu mắt kính": "Remove Glasses Reflections",
  "Nọng cằm": "Double Chin",
  "Nếp nhăn": "Wrinkles",
  "Nhăn trán": "Forehead Lines",

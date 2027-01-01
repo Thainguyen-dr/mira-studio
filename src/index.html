@@ -156,7 +156,7 @@
   <div class="prog" id="e-prog" hidden><div id="e-bar"></div></div>
   <p class="note" id="e-msg" role="status"></p>
   <ul class="exf" id="e-fail" hidden></ul>
-  <div class="acts"><button id="e-cancel">Đóng</button><button id="e-open" hidden>Mở thư mục</button><button id="e-retry" hidden></button><button id="e-go" class="primary">Xuất ảnh</button></div>
+  <div class="acts"><button id="e-cancel">Đóng</button><button id="e-now" hidden title="Xuất luôn bản đang thấy trên màn hình, không chờ AI vẽ nét thêm">Xuất ngay, không chờ</button><button id="e-open" hidden>Mở thư mục</button><button id="e-retry" hidden></button><button id="e-go" class="primary">Xuất ảnh</button></div>
 </dialog>
 <dialog id="keys"></dialog>
 <dialog id="about" class="about">
@@ -177,7 +177,7 @@
   <textarea id="fbText" rows="5" placeholder="Bạn muốn app có thêm gì, hoặc gặp lỗi gì?…"></textarea>
   <div class="fb-lab">Ảnh chụp lỗi (không bắt buộc)</div>
   <div class="fb-drop" id="fbDrop"><div class="fb-thumbs" id="fbThumbs"></div>
-    <div class="fb-row"><button type="button" id="fbAdd">📎 Thêm ảnh</button><span class="fb-hint">hoặc kéo thả ảnh vào đây, hoặc dán ảnh (⌘V)</span><input type="file" id="fbFile" accept="image/*" multiple hidden></div>
+    <div class="fb-row"><button type="button" id="fbShot" title="Chụp đúng cửa sổ Mira đang mở, kể cả ảnh bạn đang chỉnh">📷 Chụp cửa sổ Mira</button><button type="button" id="fbAdd">📎 Thêm ảnh</button><span class="fb-hint">hoặc kéo thả ảnh vào đây, hoặc dán ảnh (⌘V)</span><input type="file" id="fbFile" accept="image/*" multiple hidden></div>
     <div class="fb-tip">Mẹo chụp màn hình: bấm ⌘⇧⌃4, chọn vùng, rồi quay lại đây bấm ⌘V</div></div>
   <div class="fb-lab">Liên hệ (không bắt buộc)</div>
   <input type="text" id="fbContact" placeholder="Email, số điện thoại hoặc Telegram để tác giả phản hồi">

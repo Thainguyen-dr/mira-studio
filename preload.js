@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('native', {
   updateCheck: () => ipcRenderer.invoke('update-check'),
   donateInfo: () => ipcRenderer.invoke('donate-info'),
   feedbackSend: (fb) => ipcRenderer.invoke('feedback-send', fb),
+  feedbackShot: () => ipcRenderer.invoke('feedback-shot'),
   feedbackCopy: (d) => ipcRenderer.invoke('feedback-copy', d),
   feedbackOpen: (d) => ipcRenderer.invoke('feedback-open', d),
   donateQr: (amt) => ipcRenderer.invoke('donate-qr', amt),

@@ -450,6 +450,7 @@ app.whenReady().then(() => {
   ipcMain.handle('donate-info', () => DON.INFO);
   const fbDirOK = d => typeof d === 'string' && path.dirname(d) === app.getPath('downloads') && path.basename(d).startsWith('Mira-gop-y-');
   ipcMain.handle('feedback-send', (_e, fb) => FBK.send(fb));
+  ipcMain.handle('feedback-shot', async e => { const im = await e.sender.capturePage(); return im.isEmpty() ? null : 'data:image/jpeg;base64,' + im.toJPEG(88).toString('base64'); }); // chỉ chụp đúng cửa sổ Mira, không chụp màn hình máy
   ipcMain.handle('feedback-copy', (_e, d) => fbDirOK(d) && FBK.copyFirst(d));
   ipcMain.handle('feedback-open', (_e, d) => fbDirOK(d) && FBK.openFolder(d));
   ipcMain.handle('donate-qr', (_e, amt) => DON.qr(amt));
