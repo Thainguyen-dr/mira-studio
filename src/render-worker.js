@@ -29,7 +29,7 @@ async function exportDeep(m) {
     else base = { width: w, height: h, data: d }; m.px16 = null; }
   else { const bmp = await createImageBitmap(m.file, { imageOrientation: 'from-image' }), k = Math.min(1, m.max / Math.max(bmp.width, bmp.height)); w = Math.round(bmp.width * k); h = Math.round(bmp.height * k); const c = new OffscreenCanvas(w, h), g = c.getContext('2d', opt); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close(); base = { width: w, height: h, data: E.getDeep(g, w, h) }; }
   for (const op of m.ops || []) E.applyOp(base, op);
-  const o = E.render(base, m.ai, m.p, m.env, null).data, cr = m.p?.crop, X0 = cr ? Math.round(cr.x0 * w) : 0, Y0 = cr ? Math.round(cr.y0 * h) : 0, cw = cr ? Math.max(1, Math.round(cr.x1 * w) - X0) : w, ch = cr ? Math.max(1, Math.round(cr.y1 * h) - Y0) : h;
+  const o = E.renderFit(base, m.ai, m.p, m.env).data, cr = m.p?.crop, X0 = cr ? Math.round(cr.x0 * w) : 0, Y0 = cr ? Math.round(cr.y0 * h) : 0, cw = cr ? Math.max(1, Math.round(cr.x1 * w) - X0) : w, ch = cr ? Math.max(1, Math.round(cr.y1 * h) - Y0) : h;
   if (m.bits === 16) { const n = m.p.bgmode === 'transparent' ? 4 : 3, q = new Uint16Array(cw * ch * n); for (let y = 0, k = 0; y < ch; y++) for (let x = 0, i = ((Y0 + y) * w + X0) * 4; x < cw; x++, i += 4) for (let c = 0; c < n; c++) q[k++] = o[i + c] * 257 + .5; return { buf: q.buffer, w: cw, h: ch, ch: n }; }
   const id = new ImageData(cw, ch), D = id.data; let sd = 1; // 8-bit: rải làm tròn ngẫu nhiên → bầu trời, phông trơn không lộ vệt bậc thang
   for (let y = 0, k = 0; y < ch; y++) for (let x = 0, i = ((Y0 + y) * w + X0) * 4; x < cw; x++, i += 4, k += 4) { sd ^= sd << 13; sd ^= sd >>> 17; sd ^= sd << 5; const z = (sd & 1023) / 1024; D[k] = Math.floor(o[i] + z); D[k + 1] = Math.floor(o[i + 1] + z); D[k + 2] = Math.floor(o[i + 2] + z); D[k + 3] = o[i + 3]; }
@@ -56,7 +56,7 @@ self.onmessage = async ({ data: m }) => {
     } else if (m.type === 'export') {
       const t0 = performance.now(), full = await fullImage(m), w = full.width, h = full.height, g = full.getContext('2d', { willReadFrequently: true });
       const out = new OffscreenCanvas(w, h), og = out.getContext('2d'), t1 = performance.now(), id0 = g.getImageData(0, 0, w, h);
-      og.putImageData(E.render(id0, m.ai, m.p, m.env, null), 0, 0); const t2 = performance.now();
+      og.putImageData(E.renderFit(id0, m.ai, m.p, m.env), 0, 0); const t2 = performance.now();
       let fin = out; const cr = m.p?.crop; // cắt ảnh (Crop) — chỉ áp lúc xuất, ảnh gốc vẫn còn nguyên
       if (cr) { const X0 = Math.round(cr.x0 * w), Y0 = Math.round(cr.y0 * h), cw = Math.max(1, Math.round(cr.x1 * w) - X0), ch = Math.max(1, Math.round(cr.y1 * h) - Y0); fin = new OffscreenCanvas(cw, ch); fin.getContext('2d').drawImage(out, X0, Y0, cw, ch, 0, 0, cw, ch); }
       const blob = await fin.convertToBlob({ type: m.mime, quality: m.quality }), buf = await blob.arrayBuffer();
