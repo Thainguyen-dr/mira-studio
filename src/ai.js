@@ -7,12 +7,13 @@ worker.onerror = (e) => { for (const w of waiting.values()) w.rej(new Error(e.me
 const call = (msg, transfer = []) => new Promise((res, rej) => { const id = ++seq; waiting.set(id, { res, rej }); worker.postMessage({ ...msg, id }, transfer); });
 
 let ready = null;
-export const loadAI = () => ready ??= call({ type: 'load' });
+// card đồ họa vừa khởi động lại: nghỉ một chút, nạp lại bộ tìm mặt và làm lại đúng ảnh này
+async function again(f) { for (let k = 0; ; k++) try { return await f(); } catch (e) { const g = /GPU_LOST/.test(e.message); if (k > 5 || !(k || g)) throw g ? new Error('Card đồ họa bị khởi động lại liên tục, hãy thử lại ảnh này') : e; console.warn('nạp lại bộ tìm mặt lần', k + 1, e.message); await new Promise(r => setTimeout(r, 300 * (k + 1))); } }
+export const loadAI = () => ready ??= again(() => call({ type: 'load' })).catch(e => { ready = null; throw e; });
 
 export async function analyze(imageData) {
   await loadAI();
-  const bitmap = await createImageBitmap(imageData);
-  const r = await call({ type: 'analyze', bitmap }, [bitmap]);
+  const r = await again(async () => { const bitmap = await createImageBitmap(imageData); return call({ type: 'analyze', bitmap }, [bitmap]); });
   let seg = null;
   if (r.mask) {
     seg = document.createElement('canvas'); seg.width = r.mask.w; seg.height = r.mask.h;

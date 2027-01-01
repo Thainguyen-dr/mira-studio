@@ -3,7 +3,7 @@
 import * as E from './engine.js';
 
 // Ảnh gốc đã áp các thao tác chỉnh tay — giữ tối đa 2 ảnh cho đỡ tốn bộ nhớ
-const cache = new Map(), pv = new Map();
+const cache = new Map(), pv = new Map(); let zs = null;
 // các thanh phải dựng bản đồ riêng (mất vài trăm mili giây ở lần đầu): lần kéo đầu tiên dùng bản nháp
 const HEAVY = new Set(['acne', 'body', 'smooth', 'even', 'db', 'wrinkle', 'shine', 'pitS', 'strM', 'skinFin', 'eyeBag', 'dblChin', 'sculpt', 'ivory', 'whiten', 'skinGuard', 'strayH', 'glare', 'teethFix', 'structure', 'wrFore', 'wrFrown', 'wrEye', 'wrSmile', 'wrNeck', 'irisL', 'eyeWhite', 'eyeVein', 'catchl', 'mkLip', 'mkGloss', 'mkBlush', 'mkShadow', 'mkLiner', 'mkBrow', 'mkContour', 'mkHigh', 'mkOmbre', 'mkLipLine', 'mkLash', 'mkAegyo', 'hairL', 'hairShine', 'hairD', 'hairGrey', 'hairDye']);
 async function fullImage(m) {
@@ -79,21 +79,25 @@ self.onmessage = async ({ data: m }) => {
         src = e.dbase; c = e.dcache;
       }
       const o = E.render(src, e.ai, m.p, { ...m.env, fast: !!half }, c); const dt = performance.now() - t0; if (half) e.ms = dt; else if (full) e.ms = dt / 4.2; else e.fk = new Set([...(e.fk || []), ...on]);
-      if (!half) { e.last = o; e.lc = null; }
       if (m.warm) return self.postMessage({ id: m.id, ok: true });
       const t = new OffscreenCanvas(o.width, o.height); t.getContext('2d').putImageData(o, 0, 0);
       const bmp = t.transferToImageBitmap(), hist = m.draft ? null : E.histogram(o);
-      self.postMessage({ id: m.id, ok: true, bmp, hist }, [bmp]);
+      const fld = half ? null : [c.field, c.body, c.limb].filter(Boolean).flat().map(R => ({ ...R, DX: R.DX.slice(), DY: R.DY.slice() })); self.postMessage({ id: m.id, ok: true, bmp, hist, fld }, [bmp, ...(fld || []).flatMap(R => [R.DX.buffer, R.DY.buffer])]);
     } else if (m.type === 'load') { await fullImage({ ...m, one: m.one }); self.postMessage({ id: m.id, ok: true }); // nạp sẵn ảnh gốc khi rảnh
-    } else if (m.type === 'quick') {
+    } else if (m.type === 'zset') { // luồng làm nét nhanh: chỉ giữ đúng ảnh đang xem
+      if (zs?.iid !== m.iid || (m.file && zs.key !== m.key)) { const o = zs; zs = { iid: m.iid, key: m.key, base: o?.iid === m.iid ? o.base : null, lc: o?.iid === m.iid ? o.lc : null, fld: null, tall: null, full: m.file ? fullImage({ ...m, one: 1, opsKey: m.key }) : null }; zs.full?.catch(() => {}); }
+      if (m.base) zs.base = m.base; if (m.shot) { zs.lc?.close?.(); zs.lc = m.shot; zs.fld = m.fld; zs.tall = m.tall; } if (zs.full) await zs.full; self.postMessage({ id: m.id, ok: true });
+    } else if (m.type === 'zq') {
       // Nét nhanh: bản xem trước đã làm đẹp + chi tiết nhỏ lấy thẳng từ ảnh gốc. Hiện trong tích tắc, bản làm đẹp đủ độ phân giải thay vào sau
-      let e = pv.get(m.iid); if (!e?.last || e.bk !== m.bk) return self.postMessage({ id: m.id, ok: false, error: 'empty' });
-      const full = await fullImage({ ...m, one: 1 }), s = full.width / m.prevW, k = Math.min(1, m.dpp / s), W = Math.round(full.width * k), H = Math.round(full.height * k), ox = Math.max(0, Math.floor(m.n[0] * W)), oy = Math.max(0, Math.floor(m.n[1] * H)), cw = Math.min(W - ox, Math.ceil((m.n[2] - m.n[0]) * W) + 2), ch = Math.min(H - oy, Math.ceil((m.n[3] - m.n[1]) * H) + 2);
-      if (cw < 4 || ch < 4 || !e.last) return self.postMessage({ id: m.id, ok: false, error: 'empty' });
-      const cn = d => { const c = new OffscreenCanvas(d.width, d.height); c.getContext('2d', { willReadFrequently: true }).putImageData(d, 0, 0); return c; }; if (e.bcOf !== e.base) { e.bc = cn(e.base); e.bcOf = e.base; } e.lc ||= cn(e.last);
-      const t = new OffscreenCanvas(cw, ch), g = t.getContext('2d', { willReadFrequently: true }), cut = (src, f) => { g.globalCompositeOperation = 'copy'; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = f ? 'high' : 'medium'; const a = src.width / W, b = src.height / H; g.drawImage(src, ox * a, oy * b, cw * a, ch * b, 0, 0, cw, ch); return g.getImageData(0, 0, cw, ch); };
-      const B = cut(e.bc).data, O = cut(full, 1).data, out = cut(e.lc), D = out.data; for (let i = 0; i < D.length; i += 4) { D[i] += O[i] - B[i]; D[i + 1] += O[i + 1] - B[i + 1]; D[i + 2] += O[i + 2] - B[i + 2]; } g.putImageData(out, 0, 0);
-      const bmp = t.transferToImageBitmap(); self.postMessage({ id: m.id, ok: true, bmp, rect: [ox / W, oy / H, (ox + cw) / W, (oy + ch) / H] }, [bmp]);
+      const e = zs, bad = () => self.postMessage({ id: m.id, ok: false, error: 'empty' }); if (e?.iid !== m.iid || !e.lc || !e.base || !e.full) return bad();
+      const full = await e.full, s = full.width / m.prevW, k = Math.min(1, m.dpp / s), W = Math.round(full.width * k), H = Math.round(full.height * k), ox = Math.max(0, Math.floor(m.n[0] * W)), oy = Math.max(0, Math.floor(m.n[1] * H)), cw = Math.min(W - ox, Math.ceil((m.n[2] - m.n[0]) * W) + 2), ch = Math.min(H - oy, Math.ceil((m.n[3] - m.n[1]) * H) + 2);
+      if (cw < 4 || ch < 4 || zs !== e) return bad(); const TA = e.tall, T = TA && (v => { const q = Math.max(0, Math.min(1, v)) * (TA.length - 1), i = Math.min(TA.length - 2, q | 0); return TA[i] + (TA[i + 1] - TA[i]) * (q - i); });
+      const fld = e.fld || [], kx = e.base.width / W, sy = T ? Math.max(0, Math.floor(T(oy / H) * H) - 3) : oy, sh = T ? Math.min(H, Math.ceil(T((oy + ch) / H) * H) + 4) - sy : ch, t = new OffscreenCanvas(cw, ch), g = t.getContext('2d', { willReadFrequently: true });
+      const cut = (src, f, y0, hh) => { const c = hh === ch ? g : new OffscreenCanvas(cw, hh).getContext('2d', { willReadFrequently: true }); c.globalCompositeOperation = 'copy'; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = f ? 'high' : 'medium'; const a = src.width / W, b = src.height / H; c.drawImage(src, ox * a, y0 * b, cw * a, hh * b, 0, 0, cw, hh); return c.getImageData(0, 0, cw, hh); };
+      const B = cut(e.base, 0, sy, sh).data, O = cut(full, k < .6, sy, sh).data, out = cut(e.lc, 0, oy, ch), D = out.data;
+      if (!fld.length && !T) for (let i = 0; i < D.length; i += 4) { D[i] += O[i] - B[i]; D[i + 1] += O[i + 1] - B[i + 1]; D[i + 2] += O[i + 2] - B[i + 2]; }
+      else for (let y = 0, i = 0; y < ch; y++) { const yy = T ? T((y + oy + .5) / H) * H - .5 : y + oy, py = Math.round((yy + .5) * kx - .5); for (let x = 0; x < cw; x++, i += 4) { let u = x, v = yy - sy; if (fld.length) { const px = Math.round((x + ox + .5) * kx - .5); for (const R of fld) if (px >= R.x0 && px <= R.x1 && py >= R.y0 && py <= R.y1) { const q = (py - R.y0) * R.rw + px - R.x0; u += R.DX[q] / kx; v += R.DY[q] / kx; } } u = Math.round(u); v = Math.round(v); if (u < 0 || v < 0 || u >= cw || v >= sh) continue; const o = (v * cw + u) * 4; D[i] += O[o] - B[o]; D[i + 1] += O[o + 1] - B[o + 1]; D[i + 2] += O[o + 2] - B[o + 2]; } } // chỉnh dáng, tăng chiều cao: chi tiết gốc dời theo đúng chỗ bản xem trước đã dời
+      g.putImageData(out, 0, 0); const bmp = t.transferToImageBitmap(); self.postMessage({ id: m.id, ok: true, bmp, rect: [ox / W, oy / H, (ox + cw) / W, (oy + ch) / H], top: full.width / m.prevW }, [bmp]);
     } else if (m.type === 'forget') { cache.delete(m.iid); pv.delete(m.iid); }
   } catch (err) {
     self.postMessage({ id: m.id, ok: false, error: String(err?.message || err) });

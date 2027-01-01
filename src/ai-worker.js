@@ -5,6 +5,9 @@
 //   3) nếu vẫn thiếu: chia ảnh thành các ô chồng nhau và dò từng ô
 import { FilesetResolver, FaceLandmarker, ImageSegmenter } from '../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs';
 
+// Card đồ họa có thể bị hệ điều hành khởi động lại giữa chừng; khi đó bộ tìm mặt cứ trả về “0 khuôn mặt” mà không báo lỗi → nhớ các ngữ cảnh WebGL để tự kiểm, hỏng thì bỏ và nạp lại
+const GL = new Set(), getCtx = OffscreenCanvas.prototype.getContext; OffscreenCanvas.prototype.getContext = function (t, ...a) { const g = getCtx.call(this, t, ...a); if (g && /^webgl/.test(t)) GL.add(g); return g; };
+function checkGL() { if (![...GL].some(g => g.isContextLost())) return; const old = tasks; tasks = null; GL.clear(); old?.then(t => { for (const k of ['face', 'seg']) try { t[k].close(); } catch {} }).catch(() => {}); throw new Error('GPU_LOST'); }
 let tasks = null;
 async function load() {
   if (tasks) return tasks;
@@ -168,7 +171,7 @@ function hairZoom(seg, src, faces, mask, W, H) {
 }
 self.onmessage = async ({ data: { id, type, bitmap } }) => {
   try {
-    const { face, seg } = await load();
+    const { face, seg } = await load(); checkGL();
     if (type === 'load') return self.postMessage({ id, ok: true });
     const W = bitmap.width, H = bitmap.height, found = [];
     // tách vùng trước (cần mặt nạ da mặt để tìm mặt nhỏ)
@@ -213,7 +216,7 @@ self.onmessage = async ({ data: { id, type, bitmap } }) => {
     for (const f of faces) snapBrow(bitmap, f, W, H);
     if (mask && faces.length) hairZoom(seg, bitmap, faces, mask, W, H);
     bitmap.close?.();
-    self.postMessage({ id, ok: true, faces, heads, mask }, mask ? [mask.d.buffer] : []);
+    checkGL(); self.postMessage({ id, ok: true, faces, heads, mask }, mask ? [mask.d.buffer] : []);
   } catch (err) {
     self.postMessage({ id, ok: false, error: String(err?.message || err) });
   }

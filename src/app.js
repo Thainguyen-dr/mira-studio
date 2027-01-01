@@ -590,13 +590,13 @@ async function rawPump() {
 }
 const rawErr = (x, e) => /missing/.test(e.message) ? `Không thấy tệp gốc ${x.name}: tệp đã bị xóa, đổi tên hoặc ổ đĩa đã rút ra. Cắm lại ổ hoặc trả tệp về chỗ cũ rồi thử lại` : `Không rửa được ảnh RAW ${x.name}: tệp có thể bị hỏng hoặc chép dở`;
 const rawFine = [];
-async function rawFull(x) {
+async function rawFull(x, quiet) {
   if (!x.raw || !window.native?.rawDevelop) return; const k = rawKey(x); if (x.rawFK === k) return;
-  status('Đang rửa RAW độ phân giải gốc…');
-  try { const r = await window.native.rawDevelop(x.raw.path, { ...rawP(x), fine: true }, 0); x.lite ||= x.file; x.file = new Blob([r.data], { type: 'image/jpeg' }); x.rawFK = k;
+  if (!quiet) status('Đang rửa RAW độ phân giải gốc…');
+  try { const r = await window.native.rawDevelop(x.raw.path, { ...rawP(x), fine: true }, 0); x.lite ||= x.file; x.file = new Blob([r.data], { type: 'image/jpeg' }); x.rawFK = k; x.fileV = (x.fileV || 0) + 1;
     const i = rawFine.indexOf(x); if (i >= 0) rawFine.splice(i, 1); rawFine.push(x); if (rawFine.length > 6) { const y = rawFine.shift(); y.file = y.lite; y.lite = null; y.rawFK = ''; } // bản đủ màu ~40 MB mỗi ảnh → chỉ giữ 6 ảnh gần nhất
-    x.hiCanvas = null; x.opsVer = (x.opsVer || 0) + 1; }
-  finally { status(''); }
+    x.hiCanvas = null; } // chỉ tệp gốc đổi, bản xem trước vẫn đúng → không bắt vẽ lại
+  finally { if (!quiet) status(''); }
 }
 window.native?.rawLook?.(store.get('rawlook', 1));
 $('rawlook').onchange = e => { const x = im(); if (!x?.raw) return; const v = +e.target.value; setK(x.params, 'raw.look', v); store.set('rawlook', v); window.native?.rawLook?.(v); commit(x, 'RAW: đổi màu'); rawSoon(x); };
@@ -1010,21 +1010,29 @@ let hiTimer = 0, hiToken = 0;
 let hiT = null, qTimer = 0, qBusy = false, qAgain = false, hiVer = 0; // hiT: mảnh đang hiện { x, n, dpp, q: 1 nét nhanh · 2 đủ, v }
 function invalidateHi() { $('hi').style.display = 'none'; hiT = null; hiVer++; hiToken++; clearTimeout(hiTimer); clearTimeout(qTimer); qTimer = 0; }
 // view = 1: chỉ đổi khung nhìn (phóng, kéo) → mảnh đang có vẫn đúng, đủ rộng và đủ nét thì khỏi vẽ lại
-function scheduleHi(view) { if (view !== 1) hiVer++; clearTimeout(hiTimer); hiTimer = setTimeout(renderHi, view === 1 ? 170 : 220); if (!qTimer) qTimer = setTimeout(() => { qTimer = 0; renderQuick(); }, 45); }
+function scheduleHi(view) { if (view !== 1) hiVer++; clearTimeout(hiTimer); hiTimer = setTimeout(() => { renderQuick(.92); renderHi(); }, view === 1 ? 110 : 160); /* tay dừng: nét hẳn */ if (!qTimer) qTimer = setTimeout(() => { qTimer = 0; renderQuick(); }, 45); }
 function hiView(pad) { const x0 = Math.max(0, -panX / zoom), y0 = Math.max(0, -panY / zoom), x1 = Math.min(cv.width, (vp.clientWidth - panX) / zoom), y1 = Math.min(cv.height, (vp.clientHeight - panY) / zoom), a = (x1 - x0) * pad, b = (y1 - y0) * pad; return { prevW: cv.width, dpp: zoom * devicePixelRatio, see: [x0 / cv.width, y0 / cv.height, x1 / cv.width, y1 / cv.height], n: [Math.max(0, x0 - a) / cv.width, Math.max(0, y0 - b) / cv.height, Math.min(cv.width, x1 + a) / cv.width, Math.min(cv.height, y1 + b) / cv.height] }; }
 const hiHas = (x, v, min) => { const t = hiT; if (!t || t.x !== x || $('hi').style.display === 'none' || t.v !== hiVer) return false; const top = x.fw / cv.width; return t.n[0] <= v.see[0] + 1e-4 && t.n[1] <= v.see[1] + 1e-4 && t.n[2] >= v.see[2] - 1e-4 && t.n[3] >= v.see[3] - 1e-4 && t.dpp >= Math.min(v.dpp, top) * min; };
-function hiPut(x, r, v, q) { const hc = $('hi'); hc.width = r.bmp.width; hc.height = r.bmp.height; hc.getContext('2d').drawImage(r.bmp, 0, 0); hc.dataset.q = q; hiT = { x, n: r.rect, dpp: Math.min(v.dpp, x.fw / cv.width), q, v: v.ver };
+function hiPut(x, r, v, q) { const hc = $('hi'); hc.width = r.bmp.width; hc.height = r.bmp.height; hc.getContext('bitmaprenderer').transferFromImageBitmap(r.bmp); /* trao thẳng cho card màn hình, không chép lại điểm ảnh → không khựng */ hc.dataset.q = q; hiT = { x, n: r.rect, dpp: Math.min(v.dpp, x.fw / cv.width), q, v: v.ver };
   Object.assign(hc.style, { display: 'block', left: r.rect[0] * cv.width + 'px', top: r.rect[1] * cv.height + 'px', width: (r.rect[2] - r.rect[0]) * cv.width + 'px', height: (r.rect[3] - r.rect[1]) * cv.height + 'px' }); }
-const shaped = p => p.bgmode !== 'none' || p.dblChin || ['bodyS', 'waistS', 'armS', 'legS', 'tallS', 'pitS', ...E.FACE_KEYS].some(k => p[k]) || Object.values(p.faceAdj || {}).some(o => o && Object.values(o).some(v => v)); // đổi dáng, thay nền: chi tiết gốc không còn khớp chỗ
-async function renderQuick() {
-  const x = im(); if (!x || showOrig || split || !pw || shaped(x.params) || zoom * devicePixelRatio <= 1.05 || x.fw / cv.width <= 1.01 || !x.orig?.data) return; const v = hiView(.1); if (!(v.see[2] > v.see[0] && v.see[3] > v.see[1]) || hiHas(x, v, .6)) return;
-  if (qBusy) { qAgain = true; return; } qBusy = true; v.ver = hiVer;
-  try { const bk = (x.opsVer || 0) + ':' + x.orig.width; if (x.pwBK === bk && !pvBusy) { const job = await workerJob(x, false), r = await pw.call({ type: 'quick', iid: job.iid, bk, file: x.file, max: FULLMAX, ops: job.ops, opsKey: job.opsKey, ...v }); if (x === im() && !showOrig && !split && v.ver === hiVer && !(hiT?.q === 2 && hiHas(x, hiView(0), .6))) hiPut(x, r, v, 1); r.bmp.close(); } }
+const shaped = p => p.bgmode !== 'none'; // thay nền: chi tiết gốc không còn khớp chỗ (đổi dáng thì luồng vẽ tự dời chi tiết theo)
+async function renderQuick(min = .6) {
+  const x = im(); if (!x || showOrig || split || !zw || shaped(x.params) || zoom * devicePixelRatio <= 1.05 || x.fw / cv.width <= 1.01) return; const v = hiView(.1); if (!(v.see[2] > v.see[0] && v.see[3] > v.see[1]) || hiHas(x, v, min)) return;
+  if (qBusy) { qAgain = Math.max(qAgain || 0, min); return; } qBusy = true; v.ver = hiVer;
+  try { if (zst.x === x && zst.shot) { const r = await zw.call({ type: 'zq', iid: x.iid, ...v }); if (x === im() && !showOrig && !split && v.ver === hiVer && !(hiT?.q === 2 && hiHas(x, hiView(0), min))) hiPut(x, r, { ...v, dpp: Math.min(v.dpp, r.top) }, 1); r.bmp.close(); } }
   catch (e) { if (e.message !== 'empty') console.error('nét nhanh', e); }
-  qBusy = false; if (qAgain) { qAgain = false; renderQuick(); }
+  qBusy = false; if (qAgain) { const k = qAgain; qAgain = false; renderQuick(k); }
 }
-// đứng lại ở một ảnh: nạp sẵn ảnh gốc cho cả hai luồng vẽ → phóng to là nét ngay
-let preT = 0; function preFull(x) { clearTimeout(preT); preT = setTimeout(async () => { if (x !== im() || x.fw / cv.width <= 1.01 || pvBusy || hiBusy || document.hidden) return; try { const j = await workerJob(x, false), m = { type: 'load', iid: j.iid, file: x.file, max: FULLMAX, ops: j.ops, opsKey: j.opsKey }; await pw?.call({ ...m, one: 1 }); if (x === im()) await rw.call(m); } catch {} }, 260); }
+// Luồng riêng chỉ để làm nét: vừa mở ảnh là nạp sẵn bản đủ độ phân giải (RAW thì rửa nhanh ~0,5 giây), phóng to lúc nào cũng có ngay, không phải xếp hàng sau các việc nặng
+const zw = (() => { try { return mkWorker(); } catch { return null; } })(), zst = { x: null, key: '', bk: '', shot: false }; let zT = 0;
+function zSync(x, fld) { clearTimeout(zT); if (!zw || x.fw / cv.width <= 1.01) return; zT = setTimeout(async () => {
+  if (x !== im() || !x.shot) return; const job = await workerJob(x, false), rk = x.raw ? rawKey(x) : '', key = job.opsKey.replace(/:\d+$/, '') + '|' + rk, bk = (x.opsVer || 0) + ':' + x.orig.width, same = zst.x === x, m = { type: 'zset', iid: job.iid, fld };
+  try { if (!same || zst.key !== key) { let file = x.file; if (x.raw && x.rawFK !== rk && window.native?.rawDevelop) file = new Blob([(await window.native.rawDevelop(x.raw.path, rawP(x), 0)).data], { type: 'image/jpeg' }); if (x !== im()) return; Object.assign(m, { key, file, max: FULLMAX, ops: job.ops }); }
+    if (!same || zst.bk !== bk) m.base = await createImageBitmap(baseOf(x)); m.shot = await createImageBitmap(x.shot); { const T = dispP(x).tallS ? E.tallMap(x.ai, cv.width, cv.height, x.params) : null; if (T) m.tall = Float32Array.from({ length: 1025 }, (_, i) => T(i / 1024)); }
+    if (x !== im()) return; zst.x = x; zst.key = key; zst.bk = bk; zst.shot = true; const p = zw.call(m, [m.base, m.shot].filter(Boolean)); renderQuick(); await p; renderQuick(); preFull(x);
+  } catch (e) { console.error('nạp sẵn bản nét', e); } }, zoom * devicePixelRatio > 1.05 ? 0 : 90); }
+// đứng lại lâu hơn ở một ảnh: nạp sẵn cho luồng làm đẹp đủ độ phân giải
+let preT = 0; function preFull(x) { clearTimeout(preT); preT = setTimeout(async () => { if (x !== im() || x.fw / cv.width <= 1.01 || pvBusy || hiBusy || document.hidden) return; try { if (x.raw) { await rawFull(x, true); if (x !== im()) return; } const j = await workerJob(x, false); await rw.call({ type: 'load', iid: j.iid, file: x.file, max: FULLMAX, ops: j.ops, opsKey: j.opsKey }); } catch {} }, x.raw ? 1200 : 400); }
 async function hiBase(x, skip) {
   if (x.raw) await rawFull(x);
   if (x.hiCanvas && !skip) return x.hiCanvas;
@@ -1068,7 +1076,7 @@ async function pumpPrev() {
         if (x === im() && !showOrig) {
           ctx.clearRect(0, 0, cv.width, cv.height); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(r.bmp, 0, 0, cv.width, cv.height);
           if (split) { const w = Math.round(cv.width * splitX); if (w > 0) ctx.putImageData(x.orig, 0, 0, 0, 0, w, cv.height); }
-          if (!draft) { x.shot?.close?.(); x.shot = r.bmp; x.shotV = (x.shotV || 0) + 1; reqOv(); hist = r.hist; clearTimeout(histT); histT = setTimeout(drawCurve, 60); scheduleHi(); preFull(x); } else r.bmp.close();
+          if (!draft) { x.shot?.close?.(); x.shot = r.bmp; x.shotV = (x.shotV || 0) + 1; reqOv(); hist = r.hist; clearTimeout(histT); histT = setTimeout(drawCurve, 60); scheduleHi(); zSync(x, r.fld); } else r.bmp.close();
         } else r.bmp.close();
       }
     } catch (err) { console.error(err); }
@@ -1092,7 +1100,7 @@ async function workerJob(x, full = true) {
   }
   const lk = Object.keys(x.lmask || {}).join() + ':' + Object.values(x.lmask || {}).map(c => c.width).join() + ':' + (x.lmaskV || 0);
   if (x.lmask && x.lmaskW?.k !== lk) { const v = {}; for (const [k, c] of Object.entries(x.lmask)) v[k] = await createImageBitmap(c); x.lmaskW = { k: lk, v }; }
-  return { iid: x.iid ??= ++iidSeq, file: x.file, ops, opsKey: x.ops.length + ':' + (x.opsVer || 0), max: FULLMAX, ai: x.aiW?.v || null, p: x.params, env: { bgImg, cubes, lmasks: x.lmaskW?.v } };
+  return { iid: x.iid ??= ++iidSeq, file: x.file, ops, opsKey: x.ops.length + ':' + (x.opsVer || 0) + ':' + (x.fileV || 0), max: FULLMAX, ai: x.aiW?.v || null, p: x.params, env: { bgImg, cubes, lmasks: x.lmaskW?.v } };
 }
 let hiBusy = false, hiAgain = false;
 async function renderHi() {
