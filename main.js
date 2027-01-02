@@ -13,7 +13,7 @@ const ROOT = __dirname;
 const AI = require('./ai-proc');
 const GEN = require('./gen-native'); const ERASE = require('./erase-native'), HQ = require('./hq-native');
 const LEGAL = require('./legal');
-const RAW = require('./raw-native');
+const RAW = require('./raw-native'), VIEW = require('./view-native');
 const UPD = require('./updater');
 const DON = require('./donate');
 const FBK = require('./feedback');
@@ -422,6 +422,8 @@ app.whenReady().then(() => {
   AI.warm(); // AI tạo sinh chiếm ~5 GB bộ nhớ → chỉ nạp khi người dùng chọn công cụ cần tới (erase-warm)
 
   // Đọc một ảnh theo đường dẫn (dùng khi kéo thả ảnh HEIC / TIFF mà trình duyệt không tự đọc được)
+  ipcMain.handle('view-image', async (_e, p, o) => { const ext = path.extname(p).toLowerCase(); if (!IMG_EXT.includes(ext.slice(1)) || RAW_EXT.includes(ext.slice(1))) throw new Error('view kind'); const r = await VIEW.view(p, o); if (['.png', '.tif', '.tiff', '.heic', '.heif', '.avif'].includes(ext)) srcOK.add(p); return r; });
+  app.on('will-quit', () => VIEW.stop());
   ipcMain.handle('read-image', async (_e, p) => ({ ...(await readImage(p)), path: p }));
   ipcMain.handle('session-save', (_e, p, json, blobs, info) => SES.save(p, String(json), blobs, info));
   ipcMain.handle('session-load', (_e, p) => SES.load(p));

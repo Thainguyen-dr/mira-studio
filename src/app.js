@@ -7,6 +7,7 @@ import { samOK, samPrep, samNeed, samAsk, samCrop, samMulti, samDrop, probCanvas
 import * as O from './objsel.js';
 import { whoFaces, maybeKid } from './who.js';
 import { CAM_LOOKS } from './camlooks.js';
+import { initPS, PSBOX, PSICO, PAINT, SHAPES } from './ps.js';
 import { startI18n, setLang, LANGS, t, getLang } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -277,7 +278,11 @@ function unpack(file, o) {
   const w = opW.reduce((a, b) => b.n < a.n ? b : a), id = ++opSeq; w.n++; return new Promise((res, rej) => { opWait.set(id, { res, rej, w }); w.postMessage({ id, file, ...o }); });
 }
 // tệp trình duyệt tự đọc được thì dùng luôn; HEIC, TIFF, RAW thì nhờ phần nền chuyển trước
+// macOS: lấy thẳng bản xem 2000 điểm và hình nhỏ từ bộ đọc của máy; tệp gốc chỉ đọc khi cần (phóng to, xuất). Ảnh trong suốt, tệp lạ, máy Windows → cách thường
+const NV = /\.(jpe?g|png|hei[cf]|tiff?)$/i, nview = async (p, o) => { const r = await window.native.viewImage(p, { max: PREV, ...o }); return { w: r.w, h: r.h, fw: r.fw, fh: r.fh, thumb: r.thumb, px: new ImageData(new Uint8ClampedArray(r.data), r.w, r.h) }; };
+async function needF(x) { if (x.file) return x.file; return x.fP ??= (async () => { const r = await window.native.readImage(x.src); x.file = fileOf({ ...r, path: x.src }, x.name); return x.file; })().finally(() => x.fP = null); }
 async function decode(f) {
+  const np = window.native?.viewImage && !f.restoreRaw && NV.test(f.name) && (f.src || window.native.pathFor?.(f)); if (np) try { const p = await nview(np); return { p, file: f.load ? null : f, nv: np }; } catch (e) { if (!/alpha|view off/.test(e.message)) console.warn('view', f.name, e.message); }
   const go = (file, raw) => unpack(file, { max: PREV, thumb: true, fw: raw?.fw, fh: raw?.fh }).then(p => ({ p, file, raw }));
   if (f.load) f = await f.load(); let err = null; if (f.raw || !RAW_RE.test(f.name)) try { return await go(f, f.raw); } catch (e) { err = e; }
   const path = f.src || window.native?.pathFor?.(f); if (!path) throw err || new Error('Không đọc được ảnh'); const r = await window.native.readImage(path); if (r.note) toast(r.note); return go(new Blob([r.data], { type: r.type }), r.raw);
@@ -290,7 +295,7 @@ const heavy = x => !!x.orig.data, whole1 = x => heavy(x) && !x.ai?.matte?.gone;
 async function needO(x) {
   x.oT = ++oTick; if (whole1(x)) return x;
   return x.oP ??= (async () => {
-    if (!heavy(x)) { const { width: w, height: h } = x.orig, d = await unpack(x.oSrc, { w, h, max: PREV }); if (!heavy(x)) x.orig = d.px; }
+    if (!heavy(x)) { const { width: w, height: h } = x.orig, d = typeof x.oSrc === 'string' ? await nview(x.oSrc, { w, h }).catch(async () => unpack(await needF(x), { w, h, max: PREV })) : await unpack(x.oSrc, { w, h, max: PREV }); if (!heavy(x)) x.orig = d.px; }
     const m = x.ai?.matte; if (m?.gone) { const bmp = await createImageBitmap(m.png), c = mkC(m.width, m.height); c.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0); bmp.close(); c.png = m.png; if (x.ai?.matte === m) x.ai.matte = c; }
     return x; })().finally(() => { x.oP = null; trimSoon(); });
 }
@@ -312,8 +317,8 @@ async function importFiles(files, opt = {}) {
   const list = [...files].filter(f => f.type?.startsWith('image/') || IMG_RE.test(f.name));
   if (!list.length) return toast('Không có tệp ảnh nào. Hỗ trợ JPG, PNG, HEIC, WEBP, TIFF và RAW (ARW, CR3, NEF, RAF, DNG…).');
   const n = list.length, got = new Array(n); let next = 0, at = 0, bad = 0, drawT = 0, wake = []; importing++; const many = n > 3;
-  const add = async (f0, { p, file: f, raw }) => {
-    const item = { src: f0.src || window.native?.pathFor?.(f0) || null, file: f, oSrc: f, name: f0.name, fw: p.fw, fh: p.fh, orig: p.px, prev: null, ops: [], ai: null, aiState: 'wait', params: newParams(), cache: {}, thumb: p.thumb, sel: false, hist: [], hi: 0 }, lay = f0.layerOf || opt.layerOf;
+  const add = async (f0, { p, file: f, raw, nv }) => {
+    const item = { src: f0.src || window.native?.pathFor?.(f0) || null, file: f, oSrc: nv || f, name: f0.name, fw: p.fw, fh: p.fh, orig: p.px, prev: null, ops: [], ai: null, aiState: 'wait', params: newParams(), cache: {}, thumb: p.thumb, sel: false, hist: [], hi: 0 }, lay = f0.layerOf || opt.layerOf;
     if (lay) { item.layerOf = lay; item.params.bgmode = 'transparent'; }
     if (raw) { item.raw = raw; item.rawPK = rawKey(item); item.rawFK = ''; /* bản lúc mở là bản nhẹ để xem; phóng to / xuất sẽ rửa bản đủ màu */ }
     let rs = f0.restore || opt.restore; if (!rs && item.src) { const k = sesMiss.findIndex(m => m.src === item.src); if (k >= 0) { rs = sesMiss.splice(k, 1)[0]; delete rs.missAt; toast(`Đã lấy lại phần chỉnh sửa trước đây của “${item.name}”`); } }
@@ -326,7 +331,7 @@ async function importFiles(files, opt = {}) {
     while (next < n) { const i = next++; while (i - at > opN * 3) await new Promise(r => wake.push(r)); // không giải mã trước quá nhiều cho đỡ tốn bộ nhớ
       try { got[i] = { v: await decode(list[i]) }; } catch (e) { got[i] = { e }; } for (const r of wake.splice(0)) r(); pump(); } };
   let run = null; const pump = () => run ??= (async () => { while (at < n && got[at]) { const g = got[at], f0 = list[at]; got[at] = null; try { if (g.e) throw g.e; await add(f0, g.v); } catch (err) { console.error(err); bad++; f0.fail?.(); if (!opt.quiet) toast('Không đọc được ' + f0.name); } at++; for (const r of wake.splice(0)) r(); } })().finally(() => { run = null; if (at < n && got[at]) pump(); });
-  try { await Promise.all(Array.from({ length: Math.min(opN + 2, n) }, lane)); while (at < n) { await (pump() || 0); await new Promise(r => setTimeout(r, 0)); } }
+  try { await Promise.all(Array.from({ length: Math.min(window.native?.viewImage ? 8 : opN + 2, n) }, lane)); while (at < n) { await (pump() || 0); await new Promise(r => setTimeout(r, 0)); } }
   finally { importing--; if (many) status(''); if (!importing) { resort(); renderList(); } }
   renderList(); runQueue(); sesSoon();
 }
@@ -517,10 +522,10 @@ async function sesSave() {
     for (const x of images) {
       const ops = [];
       for (const op of x.ops) { if (op.t !== 'patch') { ops.push(op); continue; } const { bmp, ib, gl, ...o } = op; o.bmp = await cvBlob(bmp, blobs);
-        if (gl) { const vars = []; for (const v of gl.vars) vars.push(await cvBlob(v, blobs)); o.gl = { id: gl.id, name: gl.name, copy: gl.copy, n: gl.n, sc: gl.sc, best: gl.best, userPicked: gl.userPicked, vars }; if (gl.job?.m) { const { X0, Y0, cw, ch, mode, m } = gl.job; o.gl.job = { X0, Y0, cw, ch, mode, m: await cvBlob(m, blobs) }; } } ops.push(o); }
+        if (gl) { const vars = []; for (const v of gl.vars) vars.push(await cvBlob(v, blobs)); o.gl = { id: gl.id, name: gl.name, copy: gl.copy, n: gl.n, sc: gl.sc, best: gl.best, userPicked: gl.userPicked, vars, gid: gl.gid, ps: gl.ps, fx: gl.fx, mskOff: gl.mskOff, box: gl.box }; if (gl.px) o.gl.px = await cvBlob(gl.px, blobs); if (gl.msk) o.gl.msk = await cvBlob(gl.msk, blobs); if (gl.job?.m) { const { X0, Y0, cw, ch, mode, m } = gl.job; o.gl.job = { X0, Y0, cw, ch, mode, m: await cvBlob(m, blobs) }; } } ops.push(o); }
       const lmask = {}; for (const [k, c] of Object.entries(x.lmask || {})) lmask[k] = await cvBlob(c, blobs);
       const obj = {}; for (const [k, c] of Object.entries(x.ai?.obj || x.objR || {})) obj[k] = await cvBlob(c, blobs);
-      items.push({ src: x.src, file: x.src ? null : await cvBlob(x.file, blobs), name: x.name, type: x.file?.type, layerOf: x.layerOf, params: x.params, rating: x.rating || 0, no: x.no, label: x.label || 0, rawlk: x.raw?.lk, sel: !!x.sel, glN: x.glN, lyN: x.lyN, ops, lmask, obj });
+      items.push({ src: x.src, file: x.src ? null : await cvBlob(x.file, blobs), name: x.name, type: x.file?.type || (/png$/i.test(x.name) ? 'image/png' : 'image/jpeg'), layerOf: x.layerOf, params: x.params, rating: x.rating || 0, no: x.no, label: x.label || 0, rawlk: x.raw?.lk, sel: !!x.sel, glN: x.glN, lyN: x.lyN, ops, lmask, obj });
     }
     const lost = await window.native.sessionSave(pid, JSON.stringify({ v: 1, at: Date.now(), cur, items: [...items, ...sesMiss] }), blobs, { n: items.length + sesMiss.length, name: projName, thumbs: images.slice(0, 4).map(x => x.thumb) });
     sesBad = false; if (Array.isArray(lost)) for (const id of lost) { const c = sesCv.get(id); if (c) { c._sid = null; sesAgain = true; } } // tệp đã bị dọn khi hoàn tác, nay làm lại → ghi lại
@@ -534,7 +539,7 @@ async function sesApply(x, r) {
   x.params = { ...x.params, ...r.params }; x.rating = r.rating; x.label = r.label; x.sel = r.sel; x.glN = r.glN; x.lyN = r.lyN; if (r.layerOf) x.layerOf = r.layerOf;
   const ops = [];
   for (const o of r.ops || []) { if (o.t !== 'patch') { ops.push(o); continue; } const bmp = await blobCanvas(o.bmp); if (!bmp) continue; const op = { ...o, bmp };
-    if (o.gl) { const vars = []; for (const v of o.gl.vars || []) { const c = v === o.bmp ? bmp : await blobCanvas(v); if (c) vars.push(c); } op.gl = { ...o.gl, vars: vars.length ? vars : [bmp] }; if (o.gl.job) { const m = await blobCanvas(o.gl.job.m); if (m) op.gl.job = { ...o.gl.job, m }; else delete op.gl.job; } if (op.sel >= op.gl.vars.length) op.sel = 0; } ops.push(op); }
+    if (o.gl) { const vars = []; for (const v of o.gl.vars || []) { const c = v === o.bmp ? bmp : await blobCanvas(v); if (c) vars.push(c); } op.gl = { ...o.gl, vars: vars.length ? vars : [bmp] }; if (o.gl.job) { const m = await blobCanvas(o.gl.job.m); if (m) op.gl.job = { ...o.gl.job, m }; else delete op.gl.job; } if (o.gl.px) { const c = await blobCanvas(o.gl.px); if (c) op.gl.px = c; else delete op.gl.px; } if (o.gl.msk) { const c = await blobCanvas(o.gl.msk); if (c) op.gl.msk = c; else delete op.gl.msk; } if (op.sel >= op.gl.vars.length) op.sel = 0; } ops.push(op); }
   x.ops = ops; x.opsVer = 1;
   const lm = {}; for (const [k, v] of Object.entries(r.lmask || {})) { const c = await blobCanvas(v); if (c) lm[k] = c; } if (Object.keys(lm).length) x.lmask = lm;
   const ob = {}; for (const [k, v] of Object.entries(r.obj || {})) { const c = await blobCanvas(v); if (c) ob[k] = c; } if (Object.keys(ob).length) x.objR = ob;
@@ -566,7 +571,7 @@ function select(i) {
   clearTimeout(samT); if (samOK() && x.ai && !x.samP) samT = setTimeout(() => { if (x === im()) samPrep(x).then(() => fixMatte(x)).catch(() => {}); }, 700); // dừng lại ở ảnh này thì đọc sẵn vật thể
   $('list').children[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
-function rebuildPrev(x) { if (!heavy(x)) { x.prev = null; x.cache = {}; x.draft = null; return; } x.prev = cloneID(x.orig); for (const op of x.ops) applyOp(x.prev, op); x.cache = {}; x.draft = null; }
+function rebuildPrev(x) { if (!heavy(x)) { x.prev = null; x.cache = {}; x.draft = null; return; } x.prev = cloneID(x.orig); E.applyOps(x.prev, x.ops); x.cache = {}; x.draft = null; }
 
 // ================= Rửa ảnh RAW =================
 // bản xem trước rửa lại ngay khi kéo thanh (≈0,3 giây), bản gốc độ phân giải đầy đủ chỉ rửa khi cần (phóng to / xuất ảnh)
@@ -690,15 +695,16 @@ document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => {
   loadParams(); commit(); invalidateHi(); req();
 });
 // ===== Ba chế độ làm việc tách riêng: 'color' = Blend màu (sắp như Capture One), 'beauty' = Làm đẹp, 'ps' = Photoshop (vùng chọn, xóa vật, tách nền, lớp ảnh) =====
-const WTAB = { color: ['light', 'detail', 'lut', 'preset', 'hist'], beauty: ['portrait', 'preset', 'hist'], ps: ['bg', 'hist'] }, WNAME = { color: 'Blend màu', beauty: 'Làm đẹp', ps: 'Photoshop' }, WORKS = Object.keys(WTAB);
-const TOOLW = {}; for (const [w, L] of [['color', 'cpick lbrush lgrad subject maskadd wand'], ['beauty', 'heal patch redeye push bulge dodge burn'], ['ps', 'rect ellipse lasso plasso subject maskadd wand heal erase patch redeye clone blur sharpen push dodge burn sponge pen bulge glass refine']]) for (const m of L.split(' ')) (TOOLW[m] ||= []).push(w);
+const WTAB = { color: ['light', 'detail', 'lut', 'preset', 'hist'], beauty: ['portrait', 'preset', 'hist'], ps: ['bg', 'light', 'pscol', 'hist'] }, WNAME = { color: 'Blend màu', beauty: 'Làm đẹp', ps: 'Photoshop' }, WORKS = Object.keys(WTAB);
+const TOOLW = {}; for (const [w, L] of [['color', 'cpick lbrush lgrad subject maskadd wand'], ['beauty', 'heal patch redeye push bulge dodge burn'], ['ps', 'rect ellipse lasso plasso subject maskadd wand heal erase patch redeye clone blur sharpen push dodge burn sponge pen bulge glass refine eyedrop ruler mgeraser pgrad bucket type vtype psel dsel hand rotview rowm colm ' + PAINT.join(' ') + ' ' + SHAPES.join(' ')]]) for (const m of L.split(' ')) (TOOLW[m] ||= []).push(w);
 const toolOK = (m, w = work) => !TOOLW[m] || TOOLW[m].includes(w); // công cụ không ghi trong bảng (di chuyển, cắt, thu phóng) dùng được ở mọi chế độ
-let work = store.get('mira.work', 'color'); if (work === 'edit') work = 'ps'; if (!WTAB[work]) work = 'color';
+let PS = null; let work = store.get('mira.work', 'color'); if (work === 'edit') work = 'ps'; if (!WTAB[work]) work = 'color';
 function workUI() {
   for (const w of WORKS) document.body.classList.toggle('wk-' + w, work === w); document.body.classList.toggle('wk-edit', work !== 'color'); $('work').querySelectorAll('button').forEach(b => { const on = b.dataset.w === work; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('.tabs button').forEach(b => b.hidden = b.dataset.sub ? work !== 'beauty' : !WTAB[work].includes(b.dataset.t));
-  document.querySelectorAll('#rail button[data-g]').forEach(b => { const g = TOOLBOX[+b.dataset.g], L = g.tools.filter(t => toolOK(t[0])); b.hidden = !L.length; b.classList.toggle('multi', L.length > 1); if (L.length && !toolOK(b.dataset.m)) railMark(L[0][0]); });
-  try { optsBar(); } catch {}
+  if ((work === 'ps') !== ($('rail').dataset.box === 'ps') && $('flyout')) { railBuild0(); railMark(tool); }
+  document.querySelectorAll('#rail button[data-g]').forEach(b => { const g = TB()[+b.dataset.g], L = g.tools.filter(t => toolOK(t[0])); b.hidden = !L.length; b.classList.toggle('multi', L.length > 1); if (L.length && !toolOK(b.dataset.m)) railMark(L[0][0]); });
+  try { optsBar(); } catch {} PS?.optsUI(); PS?.ui(); applyView();
   const lp = $('p-layers'), home = work === 'color' ? $('panel') : $('lpanel'); if (lp.parentNode !== home) home.append(lp); // Blend màu: bảng Lớp nằm ngay trong cột công cụ như Capture One
 }
 function setWork(w, keep) { // keep: nơi gọi tự chọn thẻ / công cụ, chỉ đổi không gian
@@ -732,7 +738,7 @@ $('bfsave').onclick = () => $('psave').onclick(); $('bfsync').onclick = () => $(
 $('ctask').onclick = e => { const a = e.target.closest('button')?.dataset.a; if (!a || !im()) return; if (a === 'gen') { setTool('lasso'); document.querySelector('#og-sel [data-sm=gen]')?.click(); toast('Khoanh quanh vật cần xóa hoặc thay, rồi bấm ✦ Tạo sinh'); } else if (a === 'obj') setTool('subject'); else if (a === 'sub') $('selsubj').click(); else if (a === 'cut') document.querySelector('#bgmode [data-v=transparent]')?.click(); };
 // Tự động cân sáng (nút A ở mục Phơi sáng, như Auto của Camera Raw): đo trên ảnh nhỏ rồi chỉnh phơi sáng, vùng sáng tối, điểm trắng đen; không đụng màu
 function autoTone(y) { // trả về mức chỉnh; ảnh không phải ảnh đang xem thì tự dựng lại từ ảnh gốc + các bước đã sửa
-  let src = y.prev; if (!src) { if (!heavy(y)) return null; src = y.orig; if (y.ops.length) { src = cloneID(y.orig); for (const op of y.ops) applyOp(src, op); } } const k = 220 / Math.max(src.width, src.height), a = mkC(src.width, src.height), c = mkC(Math.max(8, src.width * k | 0), Math.max(8, src.height * k | 0)), g = c.getContext('2d', { willReadFrequently: true }); a.getContext('2d').putImageData(src, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(a, 0, 0, c.width, c.height);
+  let src = y.prev; if (!src) { if (!heavy(y)) return null; src = y.orig; if (y.ops.length) { src = cloneID(y.orig); E.applyOps(src, y.ops); } } const k = 220 / Math.max(src.width, src.height), a = mkC(src.width, src.height), c = mkC(Math.max(8, src.width * k | 0), Math.max(8, src.height * k | 0)), g = c.getContext('2d', { willReadFrequently: true }); a.getContext('2d').putImageData(src, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(a, 0, 0, c.width, c.height);
   const im0 = g.getImageData(0, 0, c.width, c.height), T = { exposure: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0 }, cc = {}, base = { ...clone(y.params), ...T, layers: [], vig: 0, grain: 0, crop: undefined };
   const q = () => { const d = E.render(im0, { faces: [], seg: null }, { ...base, ...T }, env(), cc).data, H = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) H[(d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) | 0]++; const n = d.length / 4, at = p => { let s = 0; for (let v = 0; v < 256; v++) { s += H[v]; if (s >= n * p) return v; } return 255; }; return { lo: at(.005), dk: at(.12), md: at(.5), br: at(.9), hi: at(.995) }; };
   let m = q(); const goal = clampN(m.md + (118 - m.md) * .42, 50, 165); for (let i = 0; i < 6; i++) { const e = goal - m.md; if (Math.abs(e) < 3) break; T.exposure = clampN(T.exposure + e * .35, -35, 35); m = q(); }
@@ -983,15 +989,18 @@ $('bgfile').onchange = async e => { const f = e.target.files[0]; e.target.value 
 
 // ================= Phóng to / kéo ảnh =================
 let zoom = 1, panX = 0, panY = 0, fitted = true;
-let viewT = 0, slT = 0, glT = 0;
+let viewT = 0, slT = 0, glT = 0, docT = 0;
+const viewRot = () => work === 'ps' && PS ? PS.S.rot : 0; // góc xoay khung nhìn (Rotate View Tool)
+const unrot = (x, y) => { const r = viewRot(); if (!r) return [x, y]; const cx = vp.clientWidth / 2, cy = vp.clientHeight / 2, a = -r * Math.PI / 180, dx = x - cx, dy = y - cy; return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)]; };
 // Chỉ đổi vị trí lớp ảnh (card màn hình tự phóng), gom mọi nấc lăn chuột trong cùng một khung hình; chữ trạng thái ghi sau cùng
-function applyView(glide) {
+function applyView(glide) { if (PS) { PS.textPlace(); PS.drawRulers(); clearTimeout(docT); docT = setTimeout(() => work === 'ps' && PS.docsUI(), 60); }
+  const rt = viewRot();
   if (glide) { layer.classList.add('gl'); clearTimeout(glT); glT = setTimeout(() => layer.classList.remove('gl'), 190); } else if (layer.classList.contains('gl')) layer.classList.remove('gl');
-  layer.style.transform = `translate(${panX}px,${panY}px) scale(${zoom})`; if (viewT) return;
+  layer.style.transform = (rt ? `translate(${vp.clientWidth / 2}px,${vp.clientHeight / 2}px) rotate(${rt}deg) translate(${-vp.clientWidth / 2}px,${-vp.clientHeight / 2}px) ` : '') + `translate(${panX}px,${panY}px) scale(${zoom})`; if (viewT) return;
   viewT = requestAnimationFrame(() => { viewT = 0; const x = im(); $('zpct').textContent = x ? Math.round(zoom * cv.width / x.fw * 100) + '%' : '100%'; clearTimeout(slT); slT = setTimeout(statusLine, 90); });
 }
 function fit() { if (!cv.width || !vp.clientWidth || !vp.clientHeight) return; const w = vp.clientWidth, h = vp.clientHeight; zoom = Math.min(w / cv.width, h / cv.height) * .94; panX = (w - cv.width * zoom) / 2; panY = (h - cv.height * zoom) / 2; fitted = true; applyView(); scheduleHi(1); }
-function zoomAt(z, cx, cy, glide) { const x = im(); if (!x || !vp.clientWidth) return; if (!(zoom > 0) || !isFinite(panX + panY)) fit(); const minZ = Math.min(vp.clientWidth / cv.width, vp.clientHeight / cv.height) * .2, maxZ = 8 * x.fw / cv.width; z = Math.max(minZ, Math.min(maxZ, z)); panX = cx - (cx - panX) * z / zoom; panY = cy - (cy - panY) * z / zoom; zoom = z; fitted = false; applyView(glide); scheduleHi(1); }
+function zoomAt(z, cx, cy, glide) { [cx, cy] = unrot(cx, cy); const x = im(); if (!x || !vp.clientWidth) return; if (!(zoom > 0) || !isFinite(panX + panY)) fit(); const minZ = Math.min(vp.clientWidth / cv.width, vp.clientHeight / cv.height) * .2, maxZ = 8 * x.fw / cv.width; z = Math.max(minZ, Math.min(maxZ, z)); panX = cx - (cx - panX) * z / zoom; panY = cy - (cy - panY) * z / zoom; zoom = z; fitted = false; applyView(glide); scheduleHi(1); }
 const vpCenter = () => [vp.clientWidth / 2, vp.clientHeight / 2];
 const to100 = () => { const x = im(); if (x) zoomAt(x.fw / cv.width, ...vpCenter(), 1); };
 $('zin').onclick = () => zoomAt(zoom * 1.4, ...vpCenter(), 1);
@@ -1011,7 +1020,7 @@ let hiT = null, qTimer = 0, qBusy = false, qAgain = false, hiVer = 0; // hiT: m�
 function invalidateHi() { $('hi').style.display = 'none'; hiT = null; hiVer++; hiToken++; clearTimeout(hiTimer); clearTimeout(qTimer); qTimer = 0; }
 // view = 1: chỉ đổi khung nhìn (phóng, kéo) → mảnh đang có vẫn đúng, đủ rộng và đủ nét thì khỏi vẽ lại
 function scheduleHi(view) { if (view !== 1) hiVer++; clearTimeout(hiTimer); hiTimer = setTimeout(() => { renderQuick(.92); renderHi(); }, view === 1 ? 110 : 160); /* tay dừng: nét hẳn */ if (!qTimer) qTimer = setTimeout(() => { qTimer = 0; renderQuick(); }, 45); }
-function hiView(pad) { const x0 = Math.max(0, -panX / zoom), y0 = Math.max(0, -panY / zoom), x1 = Math.min(cv.width, (vp.clientWidth - panX) / zoom), y1 = Math.min(cv.height, (vp.clientHeight - panY) / zoom), a = (x1 - x0) * pad, b = (y1 - y0) * pad; return { prevW: cv.width, dpp: zoom * devicePixelRatio, see: [x0 / cv.width, y0 / cv.height, x1 / cv.width, y1 / cv.height], n: [Math.max(0, x0 - a) / cv.width, Math.max(0, y0 - b) / cv.height, Math.min(cv.width, x1 + a) / cv.width, Math.min(cv.height, y1 + b) / cv.height] }; }
+function hiView(pad) { const ra = viewRot() * Math.PI / 180, vw = vp.clientWidth, vh = vp.clientHeight, ex = ra ? (vw * Math.abs(Math.cos(ra)) + vh * Math.abs(Math.sin(ra)) - vw) / 2 : 0, ey = ra ? (vh * Math.abs(Math.cos(ra)) + vw * Math.abs(Math.sin(ra)) - vh) / 2 : 0, x0 = Math.max(0, (-ex - panX) / zoom), y0 = Math.max(0, (-ey - panY) / zoom), x1 = Math.min(cv.width, (vw + ex - panX) / zoom), y1 = Math.min(cv.height, (vh + ey - panY) / zoom), a = (x1 - x0) * pad, b = (y1 - y0) * pad; return { prevW: cv.width, dpp: zoom * devicePixelRatio, see: [x0 / cv.width, y0 / cv.height, x1 / cv.width, y1 / cv.height], n: [Math.max(0, x0 - a) / cv.width, Math.max(0, y0 - b) / cv.height, Math.min(cv.width, x1 + a) / cv.width, Math.min(cv.height, y1 + b) / cv.height] }; }
 const hiHas = (x, v, min) => { const t = hiT; if (!t || t.x !== x || $('hi').style.display === 'none' || t.v !== hiVer) return false; const top = x.fw / cv.width; return t.n[0] <= v.see[0] + 1e-4 && t.n[1] <= v.see[1] + 1e-4 && t.n[2] >= v.see[2] - 1e-4 && t.n[3] >= v.see[3] - 1e-4 && t.dpp >= Math.min(v.dpp, top) * min; };
 function hiPut(x, r, v, q) { const hc = $('hi'); hc.width = r.bmp.width; hc.height = r.bmp.height; hc.getContext('bitmaprenderer').transferFromImageBitmap(r.bmp); /* trao thẳng cho card màn hình, không chép lại điểm ảnh → không khựng */ hc.dataset.q = q; hiT = { x, n: r.rect, dpp: Math.min(v.dpp, x.fw / cv.width), q, v: v.ver };
   Object.assign(hc.style, { display: 'block', left: r.rect[0] * cv.width + 'px', top: r.rect[1] * cv.height + 'px', width: (r.rect[2] - r.rect[0]) * cv.width + 'px', height: (r.rect[3] - r.rect[1]) * cv.height + 'px' }); }
@@ -1027,7 +1036,7 @@ async function renderQuick(min = .6) {
 const zw = (() => { try { return mkWorker(); } catch { return null; } })(), zst = { x: null, key: '', bk: '', shot: false }; let zT = 0;
 function zSync(x, fld) { clearTimeout(zT); if (!zw || x.fw / cv.width <= 1.01) return; zT = setTimeout(async () => {
   if (x !== im() || !x.shot) return; const job = await workerJob(x, false), rk = x.raw ? rawKey(x) : '', key = job.opsKey.replace(/:\d+$/, '') + '|' + rk, bk = (x.opsVer || 0) + ':' + x.orig.width, same = zst.x === x, m = { type: 'zset', iid: job.iid, fld };
-  try { if (!same || zst.key !== key) { let file = x.file; if (x.raw && x.rawFK !== rk && window.native?.rawDevelop) file = new Blob([(await window.native.rawDevelop(x.raw.path, rawP(x), 0)).data], { type: 'image/jpeg' }); if (x !== im()) return; Object.assign(m, { key, file, max: FULLMAX, ops: job.ops }); }
+  try { if (!same || zst.key !== key) { let file = await needF(x); if (x.raw && x.rawFK !== rk && window.native?.rawDevelop) file = new Blob([(await window.native.rawDevelop(x.raw.path, rawP(x), 0)).data], { type: 'image/jpeg' }); if (x !== im()) return; Object.assign(m, { key, file, max: FULLMAX, ops: job.ops }); }
     if (!same || zst.bk !== bk) m.base = await createImageBitmap(baseOf(x)); m.shot = await createImageBitmap(x.shot); { const T = dispP(x).tallS ? E.tallMap(x.ai, cv.width, cv.height, x.params) : null; if (T) m.tall = Float32Array.from({ length: 1025 }, (_, i) => T(i / 1024)); }
     if (x !== im()) return; zst.x = x; zst.key = key; zst.bk = bk; zst.shot = true; const p = zw.call(m, [m.base, m.shot].filter(Boolean)); renderQuick(); await p; renderQuick(); preFull(x);
   } catch (e) { console.error('nạp sẵn bản nét', e); } }, zoom * devicePixelRatio > 1.05 ? 0 : 90); }
@@ -1036,10 +1045,10 @@ let preT = 0; function preFull(x) { clearTimeout(preT); preT = setTimeout(async 
 async function hiBase(x, skip) {
   if (x.raw) await rawFull(x);
   if (x.hiCanvas && !skip) return x.hiCanvas;
-  const bmp = await createImageBitmap(x.file, { imageOrientation: 'from-image' }), s = Math.min(1, FULLMAX / Math.max(bmp.width, bmp.height));
+  const bmp = await createImageBitmap(await needF(x), { imageOrientation: 'from-image' }), s = Math.min(1, FULLMAX / Math.max(bmp.width, bmp.height));
   const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * s), height: Math.round(bmp.height * s) }), g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
-  if (x.ops.length) { const d = g.getImageData(0, 0, c.width, c.height); for (const op of x.ops) if (op !== skip) applyOp(d, op); g.putImageData(d, 0, 0); }
+  if (x.ops.length) { const d = g.getImageData(0, 0, c.width, c.height); E.applyOps(d, x.ops.filter(op => op !== skip)); g.putImageData(d, 0, 0); }
   if (skip) return c;
   return x.hiCanvas = c;
 }
@@ -1052,7 +1061,7 @@ const rw = mkWorker();
 let iidSeq = 0;
 // Luồng vẽ bản xem trước (riêng, để xuất ảnh / nét gốc không làm chậm): giao diện không bao giờ bị đơ khi chuyển ảnh, kéo thanh trượt
 const pw = (() => { try { return mkWorker(); } catch { return null; } })();
-const baseOf = x => { if (x.prev) return x.prev; const b = cloneID(x.orig); for (const op of x.ops) applyOp(b, op); return b; };
+const baseOf = x => { if (x.prev) return x.prev; const b = cloneID(x.orig); E.applyOps(b, x.ops); return b; };
 async function pvCall(x, o = {}) {
   const job = await workerJob(x, false), bk = (x.opsVer || 0) + ':' + x.orig.width, ak = x.aiW?.k ?? 'none';
   const need = [x.params.lut, ...(x.params.layers || []).map(l => l.p?.lut)].filter(k => k && cubes[k]), sub = {}; for (const k of need) sub[k] = cubes[k]; // chỉ gửi LUT đang dùng
@@ -1091,7 +1100,7 @@ function warmNext(x) { clearTimeout(warmT); warmT = setTimeout(async () => { con
 async function px16(x) { const p = x.raw?.path || x.src; if (!p || !window.native?.px16 || (!x.raw && !/\.(tiff?|png|hei[cf]|avif)$/i.test(p))) return null; try { return await window.native.px16(p, x.raw ? rawP(x) : null); } catch (e) { console.error('px16', e.message); return null; } }
 async function workerJob(x, full = true) {
   await needO(x);
-  if (full && x.raw) await rawFull(x); // xuất ảnh / phóng to: dùng bản rửa RAW độ phân giải gốc mới nhất
+  if (full) await needF(x); if (full && x.raw) await rawFull(x); // xuất ảnh / phóng to: dùng bản rửa RAW độ phân giải gốc mới nhất
   const ops = await Promise.all(x.ops.filter(op => !op.off).map(async op => { if (op.t !== 'patch') return op; const { gl, ...o } = op; return { ...o, ib: undefined, bmp: op.ib || (op.ib = await createImageBitmap(op.bmp)) }; }));
   const ok = [!!x.ai?.seg, !!x.ai?.matte, Object.keys(x.ai?.obj || {}).join(), x.matV || 0, x.ai?.grp?.join('.')].join();
   if (x.ai && x.aiW?.k !== ok) {
@@ -1200,20 +1209,22 @@ const isMask = () => maskView || (tool === 'subject' && objCutMode()) || (SELT.i
   tool === 'maskadd' || tool === 'masksub' || tool === 'refine' || tool === 'glass';
 let maskView = false, lastMouse = null; vp.addEventListener('pointermove', e => lastMouse = e, true);
 let eraseWarmed = 0;
-function setTool(m) { if (!toolOK(m)) setWork(TOOLW[m][0], TOOLW[m][0] === 'color' ? 'tool' : undefined); if (Date.now() - eraseWarmed > 60e3 && ['erase', 'subject', 'maskadd', 'wand', 'rect', 'ellipse', 'lasso', 'plasso', 'pen'].includes(m)) { eraseWarmed = Date.now(); window.native?.eraseWarm?.(); } if (m !== 'move' && lyEdit) lyDone(); if (tool === 'crop' && m !== 'crop') cropEd = null; if (m === 'crop' && tool !== 'crop') cropStart(); if (tool === 'plasso' && m !== 'plasso' && mstroke?.kind === 'plasso') mstroke = null; if (tool === 'patch' && m !== 'patch') patchSt = null; railMark(m); if (m !== 'pen' && penAny()) { pen.subs = []; pen.hover = null; } tool = m; vp.classList.toggle('ztool', m === 'zoom'); document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); document.querySelectorAll('.tbtn').forEach(b => b.classList.toggle('on', b.dataset.m === m)); optsBar();
+function setTool(m) { if (!toolOK(m)) setWork(TOOLW[m][0], TOOLW[m][0] === 'color' ? 'tool' : undefined); if (Date.now() - eraseWarmed > 60e3 && ['erase', 'subject', 'maskadd', 'wand', 'rect', 'ellipse', 'lasso', 'plasso', 'pen'].includes(m)) { eraseWarmed = Date.now(); window.native?.eraseWarm?.(); } if (m !== 'move' && lyEdit) lyDone(); if (tool === 'crop' && m !== 'crop') cropEd = null; if (m === 'crop' && tool !== 'crop') cropStart(); if (tool === 'plasso' && m !== 'plasso' && mstroke?.kind === 'plasso') mstroke = null; if (tool === 'patch' && m !== 'patch') patchSt = null; railMark(m); if (!['pen', 'psel', 'dsel'].includes(m) && penAny() && !(work === 'ps' && ['hand', 'zoom', 'rotview'].includes(m))) { pen.subs = []; pen.hover = null; } tool = m; vp.classList.toggle('ztool', m === 'zoom'); document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); document.querySelectorAll('.tbtn').forEach(b => b.classList.toggle('on', b.dataset.m === m)); optsBar();
   if (m === 'subject' && samOK() && im()?.orig) objMap(im()); else if (m !== 'subject' && hover.c) objHide();
-  if (im()?.params.tallS) invalidateHi(); req(); vp.style.cursor = m === 'move' ? 'grab' : 'none'; if (m === 'move') $('cursor').style.display = 'none'; }
+  if (im()?.params.tallS) invalidateHi(); req(); vp.style.cursor = m === 'move' ? 'grab' : 'none'; if (work === 'ps') { const c = { move: 'default', hand: 'grab', rotview: 'grab', type: 'text', vtype: 'vertical-text', psel: 'default', dsel: 'default', eyedrop: 'crosshair', ruler: 'crosshair', pgrad: 'crosshair', bucket: 'crosshair', mgeraser: 'crosshair', rowm: 'crosshair', colm: 'crosshair' }[m] || (SHAPES.includes(m) ? 'crosshair' : ''); if (c) { vp.style.cursor = c; $('cursor').style.display = 'none'; } PS?.setTool(m); if (PS && im()) psSize(); } else if (m === 'move') $('cursor').style.display = 'none'; }
 
 const applyOp = E.applyOp;
-const rel = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
-const brushR = () => .002 * Math.pow(125, +$('bsize').value / 100) * (tool === 'heal' ? .6 : 1);
+const rel = e => { if (viewRot()) { const v = vp.getBoundingClientRect(), [X, Y] = unrot(e.clientX - v.left, e.clientY - v.top); return [(X - panX) / zoom / cv.width, (Y - panY) / zoom / cv.height]; } const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
+const psBrush = () => work === 'ps' && PS && !['move', 'zoom'].includes(tool) && im();
+const brushR = () => psBrush() ? Math.max(.5, PS.S.size / 2) / Math.max(im().fw, im().fh) : .002 * Math.pow(125, +$('bsize').value / 100) * (tool === 'heal' ? .6 : 1);
 const strength = () => +$('bstr').value / 100;
 let drag = null, spaceDown = false;
 function addOp(op, live, x = im()) { x.ops.push(op); x.opsVer = (x.opsVer || 0) + 1; if (x.prev) applyOp(x.prev, op); x.draft = null; x.hiCanvas = null; invalidateHi(); if (!live) x.cache.dirty = true; req(); }
 vp.addEventListener('pointerdown', e => {
   if (!im() || e.target === $('handle')) return; $('vmenu').hidden = true; if (e.button === 2 || (e.ctrlKey && !e.altKey && !e.metaKey && !spaceDown && window.native?.platform === 'darwin')) return; /* chuột phải: mở menu, không tô */ vp.setPointerCapture(e.pointerId);
+  if (PS && work === 'ps' && e.button === 0 && !(e.ctrlKey && e.altKey) && PS.down(e, rel(e))) return;
   if (tool === 'zoom' || (spaceDown && (e.metaKey || e.ctrlKey || e.altKey))) { const b = vp.getBoundingClientRect(); zoomAt(zoom * (e.altKey ? 1 / 1.6 : 1.6), e.clientX - b.left, e.clientY - b.top, 1); return; }
-  if (e.ctrlKey && e.altKey && !['move', 'subject', 'zoom', 'crop', 'wand', ...SELT].includes(tool)) { drag = { resize: 1, sx: e.clientX, sy: e.clientY, s0: +$('bsize').value, h0: +$('bstr').value }; return; }
+  if (e.ctrlKey && e.altKey && !['move', 'subject', 'zoom', 'crop', 'wand', ...SELT].includes(tool)) { drag = { resize: 1, sx: e.clientX, sy: e.clientY, s0: +$('bsize').value, h0: +$('bstr').value, ps0: PS?.S.size, ph0: PS?.S.hard }; return; }
   if (tool === 'move' && !spaceDown && e.button === 0 && lyDown(e)) return;
   if (tool === 'move' || spaceDown || e.button === 1) { drag = { pan: 1, sx: e.clientX, sy: e.clientY, px: panX, py: panY }; vp.style.cursor = 'grabbing'; return; }
   const [x, y] = rel(e); if (x < 0 || y < 0 || x > 1 || y > 1) return;
@@ -1240,7 +1251,7 @@ vp.addEventListener('pointerdown', e => {
 let objSt = null; // nét quét của công cụ Chọn vật thể
 const hover = { c: null, key: '', r: null, x: null, t: 0 };
 vp.addEventListener('pointermove', e => {
-  cursor(e);
+  cursor(e); if (PS && work === 'ps' && PS.move(e, rel(e))) return;
   if (tool === 'subject' && !e.buttons && !picking) { const [nx, ny] = rel(e); if (nx >= 0 && ny >= 0 && nx <= 1 && ny <= 1) objHover([nx, ny], e.altKey); else objHide(); }
   if (objSt) { const [x, y] = rel(e), l = objSt.pts.at(-1), nx = Math.min(1, Math.max(0, x)), ny = Math.min(1, Math.max(0, y));
     if (!objSt.moved && Math.hypot((nx - l[0]) * cv.width, (ny - l[1]) * cv.height) * zoom < 6) return; // rung tay khi bấm ≠ quét
@@ -1259,12 +1270,13 @@ vp.addEventListener('pointermove', e => {
   if (mstroke) { const [x, y] = rel(e), l = mstroke.pts.at(-1); if (Math.hypot((x - l[0]) * cv.width, (y - l[1]) * cv.height) > 2 / zoom) { mstroke.pts.push([x, y]); reqOv(); } return; }
   if (erase) { const [x, y] = rel(e), l = erase.pts.at(-1); if (Math.hypot((x - l[0]) * cv.width, (y - l[1]) * cv.height) > 2 / zoom) { erase.pts.push([x, y]); reqOv(); } return; }
   if (!drag) return;
+  if (drag.resize && psBrush()) { PS.S.size = Math.round(Math.max(1, Math.min(5000, drag.ps0 + (e.clientX - drag.sx) * im().fw / (cv.width * zoom) * 2))); PS.S.hard = Math.round(Math.max(0, Math.min(100, drag.ph0 - (e.clientY - drag.sy) / 2))); PS.optsUI(); psSize(); cursor({ clientX: drag.sx, clientY: drag.sy }); return; }
   if (drag.resize) { const sz = $('bsize'), hd = $('bstr'); sz.value = Math.max(0, Math.min(100, drag.s0 + (e.clientX - drag.sx) / 4)); hd.value = Math.max(5, Math.min(100, drag.h0 - (e.clientY - drag.sy) / 3)); sz.dispatchEvent(new Event('input', { bubbles: true })); hd.dispatchEvent(new Event('input', { bubbles: true })); cursor({ clientX: drag.sx, clientY: drag.sy }); return; }
-  if (drag.pan) { panX = drag.px + e.clientX - drag.sx; panY = drag.py + e.clientY - drag.sy; fitted = false; applyView(); return; }
+  if (drag.pan) { const ra = -viewRot() * Math.PI / 180, mx = e.clientX - drag.sx, my = e.clientY - drag.sy; panX = drag.px + mx * Math.cos(ra) - my * Math.sin(ra); panY = drag.py + mx * Math.sin(ra) + my * Math.cos(ra); fitted = false; applyView(); return; }
   const [x, y] = rel(e), mx = x - drag.x, my = y - drag.y; if (Math.hypot(mx * cv.width, my * cv.height) < 1.5 / zoom) return;
   addOp({ t: 'push', x: drag.x, y: drag.y, r: brushR(), mx, my, s: strength(), g: drag.g }, true); drag.x = x; drag.y = y; drag.moved = true;
 });
-const endDrag = () => { if (objSt) { const st = objSt; objSt = null; reqOv(); objDo(st.moved ? st.pts : [st.pts[0]], st.alt, st.sh); return; } if (lyDrag) { lyUp(); return; } if (cropEd?.drag) { cropEd.drag = null; reqOv(); return; } if (patchSt?.phase === 'draw' || patchSt?.phase === 'drag') { patchUp(); return; } if (bstroke) { const st = bstroke; bstroke = null; brushOp(st); return; } if (mstroke?.kind === 'plasso') return; if (lstroke) { lstroke = null; const x = im(), L = curLayer(x); if (L && x.lmask?.[L.id]) { const c = mkC(x.lmask[L.id].width, x.lmask[L.id].height); c.getContext('2d').drawImage(x.lmask[L.id], 0, 0); x.lmask[L.id] = c; x.lmaskV = (x.lmaskV || 0) + 1; } commit(x, 'Tô mask lớp'); layersUI(); invalidateHi(); req(); return; } if (lgr) { lgr = null; commit(im(), 'Đặt gradient'); invalidateHi(); req(); return; } if (pen.drag) { penUp(); return; } if (drag?.resize) { drag = null; return; } if (mstroke) { const st = mstroke; mstroke = null; finishSel(st); return; } if (erase) { const st = erase; erase = null; gpre() ? gselStroke(st) : eraseStroke(st); return; } if (!drag) return; if (drag.pan) { vp.style.cursor = tool === 'move' ? 'grab' : 'none'; scheduleHi(); } if (drag.moved && im()) { im().cache.dirty = true; commit(); req(); } drag = null; };
+const endDrag = () => { if (PS && work === 'ps' && (PS.S.st || PS.S.tr?.d)) { PS.up().catch(err => { console.error('PS', err); toast('Thao tác gặp lỗi: ' + err.message); }); return; } if (objSt) { const st = objSt; objSt = null; reqOv(); objDo(st.moved ? st.pts : [st.pts[0]], st.alt, st.sh); return; } if (lyDrag) { lyUp(); return; } if (cropEd?.drag) { cropEd.drag = null; reqOv(); return; } if (patchSt?.phase === 'draw' || patchSt?.phase === 'drag') { patchUp(); return; } if (bstroke) { const st = bstroke; bstroke = null; brushOp(st); return; } if (mstroke?.kind === 'plasso') return; if (lstroke) { lstroke = null; const x = im(), L = curLayer(x); if (L && x.lmask?.[L.id]) { const c = mkC(x.lmask[L.id].width, x.lmask[L.id].height); c.getContext('2d').drawImage(x.lmask[L.id], 0, 0); x.lmask[L.id] = c; x.lmaskV = (x.lmaskV || 0) + 1; } commit(x, 'Tô mask lớp'); layersUI(); invalidateHi(); req(); return; } if (lgr) { lgr = null; commit(im(), 'Đặt gradient'); invalidateHi(); req(); return; } if (pen.drag) { penUp(); return; } if (drag?.resize) { drag = null; return; } if (mstroke) { const st = mstroke; mstroke = null; finishSel(st); return; } if (erase) { const st = erase; erase = null; gpre() ? gselStroke(st) : eraseStroke(st); return; } if (!drag) return; if (drag.pan) { vp.style.cursor = tool === 'move' ? 'grab' : 'none'; scheduleHi(); } if (drag.moved && im()) { im().cache.dirty = true; commit(); req(); } drag = null; };
 function finishSel(st) { // kết thúc một vùng khoanh (khung, elip, lasso, lasso đa giác)
   const x = im(); if (st.poly && st.pts.length < 3) { reqOv(); return; } const kind = st.kind; delete st.kind; delete st.a; delete st.sq;
   if (x && useSam(st) && kind !== 'ellipse' && kind !== 'rect') { samRegion(x, st); reqOv(); return; }
@@ -1303,7 +1315,7 @@ function signFor(alt, sh) {
   return '';
 }
 function cursor(e) {
-  const c = $('cursor'); if (!im() || spaceDown || tool === 'move' || tool === 'zoom' || drag?.pan) { c.style.display = 'none'; return; }
+  const c = $('cursor'); if (!im() || spaceDown || tool === 'move' || tool === 'zoom' || drag?.pan || (PS?.PSNEW.includes(tool) && !PAINT.includes(tool)) || PS?.S.tr || PS?.S.txt) { c.style.display = 'none'; return; }
   const b = cv.getBoundingClientRect(), vb = vp.getBoundingClientRect(), pt = POINT_TOOLS.includes(tool);
   const d = pt ? 28 : Math.max(6, brushR() * (tool === 'heal' ? 1.2 : 2) * Math.max(b.width, b.height));
   c.className = pt ? 'pt' : ''; c.dataset.sign = signFor(e.altKey ?? mods.alt, e.shiftKey ?? mods.shift);
@@ -1402,7 +1414,7 @@ document.addEventListener('click', e => {
 });
 
 // ================= Phím tắt (theo Photoshop) =================
-const openSec = (tab, sec) => { if (sec === 'hsl' || sec === 'skintone' || sec === 'ced') { ceTab(sec === 'ced' ? 'adv' : sec); sec = 'ced'; } const pn = sec && $('s-' + sec)?.closest('.pane'); document.querySelector(`.tabs [data-t=${pn ? pn.id.slice(2) : tab === 'color' ? 'light' : tab}]`).click(); if (sec) { subFor(sec); const el = $('s-' + sec); el.classList.remove('closed'); el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } };
+const openSec = (tab, sec) => { if (sec === 'hsl' || sec === 'skintone' || sec === 'ced') { ceTab(sec === 'ced' ? 'adv' : sec); sec = 'ced'; } const pn = sec && $('s-' + sec)?.closest('.pane'); document.querySelector(`.tabs [data-t=${pn ? pn.id.slice(2) : tab === 'color' ? 'light' : tab}]`).click(); if (sec) { const el = $('s-' + sec); if (!el) return; el.classList.remove('closed'); el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } };
 const nudge = (id, d) => { const el = $(id); el.value = Math.max(+el.min, Math.min(+el.max, +el.value + d)); el.dispatchEvent(new Event('input', { bubbles: true })); cursorRefresh(); };
 
 const cursorRefresh = () => { if (lastMouse) cursor({ clientX: lastMouse.clientX, clientY: lastMouse.clientY, altKey: mods.alt, shiftKey: mods.shift }); };
@@ -1411,12 +1423,15 @@ const cursorRefresh = () => { if (lastMouse) cursor({ clientX: lastMouse.clientX
 let keyAt = -1e9, bsT = 0, bsAt = 0;
 addEventListener('keydown', e => { if (e.key === 'Backspace' || ['Shift', 'Meta', 'Control', 'Alt', 'CapsLock'].includes(e.key)) return; keyAt = performance.now(); clearTimeout(bsT); bsT = 0; }, true);
 addEventListener('keyup', e => { if (e.key === 'Backspace' && bsT && performance.now() - bsAt < 6 && e.isTrusted) { clearTimeout(bsT); bsT = 0; } }, true); // nhả ngay lập tức: tay người không bấm nhanh vậy
+function quickMask() { maskView = !maskView; $('vshow').checked = maskView; $('psqm')?.classList.toggle('on', maskView); toast(maskView ? 'Đang hiện lớp đỏ vùng nền (Q để tắt)' : 'Đã tắt lớp đỏ'); return req(); }
+const bsWait = fn => { const t = performance.now(); if (t - keyAt < 130) return; clearTimeout(bsT); bsAt = t; bsT = setTimeout(() => { bsT = 0; if (!dlg.open && !homeOn) fn(); }, 130); };
 const bsDel = () => { const t = performance.now(); if (t - keyAt < 130) return; clearTimeout(bsT); bsAt = t; bsT = setTimeout(() => { bsT = 0; if (!dlg.open && !homeOn) delKey(); }, 130); };
 addEventListener('keydown', e => {
-  const tg = e.target, typing = tg.tagName === 'INPUT' && !['range', 'checkbox'].includes(tg.type);
+  const tg = e.target, typing = (tg.tagName === 'INPUT' && !['range', 'checkbox', 'button', 'radio'].includes(tg.type)) || tg.tagName === 'TEXTAREA' || tg.isContentEditable;
   if (e.key === 'Escape' && aiBusy && lastGen && !dlg.open && genCancel()) { e.preventDefault(); return; }
   if (typing || dlg.open || $('keys').open || document.querySelector('dialog.about[open],dialog.donate[open],dialog.fb[open]')) { if (e.key === 'Escape' && $('keys').open) $('keys').close(); return; }
   if (homeOn) { if (e.key === 'Escape' && images.length) homeShow(false); return; } // đang xem danh sách dự án: phím tắt chỉnh ảnh không chạy
+  if (work === 'ps' && PS && !(e.key === 'Escape' && aiBusy) && PS.key(e)) return;
   const m = e.metaKey || e.ctrlKey, k0 = e.key.toLowerCase(), code = e.code, brushy = !['move', 'zoom', 'crop', 'subject'].includes(tool), k = k0 === 'ơ' ? '[' : k0 === 'ư' && (brushy || code === 'BracketRight') ? ']' : k0; // Telex: phím [ ra “ơ”, phím ] ra “ư”
   const hit = (cond, fn) => { if (!cond) return false; e.preventDefault(); fn(); return true; };
   // ⌘ + phím
@@ -1457,7 +1472,7 @@ addEventListener('keydown', e => {
   const tools = { e: 'erase', a: 'subject', r: 'refine', t: 'glass' };
   if (tools[k]) { setTool(tools[k]); toast(TOOL_NAMES[tools[k]] || toolInfo(tools[k])?.[1] || ''); return; }
   if (k === 'x' && (tool === 'maskadd' || tool === 'masksub')) return setTool(tool === 'maskadd' ? 'masksub' : 'maskadd');
-  if (k === 'q') { maskView = !maskView; $('vshow').checked = maskView; toast(maskView ? 'Đang hiện lớp đỏ vùng nền (Q để tắt)' : 'Đã tắt lớp đỏ'); return req(); }
+  if (k === 'q') return quickMask();
   if (k === 'f') { document.body.classList.toggle('nopanel'); setTimeout(() => fitted ? fit() : scheduleHi(), 50); return; }
   if (k === 'l' && !e.shiftKey) return work === 'color' ? $('s-layers').classList.toggle('closed') : lpShow(document.body.classList.contains('lpoff'));
   if (k === 'escape' && cropEd) return cropCancel();
@@ -1478,8 +1493,8 @@ const KEYS = [
   ['Tệp', [['⌘O', 'Nhập ảnh'], ['⌘E  /  ⇧⌘S  /  ⌥⇧⌘W', 'Xuất ảnh (Export As)'], ['? hoặc ⌘/', 'Bảng phím tắt này']]]
 ];
 $('keys').innerHTML = `<h3>Phím tắt <small>giống Photoshop</small></h3><div class="kgrid">${KEYS.map(([g, rows]) => `<div><h4>${g}</h4>${rows.map(([kk, d]) => `<div class="krow"><kbd>${kk}</kbd><span>${d}</span></div>`).join('')}</div>`).join('')}</div><div class="acts"><button onclick="this.closest('dialog').close()" class="primary">Đóng</button></div>`;
-$('keybtn').onclick = () => $('keys').showModal();
-addEventListener('keyup', e => { if (e.key === ' ') { cursorRefresh(); spaceDown = false; vp.style.cursor = tool === 'move' ? 'grab' : 'none'; } if (e.key === '\\') cmpOn(false); });
+const keyGrid = $('keys').querySelector('.kgrid'), keyGrid0 = keyGrid.innerHTML; $('keybtn').onclick = () => { keyGrid.innerHTML = work === 'ps' && PS ? PS.keysHTML() : keyGrid0; $('keys').showModal(); };
+addEventListener('keyup', e => { if (e.key === ' ') { cursorRefresh(); spaceDown = false; vp.style.cursor = work === 'ps' ? (setCur(), vp.style.cursor) : tool === 'move' ? 'grab' : 'none'; } if (e.key === '\\') cmpOn(false); });
 
 // ================= AI nặng: LaMa (vẽ lại vùng) & MODNet (tách nền) =================
 let aiNative = false, aiBusy = false, erase = null, lastErase = null, mstroke = null; const ovA = {};
@@ -2540,7 +2555,7 @@ function glThumbs(op) {
 function glPaint(root, op) {
   root.querySelectorAll('canvas.glv').forEach(c => { const v = op.gl.vars[+c.dataset.v], gg = c.getContext('2d'); gg.fillStyle = '#222'; gg.fillRect(0, 0, 64, 44); const s = Math.min(64 / v.width, 44 / v.height); gg.drawImage(v, (64 - v.width * s) / 2, (44 - v.height * s) / 2, v.width * s, v.height * s); });
 }
-function glUI() {
+function glUI() { PS?.ui();
   gtaskUI(); ltaskUI();
   const x = im(), ops = glOps(x), box = $('gllist'), bar = $('glbar');
   if (box) {
@@ -2709,11 +2724,12 @@ const ICO = { move: '<path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 
   sharp: '<path d="M12 2 4 22h16z"/>', push: '<path d="M4 18c3-8 8-12 16-12"/><path d="m15 3 5 3-3 5"/>', dodge: '<circle cx="9" cy="9" r="6"/><path d="m13 13 8 8"/>', burn: '<path d="M8 22c0-5 4-6 4-10M6 12a6 6 0 1 1 12 0c0 3-2 6-6 6"/>', sponge: '<rect x="4" y="6" width="16" height="12" rx="4"/><circle cx="9" cy="11" r="1"/><circle cx="14" cy="13" r="1"/><circle cx="16" cy="9" r="1"/>',
   pen: '<path d="M12 19 19 12l3 3-7 7z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18z"/><path d="M2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/>', bulge: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>', zoom: '<circle cx="10" cy="10" r="7"/><path d="m21 21-6-6M7 10h6M10 7v6"/>' };
 const SHORT = { move: 'Di chuyển', rect: 'Khung', ellipse: 'Elip', lasso: 'Lasso', plasso: 'Đa giác', subject: 'Vật thể', maskadd: 'Chọn nhanh', wand: 'Đũa thần', crop: 'Cắt', cpick: 'Hút màu', heal: 'Xóa mụn', erase: 'Gen Fill', patch: 'Patch', redeye: 'Mắt đỏ', clone: 'Clone', lbrush: 'Cọ mask', lgrad: 'Gradient', blur: 'Làm mờ', sharpen: 'Làm nét', push: 'Đẩy dáng', dodge: 'Dodge', burn: 'Burn', sponge: 'Sponge', pen: 'Pen', bulge: 'Phóng to', zoom: 'Thu phóng' };
-const toolInfo = m => { for (const g of TOOLBOX) { const t = g.tools.find(t => t[0] === m); if (t) return [...t, g]; } return null; };
-function railBuild() {
-  const r = $('rail'); r.innerHTML = TOOLBOX.map((g, i) => { const t = g.tools[0]; g.cur = t[0]; return `<button data-g="${i}" data-m="${t[0]}" class="${g.tools.length > 1 ? 'multi' : ''}" title="${t[1]}${g.k ? ' (' + g.k.toUpperCase() + ')' : ''}"><svg viewBox="0 0 24 24">${ICO[t[2]]}</svg><span>${SHORT[t[0]]}</span></button>`; }).join('') + '<div id="flyout" hidden></div>';
+const TB = () => work === 'ps' ? PSBOX : TOOLBOX, TICO = n => PSICO[n] || ICO[n];
+const toolInfo = m => { for (const g of TB()) { const t = g.tools.find(t => t[0] === m); if (t) return [...t, g]; } return null; };
+function railBuild0() {
+  const r = $('rail'), old = $('pstools'); r.dataset.box = work === 'ps' ? 'ps' : ''; r.innerHTML = TB().map((g, i) => { const t = g.tools.find(q => q[0] === g.cur) || g.tools[0]; g.cur = t[0]; return `<button data-g="${i}" data-m="${t[0]}" class="${g.tools.length > 1 ? 'multi' : ''}" title="${t[1]}${g.k ? ' (' + g.k.toUpperCase() + ')' : ''}${t[3] && getLang() === 'vi' ? ' · ' + t[3] : ''}"><svg viewBox="0 0 24 24">${TICO(t[2])}</svg><span>${SHORT[t[0]] || t[1]}</span></button>`; }).join('') + '<div id="flyout" hidden></div>'; if (old) r.append(old);
   const fly = $('flyout'); let hold = 0;
-  const openFly = b => { const g = TOOLBOX[+b.dataset.g]; if (g.tools.filter(t => toolOK(t[0])).length < 2) return; fly.innerHTML = g.tools.filter(t => toolOK(t[0])).map(t => `<button data-m="${t[0]}" class="${t[0] === tool ? 'on' : ''}"><svg viewBox="0 0 24 24">${ICO[t[2]]}</svg><span>${t[1]}</span><kbd>${g.k ? (g.tools.length > 1 ? '⇧' : '') + g.k.toUpperCase() : ''}</kbd></button>`).join(''); const rr = b.getBoundingClientRect(); fly.style.top = rr.top + 'px'; fly.style.left = rr.right + 4 + 'px'; fly.hidden = false; };
+  const openFly = b => { const g = TB()[+b.dataset.g]; if (g.tools.filter(t => toolOK(t[0])).length < 2) return; fly.innerHTML = g.tools.filter(t => toolOK(t[0])).map(t => `<button data-m="${t[0]}" class="${t[0] === tool ? 'on' : ''}" title="${getLang() === 'vi' ? t[3] || '' : ''}"><svg viewBox="0 0 24 24">${TICO(t[2])}</svg><span>${t[1]}</span><kbd>${g.k ? (g.tools.length > 1 && work !== 'ps' ? '⇧' : '') + g.k.toUpperCase() : ''}</kbd></button>`).join(''); const rr = b.getBoundingClientRect(); fly.style.top = rr.top + 'px'; fly.style.left = rr.right + 4 + 'px'; fly.hidden = false; };
   r.querySelectorAll('button[data-g]').forEach(b => {
     b.onclick = () => { if (!fly.hidden && fly.dataset.g === b.dataset.g) return; setTool(b.dataset.m); };
     b.oncontextmenu = e => { e.preventDefault(); fly.dataset.g = b.dataset.g; openFly(b); };
@@ -2721,12 +2737,11 @@ function railBuild() {
     b.onpointerup = b.onpointerleave = () => clearTimeout(hold);
   });
   fly.onclick = e => { const b = e.target.closest('button'); if (!b) return; fly.hidden = true; setTool(b.dataset.m); };
-  addEventListener('pointerdown', e => { if (!fly.hidden && !e.target.closest('#flyout') && !e.target.closest('#rail')) fly.hidden = true; }, true);
-  workUI();
 }
+function railBuild() { railBuild0(); addEventListener('pointerdown', e => { const fly = $('flyout'); if (fly && !fly.hidden && !e.target.closest('#flyout') && !e.target.closest('#rail')) fly.hidden = true; }, true); workUI(); }
 function railMark(m) { try { railMark0(m); } catch {} }
 function railMark0(m) {
-  const info = toolInfo(m); if (info) { const g = info[3], i = TOOLBOX.indexOf(g), b = document.querySelector(`#rail button[data-g="${i}"]`); g.cur = m; if (b) { b.dataset.m = m; b.title = info[1] + (g.k ? ` (${g.k.toUpperCase()}${g.tools.length > 1 ? ' · ⇧' + g.k.toUpperCase() + ' đổi' : ''})` : ''); b.querySelector('svg').innerHTML = ICO[info[2]]; b.querySelector('span').textContent = SHORT[m]; } }
+  const info = toolInfo(m); if (info) { const g = info.at(-1), i = TB().indexOf(g), b = document.querySelector(`#rail button[data-g="${i}"]`); g.cur = m; if (b) { b.dataset.m = m; b.title = info[1] + (g.k ? ` (${g.k.toUpperCase()}${g.tools.length > 1 && work !== 'ps' ? ' · ⇧' + g.k.toUpperCase() + ' đổi' : ''})` : '') + (work === 'ps' && info[3] && getLang() === 'vi' ? ' · ' + info[3] : ''); b.querySelector('svg').innerHTML = TICO(info[2]); b.querySelector('span').textContent = SHORT[m] || info[1]; } }
   queueMicrotask(() => document.querySelectorAll('#rail button[data-g]').forEach(b => b.classList.toggle('on', b.dataset.m === tool)));
 }
 // ---------- Lasso đa giác: bấm từng điểm, bấm đúp / bấm điểm đầu / Enter để khép ----------
@@ -2839,7 +2854,7 @@ async function patchUp() {
   status('');
 }
 // ---------- vẽ lớp phủ của các công cụ mới ----------
-function toolDraw(x) {
+function toolDraw(x) { PS?.draw();
   if (showOrig) return; const W = ov.width, H = ov.height, lw = Math.max(1.2, W / 1000);
   const c = cropEd || (tool !== 'crop' ? x.params.crop : null);
   if (c) { octx.save(); octx.fillStyle = cropEd ? 'rgba(0,0,0,.55)' : 'rgba(11,12,15,.94)'; octx.beginPath(); octx.rect(0, 0, W, H); octx.rect(c.x0 * W, c.y0 * H, (c.x1 - c.x0) * W, (c.y1 - c.y0) * H); octx.fill('evenodd');
@@ -2947,7 +2962,7 @@ function regen() {
 $('regen')?.addEventListener('click', regen);
 $('gencancel')?.addEventListener('click', genCancel);
 $('gtgo')?.addEventListener('click', () => gselRun());
-$('ptsel')?.addEventListener('click', () => penMake(null)); $('ptgen')?.addEventListener('click', () => penMake(null, true)); $('ptsub')?.addEventListener('click', () => penMake('sub')); $('ptclr')?.addEventListener('click', penClear); $('gtclr')?.addEventListener('click', gselClear); $('gtlay')?.addEventListener('click', () => gselLayer()); $('gtcut')?.addEventListener('click', gselCut); $('gtcol')?.addEventListener('click', () => { addLayer(false); gselClear(); openSec('color'); }); $('gtinv')?.addEventListener('click', gselInvert); $('gtless')?.addEventListener('click', () => objSize(-1)); $('gtmore')?.addEventListener('click', () => objSize(1)); $('gtstop')?.addEventListener('click', genCancel); $('ptlay')?.addEventListener('click', () => penMake(null, 'layer')); $('ltpng')?.addEventListener('click', lyPng); $('ltdone')?.addEventListener('click', lyDone);
+$('ptsel')?.addEventListener('click', () => penMake(null)); $('ptgen')?.addEventListener('click', () => penMake(null, true)); $('ptsub')?.addEventListener('click', () => penMake('sub')); $('ptclr')?.addEventListener('click', penClear); $('gtclr')?.addEventListener('click', gselClear); $('gtlay')?.addEventListener('click', () => work === 'ps' ? PS.viaCopy() : gselLayer()); $('gtcut')?.addEventListener('click', gselCut); $('gtcol')?.addEventListener('click', () => { addLayer(false); gselClear(); openSec('color'); }); $('gtinv')?.addEventListener('click', gselInvert); $('gtless')?.addEventListener('click', () => objSize(-1)); $('gtmore')?.addEventListener('click', () => objSize(1)); $('gtstop')?.addEventListener('click', genCancel); $('ptlay')?.addEventListener('click', () => penMake(null, 'layer')); $('ltpng')?.addEventListener('click', lyPng); $('ltdone')?.addEventListener('click', lyDone);
 if ($('gpre')) { $('gpre').checked = store.get('mira.gpre') !== '0'; $('gpre').onchange = () => { store.set('mira.gpre', $('gpre').checked ? '1' : '0'); if (!$('gpre').checked) gselClear(); optsBar(); }; }
 // ===== Lớp chỉnh màu có mask =====
 function gselGray(x, w, h) { const c = mkC(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.drawImage(x.gsel.c, 0, 0, w, h); c.nz = true; return c; } // vùng chọn → canvas xám
@@ -3878,7 +3893,16 @@ let agPack = null;
 const agExport = (on, done, all) => { if (on === 'start') { agPack?.off(); agPack = agOn() ? mkAgent('pack', $('exag'), 'inl') : null; agPack?.say(null, '0/' + all); } else if (on === 'step') agPack?.say(null, done + '/' + all); else if (on === 'end' && agPack) { const a = agPack; agPack = null; if (done) { a.say(null, 'OK'); a.end(true, all ? 'Hoàn tất, sẵn sàng giao khách!' : 'Xong, còn vài ảnh cần làm lại'); } else a.end(false); } };
 $('agon').checked = agOn(); $('agon').onchange = e => { store.set('mira.agent', e.target.checked); if (!e.target.checked) { agSt.cur?.off(); agSt.cur = null; agPack?.off(); agPack = null; } };
 
-window.__bs = { env, presetP: n => allPresets().find(t => t.n === n)?.p, projOpen, homeShow, homeDraw, sesFlush, get proj() { return proj; }, fltPick, flt, setWork, get work() { return work; }, stepTo, lazyFile, get cur() { return cur; }, needO, stash, heavy, ex, runExport, openExport, expList, batchDo, batchUndo, stripSoon, get exFail() { return exFail; }, setScope(v) { lutScope = v; lutScopeUI(); }, hq, hqIdle, hqAdd, sesSave, sesRestore, get sesMiss() { return sesMiss; }, redo, removeImg, setTool, get tool() { return tool; }, brushOp, wandAt, cropApply, get cropEd() { return cropEd; }, set cropEd(v) { cropEd = v; }, redEye, TOOLBOX, gselLayer, lyCur, lyDone, commitX: commit, undo, pen, penMake, get selMode() { return selMode; }, isMask: () => isMask(), gselStroke, gselPoly, gselRun, gselClear, gselComps, get gpre() { return gpre(); }, nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, samSweep, O, hover, get picking() { return picking; }, objMap, objDo, objSize, objHover, gselCut, gselInvert, layerViaCopy, addLayer, regen, gen, workerJob, px16, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, healSpot, smartMask, wholeObj, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
+window.__bs = { get PS() { return PS; }, rel, viewRot, unrot, env, presetP: n => allPresets().find(t => t.n === n)?.p, projOpen, homeShow, homeDraw, sesFlush, get proj() { return proj; }, fltPick, flt, setWork, get work() { return work; }, stepTo, lazyFile, get cur() { return cur; }, needO, stash, heavy, ex, runExport, openExport, expList, batchDo, batchUndo, stripSoon, get exFail() { return exFail; }, setScope(v) { lutScope = v; lutScopeUI(); }, hq, hqIdle, hqAdd, sesSave, sesRestore, get sesMiss() { return sesMiss; }, redo, removeImg, setTool, get tool() { return tool; }, brushOp, wandAt, cropApply, get cropEd() { return cropEd; }, set cropEd(v) { cropEd = v; }, redEye, TOOLBOX, gselLayer, lyCur, lyDone, commitX: commit, undo, pen, penMake, get selMode() { return selMode; }, isMask: () => isMask(), gselStroke, gselPoly, gselRun, gselClear, gselComps, get gpre() { return gpre(); }, nrScore, scoreVar, get NR_BAD() { return NR_BAD; }, set NR_BAD(v) { NR_BAD = v; }, glPick, glEye, glMore, glDel, genCancel, glOps, get aiBusy() { return aiBusy; }, images, importFiles, select, fit, zoomAt, hiBase, aiAcne, pen, genPoly, samRegion, samSweep, O, hover, get picking() { return picking; }, objMap, objDo, objSize, objHover, gselCut, gselInvert, layerViaCopy, addLayer, regen, gen, workerJob, px16, rw: () => rw, rawSoon, rawFull, eraseStroke, matchTexture, aiFill, healSpot, smartMask, wholeObj, mkC, setRating, setLabel, toggleCg, cePick, newLayer, loadParams, commit, openCpd, setTool, layersUI, st: () => ({ rawBusy, cur }) }; // để tự kiểm thử
 
-railBuild(); railMark(tool);
+// ===== Chế độ Photoshop (ps.js) =====
+const psSize = () => { const x = im(); if (!x) return; const v = 100 * Math.log(Math.max(.002, PS.S.size / 2 / Math.max(x.fw, x.fh)) / .002) / Math.log(125); $('bsize').value = Math.max(0, Math.min(100, v)); $('o-bsize').textContent = PS.S.size + ' px'; };
+const setCur = () => { vp.style.cursor = { move: 'default', hand: 'grab', rotview: 'grab', type: 'text', vtype: 'vertical-text', psel: 'default', dsel: 'default' }[tool] || (PS?.PSNEW.includes(tool) && !PAINT.includes(tool) ? 'crosshair' : 'none'); };
+PS = initPS({ $, cv, vp, octx, ov, mkC, E, store, toast, im, images, get work() { return work; }, get tool() { return tool; }, get zoom() { return zoom; }, get panX() { return panX; }, get panY() { return panY; }, get fitted() { return fitted; }, get aiBusy() { return aiBusy; }, get space() { return spaceDown; }, get showOrig() { return showOrig; }, get layerSel() { return layerSel; }, get cropEd() { return cropEd; }, get plasso() { return mstroke?.kind === 'plasso'; }, get pen() { return pen; }, mods, win: window.native?.platform !== 'darwin' && !!window.native,
+  setPan(x, y) { panX = x; panY = y; fitted = false; applyView(); }, setTool, applyOp, glOps, glPick, opsChanged, commit, req, reqOv, applyView, scheduleHi, invalidateHi, fit, to100, zoomAt, select, hiBase, needF, undo, redo, jumpHist, pickImages, openExport(k) { openExport(); if (k === 'size') document.querySelector('#e-size [data-v=x]')?.click(); }, sesSave, openSec, lyPng: op => { if (op) { lyEdit = op.gl.id; lyPng().finally(() => { lyEdit = null; ltaskUI(); }); } }, lyCur, gselGet, gselSet, gselTrim, gselClear, gselInvert, gselRun, gtaskUI, penMake, quickMask, bsWait, cursorRefresh, psBrush: () => psBrush(), sizeUI: () => psSize(),
+  newAdj(x, n, sel) { const L = newLayer(x, sel ? {} : { full: true }, n, sel ? selAlpha(x) : null); L.name = n + ' ' + x.params.layers.length; commit(x, 'New Adjustment Layer'); loadParams(); invalidateHi(); req(); }, pickAdj(i) { layerSel = i; loadParams(); layersUI(); req(); }, delAdj() { const x = im(); x.params.layers = x.params.layers.filter((_, k) => k !== layerSel); layerSel = -1; commit(x, 'Delete Layer'); loadParams(); invalidateHi(); req(); PS.ui(); }, adjOp(v) { const l = curLayer(); if (!l) return; l.op = v; commit(im(), 'Opacity Change'); loadParams(); invalidateHi(); req(); PS.ui(); },
+  bgThumb(x) { if (!x.orig) return null; if (!x.psTh || x.psTh.of !== x.orig) { const k = 80 / Math.max(x.orig.width, x.orig.height), a = mkC(x.orig.width, x.orig.height), c = mkC(Math.max(1, x.orig.width * k | 0), Math.max(1, x.orig.height * k | 0)); a.getContext('2d').putImageData(x.orig, 0, 0); c.getContext('2d').drawImage(a, 0, 0, c.width, c.height); c.of = x.orig; x.psTh = c; } return x.psTh; } });
+$('bsize').addEventListener('input', () => { const x = im(); if (work === 'ps' && x) { PS.S.size = Math.max(1, Math.round(.004 * Math.pow(125, +$('bsize').value / 100) * Math.max(x.fw, x.fh))); PS.optsUI(); queueMicrotask(() => { if (work === 'ps') $('o-bsize').textContent = PS.S.size + ' px'; }); } });
+new ResizeObserver(() => PS.drawRulers()).observe(vp);
+railBuild(); railMark(tool); PS.build(); PS.optsUI();
 $('wtol')?.addEventListener('input', e => $('o-wtol').textContent = e.target.value);

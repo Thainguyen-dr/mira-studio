@@ -16,6 +16,7 @@
     <button id="redo" class="ic" title="Làm lại (⇧⌘Z)" disabled><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
   </div>
   <div class="grp" id="work" role="group" aria-label="Không gian làm việc"><button data-w="color" title="Blend màu: ánh sáng, màu, LUT, Style, lớp chỉnh màu (phím D để đổi chế độ)">Blend màu</button><button data-w="beauty" title="Làm đẹp: da, đánh khối, dáng mặt, trang điểm (phím D)">Làm đẹp</button><button data-w="ps" title="Photoshop: vùng chọn, xóa vật thể, clone, tách nền, lớp ảnh (phím D)">Photoshop</button></div>
+  <nav id="psmenu" aria-label="Menu"></nav>
   <div class="grp mid">
     <button id="cmp" title="Giữ để xem ảnh gốc (giữ phím \)">Giữ để so sánh</button>
     <button id="split" aria-pressed="false" title="Chia đôi trước / sau">Trước | Sau</button>
@@ -39,7 +40,7 @@
 </header>
 
 <div id="opts">
-  <span id="tname">Di chuyển</span>
+  <span id="tname">Di chuyển</span><span id="psopt" class="ogrp"></span>
   <span class="ogrp" id="og-mode"><button data-om="maskadd">＋ Thêm</button><button data-om="masksub">− Bớt</button></span>
   <span class="ogrp" id="og-sel"><span class="segm"><button data-sm="add" class="on" title="Thêm vào vùng tách">＋ Thêm</button><button data-sm="sub" title="Bỏ khỏi vùng tách (giữ ⌥)">− Bớt</button><button data-sm="glass" title="Vật liệu trong suốt: voan, ren, kính…">◐ Trong suốt</button><button data-sm="gen" title="Khoanh vùng — AI tự tạo nội dung phù hợp để sửa khuyết điểm (không cần gõ lệnh)">✦ Generative Fill</button></span></span>
   <span class="ogrp" id="og-fill"><label>Chế độ <select id="fillmode"><option value="sd">Tự động: AI tạo sinh giống ảnh thật (đẹp nhất)</option><option value="sdnew">Tạo mới: AI tưởng tượng lại vật bị che / mất</option><option value="auto">Xóa vật thể: LaMa + tạo kết cấu thật</option><option value="lama">Nhanh: chỉ AI LaMa</option><option value="patch">Content-Aware: tạo kết cấu từ ảnh</option></select></label><button id="regen" class="ghost" title="Vẽ lại lần Generative Fill vừa rồi theo một phương án khác">↻ Phương án khác</button><span id="glbar"></span><label class="chk" title="Bật: tô / khoanh một hay nhiều vùng trước, rồi bấm ✦ Tạo sinh (Enter). Tắt: buông tay là AI vẽ ngay."><input type="checkbox" id="gpre" checked> Chọn trước</label><label class="chk" id="hqbox" hidden title="Bật: sau khi xóa vật, AI vẽ lại phần nền cho giống ảnh chụp thật. Chạy nền khoảng 40 giây mỗi vùng, anh cứ làm việc khác."><input type="checkbox" id="hqon"> Vẽ thật hơn</label><span id="hqst" class="glt"></span><button id="gencancel" class="ghost" hidden title="Dừng lần Generative Fill đang chạy (Esc)">✕ Hủy tạo sinh</button></span>
@@ -54,7 +55,7 @@
   <span id="ohint"></span>
 </div>
 <main>
-  <nav id="rail" aria-label="Công cụ">
+  <nav id="rail" aria-label="Công cụ"><div id="pstools"></div>
     <button data-m="move" class="on" title="Di chuyển ảnh (H) · giữ Space để kéo"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg><span>Di chuyển</span></button>
     <button data-m="heal" title="Xóa mụn thủ công (J)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 8v8M8 12h8"/></svg><span>Xóa mụn</span></button>
     <button data-m="erase" title="AI xóa: tô lên mụn, nốt ruồi, vết xước, vật thừa… AI vẽ lại tự nhiên (E)"><svg viewBox="0 0 24 24"><path d="m7 21-4-4 10-10 8 8-6 6z"/><path d="M7 21h12"/><path d="M18 2v4M16 4h4"/></svg><span>Gen Fill</span></button>
@@ -68,6 +69,9 @@
       <div id="layer"><canvas id="cv"></canvas><canvas id="hi"></canvas><canvas id="ov"></canvas><div id="handle"></div></div>
       <div id="cursor"></div>
     </div>
+    <div id="psdocs" role="tablist"></div><canvas id="psrh"></canvas><canvas id="psrv"></canvas>
+    <div id="psstat"><input class="zp" value="100%" title="Zoom" aria-label="Zoom"><span class="dc"></span><span class="sp"></span><button class="fs" title="Window › Filmstrip">Filmstrip</button></div>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="psc1" color-interpolation-filters="sRGB"><feColorMatrix values="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 1 0"/></filter><filter id="psc2" color-interpolation-filters="sRGB"><feColorMatrix values="0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 1 0"/></filter><filter id="psc3" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg>
     <div id="ptask" hidden><span id="ptn"></span><button id="ptsel" class="primary" title="Biến đường Pen thành vùng chọn (⌘↵)">Tạo vùng chọn</button><button id="ptgen" class="ghost" title="Tạo vùng chọn rồi AI tạo sinh luôn">✦ Tạo sinh luôn</button><button id="ptlay" class="ghost" title="Tạo vùng chọn rồi tách thành lớp mới luôn">⧉ Tách lớp luôn</button><button id="ptsub" class="ghost" title="Bớt vùng theo đường Pen (⌥↵)">− Bớt</button><button id="ptclr" class="ghost" title="Xóa đường Pen (Esc 2 lần)">✕ Xóa đường</button></div>
     <div id="ltask" hidden><b id="ltn"></b><span class="gth">Kéo để dời · kéo góc để phóng</span><button id="ltpng" class="ghost" title="Mở lớp này thành ảnh PNG nền trong suốt ở dải ảnh">⤓ Mở thành ảnh riêng</button><button id="ltdone" class="primary" title="Enter / Esc">✓ Xong</button></div>
     <div id="ctask"><button data-a="gen" class="primary">✦ Tạo sinh (Generative Fill)</button><button data-a="obj" class="ghost">Chọn vật thể</button><button data-a="sub" class="ghost">Chọn chủ thể</button><button data-a="cut" class="ghost">Xóa nền</button></div>
@@ -86,7 +90,7 @@
   <aside id="lpanel">
     <button id="lptog" title="Ẩn / hiện bảng Lớp (L)"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span>Lớp</span><i id="lpn"></i></button>
     <div class="lphead"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><b>Lớp</b><button id="lpclose" class="ghost sm" title="Thu gọn bảng Lớp (L)">›</button></div>
-    <p class="hint" id="lpnone">Chưa có lớp ảnh. Khoanh một vùng rồi bấm Tạo sinh hoặc Tách lớp (⌘J) để tạo lớp mới.</p><div id="p-layers"></div>
+    <div id="pslay"></div><p class="hint" id="lpnone">Chưa có lớp ảnh. Khoanh một vùng rồi bấm Tạo sinh hoặc Tách lớp (⌘J) để tạo lớp mới.</p><div id="p-layers"></div>
   </aside>
   <aside id="panel">
     <div id="phead"><canvas id="phist" width="680" height="150"></canvas><div id="pinfo"></div></div>
@@ -98,6 +102,7 @@
       <button data-t="bg" aria-selected="false" title="Chọn vùng & nền"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 21c0-4 2-6 4-6s4 2 4 6"/><circle cx="12" cy="10" r="2.5"/></svg><span>Chọn vùng & nền</span></button>
       <button data-t="lut" aria-selected="false" title="LUT"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>LUT</span></button>
       <button data-t="preset" aria-selected="false" title="Style"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .6-4.5 4 1.3 6L12 16.2 6.6 19.2l1.3-6-4.5-4 6-.6z"/></svg><span>Style</span></button>
+      <button data-t="pscol" aria-selected="false" title="Color"><svg viewBox="0 0 24 24"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/></svg><span>Color</span></button>
       <button data-t="hist" aria-selected="false" title="Lịch sử"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 3"/></svg><span>Lịch sử</span></button>
     </nav>
     <div class="panes">
@@ -107,6 +112,7 @@
       <div class="pane" id="p-portrait"></div>
       <div class="pane" id="p-bg"></div>
       <div class="pane" id="p-lut"></div>
+      <div class="pane" id="p-pscol"></div>
       <div class="pane" id="p-preset"></div>
       <div class="bfoot"><button id="bfsave" title="Lưu toàn bộ thông số thành preset">Lưu preset</button><button id="bfsync" title="Chép phần chỉnh của ảnh này sang các ảnh đã tick">Đồng bộ ảnh</button></div>
       <div class="pane" id="p-hist"><div class="body" style="padding-top:12px"><p class="hint">Bấm vào một bước để quay lại đúng trạng thái đó (giống bảng History của Photoshop). Các bước mờ phía dưới có thể Làm lại.</p><ol id="hlist" class="hlist"></ol></div></div>

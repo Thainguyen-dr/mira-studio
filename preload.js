@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('native', {
   reveal: (p) => ipcRenderer.invoke('reveal', p),
   openImages: () => ipcRenderer.invoke('open-images'),
   readImage: (p) => ipcRenderer.invoke('read-image', p),
+  viewImage: process.platform === 'darwin' ? (p, o) => ipcRenderer.invoke('view-image', p, o) : null, // bộ đọc nhanh của macOS
   sessionSave: (p, json, blobs, info) => ipcRenderer.invoke('session-save', p, json, blobs, info),
   sessionLoad: (p) => ipcRenderer.invoke('session-load', p),
   sessionBlob: (p, id) => ipcRenderer.invoke('session-blob', p, id),

@@ -13,7 +13,7 @@ async function fullImage(m) {
     const bmp = await createImageBitmap(m.file, { imageOrientation: 'from-image' }), s = Math.min(1, m.max / Math.max(bmp.width, bmp.height));
     const w = Math.round(bmp.width * s), h = Math.round(bmp.height * s), c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
     g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close();
-    if (m.ops?.length) { const d = g.getImageData(0, 0, w, h); for (const op of m.ops) E.applyOp(d, op); g.putImageData(d, 0, 0); }
+    if (m.ops?.length) { const d = g.getImageData(0, 0, w, h); E.applyOps(d, m.ops); g.putImageData(d, 0, 0); }
     e = { key, c }; cache.delete(m.iid); cache.set(m.iid, e);
     while (cache.size > (m.one ? 1 : 2)) cache.delete(cache.keys().next().value);
   }
@@ -28,7 +28,7 @@ async function exportDeep(m) {
     if (k < 1) { const a0 = new OffscreenCanvas(P.w, P.h); a0.getContext('2d', opt).putImageData(new ImageData(d, P.w, P.h, { pixelFormat: 'rgba-float16' }), 0, 0); const c = new OffscreenCanvas(w, h), g = c.getContext('2d', opt); g.imageSmoothingQuality = 'high'; g.drawImage(a0, 0, 0, w, h); base = { width: w, height: h, data: E.getDeep(g, w, h) }; }
     else base = { width: w, height: h, data: d }; m.px16 = null; }
   else { const bmp = await createImageBitmap(m.file, { imageOrientation: 'from-image' }), k = Math.min(1, m.max / Math.max(bmp.width, bmp.height)); w = Math.round(bmp.width * k); h = Math.round(bmp.height * k); const c = new OffscreenCanvas(w, h), g = c.getContext('2d', opt); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close(); base = { width: w, height: h, data: E.getDeep(g, w, h) }; }
-  for (const op of m.ops || []) E.applyOp(base, op);
+  E.applyOps(base, m.ops || []);
   const o = E.renderFit(base, m.ai, m.p, m.env).data, cr = m.p?.crop, X0 = cr ? Math.round(cr.x0 * w) : 0, Y0 = cr ? Math.round(cr.y0 * h) : 0, cw = cr ? Math.max(1, Math.round(cr.x1 * w) - X0) : w, ch = cr ? Math.max(1, Math.round(cr.y1 * h) - Y0) : h;
   if (m.bits === 16) { const n = m.p.bgmode === 'transparent' ? 4 : 3, q = new Uint16Array(cw * ch * n); for (let y = 0, k = 0; y < ch; y++) for (let x = 0, i = ((Y0 + y) * w + X0) * 4; x < cw; x++, i += 4) for (let c = 0; c < n; c++) q[k++] = o[i + c] * 257 + .5; return { buf: q.buffer, w: cw, h: ch, ch: n }; }
   const id = new ImageData(cw, ch), D = id.data; let sd = 1; // 8-bit: rải làm tròn ngẫu nhiên → bầu trời, phông trơn không lộ vệt bậc thang
